@@ -1,0 +1,7 @@
+{
+  "armed": { "name": "무장", "desc": "칼·몽둥이를 든 사람", "icon": 0, "human": true },
+  "caster": { "name": "술사", "desc": "마법을 쓰는 사람", "icon": 1, "human": true },
+  "beast": { "name": "짐승", "desc": "야생동물", "icon": 2 },
+  "yokai": { "name": "요괴", "desc": "협정 밖의 작은 것들", "icon": 3 },
+  "iron": { "name": "쇠틀", "desc": "외골격·쇠뇌 같은 기계", "icon": 4 }
+}

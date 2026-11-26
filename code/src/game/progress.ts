@@ -1,0 +1,721 @@
+import { GAME_DATA } from '../battle/data';
+import { averageLevel, BENCH_EXP, BODY, encounterOutlook, EROSION, expFromEnemies, type FoughtEnemy } from '../battle/engine';
+import { expForLevel, learnedSkills, levelForExp, slotsAt, statsAt, type StatBlock } from '../battle/growth';
+import type { BattleOptions, CharacterDef, GameData, PartyMemberSetup, SettlementLine, Stat, Weather } from '../battle/types';
+import { readSlot, writeSlot, activeSlot } from './storage';
+import { encounterHomeLevel, endChapter, nodeLevel, WORLD } from './world';
+
+/**
+ * 저장 한 벌(슬롯 하나): 동료의 성장(레벨·경험치·장착 술법·장비)과 몸에 남는 것(HP·자원·피로·혹·침식·외상),
+ * 편성, 그리고 여정(위치·날짜·날씨·돈·식량·가방·의뢰·장부). 계산 함수는 저장소와 분리된 순수 함수다.
+ */
+export type GearSlot = 'weapon' | 'armor' | 'accessory';
+
+export interface MemberSave {
+  level: number;
+  exp: number;
+  equipped: string[];
+  /** 몸에 붙은 혹(바르트). 전투가 끝나도 남는다. */
+  lumps: number;
+  /** 침식(고슈). 전투가 끝나면 20 내려간다. */
+  erosion: number;
+  /** 예물 외상(린). 다음 전투 첫 차례에 정령이 삐친다. */
+  offeringDebt: boolean;
+  /** 지금 HP. null 이면 가득 */
+  hp: number | null;
+  /** 지금 자원(지팡이·시약·예물). 없는 칸은 가득 */
+  resources: Record<string, number>;
+  /** 피로 스택(최대 HP -10%씩, 여관에서 풀린다) */
+  fatigue: number;
+  gear: Partial<Record<GearSlot, string>>;
+}
+
+export interface QuestState {
+  /** active 진행 중 / ready 보고하면 보수 / half 보고하면 보수 절반(회유 의뢰를 죽여서 끝냄) */
+  status: 'active' | 'ready' | 'half';
+}
+
+export interface LedgerEntry {
+  day: number;
+  text: string;
+  /** 돈(+ 수입, - 지출, 0 기록만) */
+  amount: number;
+}
+
+export interface JourneyState {
+  node: string;
+  /** 지난번에 있던 노드(이야기 전투에서 물러날 때 돌아간다) */
+  prevNode: string;
+  /** 마지막으로 들른 마을(전멸하면 실려 간다) */
+  lastTown: string;
+  day: number;
+  weather: Weather;
+  /** 돈(10돈 = 1냥) */
+  money: number;
+  food: number;
+  items: Record<string, number>;
+  quests: Record<string, QuestState>;
+  done: string[];
+  /** 이긴 이야기 전투의 노드 */
+  cleared: string[];
+  /** 회유한 짐승 수 — 숲의 호의 */
+  favor: number;
+  /** 계약으로 얻은 요괴 술법(오벨) */
+  captured: string[];
+  gambleDay: number;
+  gamblePlays: number;
+  ledger: LedgerEntry[];
+  /** 니카 등 저주가 되돌아온 횟수 */
+  backfires: Record<string, number>;
+  /** 이웃 노드에 미리 정해 둔 습격(고슈가 있으면 냄새로 보인다) */
+  forecast: Record<string, string | null>;
+  /** 노드별로 마지막으로 채집한 날 */
+  gathered: Record<string, number>;
+  /** 이미 본 이야기 장면·잡담(다시 나오지 않는다) */
+  seen: string[];
+  /** 오늘 걸은 칸(하루 4칸 + 강행군 1칸) */
+  steps: number;
+  /** 지금 장: 0 프롤로그 · 1 먹는 법 · 2 폐허의 사람 · 3 타르실 · 4 로엔 · 5 젖은 길 · 6 하렐 가도 · 7 에필로그 뒤 */
+  chapter: number;
+  /** 합류한 동료(이 동료만 편성·대기석에 든다) */
+  joined: string[];
+  /** 이야기로 배운 것: share 나눠 지기 · blast 접촉 폭발 · soemeogi 쇠먹이 */
+  unlocks: string[];
+  /** 도박장에서 이긴 판(니카의 판 경험) */
+  gambleWins: number;
+}
+
+export interface SaveData {
+  version: typeof SAVE_VERSION;
+  name: string;
+  updatedAt: number;
+  members: Record<string, MemberSave>;
+  /** 출전 동료(최대 4명, 순서 = 자리) */
+  formation: string[];
+  /** 지난 전투에 부른 요괴(같은 요괴를 연달아 못 부른다) */
+  lastSummon: string | null;
+  journey: JourneyState;
+}
+
+/** 3 = 장 구성(M4), 4 = 가파른 경험치 표(적 레벨이 지역에 고정된 뒤) */
+export const SAVE_VERSION = 4;
+/** 버전 3까지 쓰던 경험치 표 — 옛 저장본의 경험치를 같은 레벨·진행도로 옮길 때만 쓴다 */
+const OLD_EXP_TABLE = [0, 30, 70, 120, 180, 250, 330, 420, 520, 630, 750, 880];
+
+/** 옛 표의 경험치 → 새 표에서 같은 레벨, 그 레벨 안에서 같은 비율만큼 간 경험치 */
+function rescaleExp(exp: number, data: GameData): number {
+  const now = data.levels.expTable;
+  let lv = 0;
+  while (lv + 1 < OLD_EXP_TABLE.length && exp >= OLD_EXP_TABLE[lv + 1]) lv++;
+  if (lv + 1 >= OLD_EXP_TABLE.length || lv + 1 >= now.length) return now[Math.min(lv, now.length - 1)];
+  const frac = (exp - OLD_EXP_TABLE[lv]) / (OLD_EXP_TABLE[lv + 1] - OLD_EXP_TABLE[lv]);
+  return Math.round(now[lv] + frac * (now[lv + 1] - now[lv]));
+}
+
+export const MAX_FRONT = 4;
+/** 새로 시작: 켈리 혼자, 배급받은 이틀 치 건빵(식량 6) 말고는 아무것도 없다. */
+export const START = { money: 0, food: 6, items: {} as Record<string, number> } as const;
+/** 최종장 직전까지 온 일행(옛 저장본이 이어서 시작하는 자리). 그 지역(Lv6~10)에서 버티도록 모두 적어도 Lv8이다(정상 진행이면 Lv8~11). */
+export const VETERAN = { chapter: 6, node: 'roen', money: 200, food: 6, items: { potion: 2 }, level: 8 } as const;
+/** 시험판 최종장(하렐 가도)을 이긴 다음 장 번호 — 장이 없던 옛 저장본이 여울 건너편을 이겼으면 여기서 이어진다(뒤에 장을 덧붙이면 그 첫 장). */
+const AFTER_TRIAL_CHAPTER = 7;
+
+/** 이야기로 배우는 술법: 레벨과 상관없이 이 열쇠가 있어야(또는 이 조건이어야) 익힌다. */
+const STORY_SKILLS: Record<string, string> = { kelly_blast: 'blast' };
+/**
+ * 바르트를 만나기 전(프롤로그·1장)의 켈리는 전선에서 배운 「폭파」 하나만 쓴다.
+ * 바르트를 만나면 폭파는 버리고, 레벨로 익힌 강화 술법(실제 술법)을 쓴다.
+ */
+export const PROLOGUE_SKILL = 'kelly_breach';
+const PROLOGUE_TEACHER = 'bart';
+
+export function prologueKelly(save: SaveData): boolean {
+  return !save.journey.joined.includes(PROLOGUE_TEACHER);
+}
+/** 레벨보다 먼저 이야기·성장으로 익히는 술법 */
+const EARLY_SKILLS: Record<string, (save: SaveData) => boolean> = {
+  obel_soemeogi: (s) => s.journey.unlocks.includes('soemeogi'),
+  nika_raise: (s) => luckStage(s) >= 1,
+  gosh_guest: (s) => favorStage(s.journey.favor) >= 3,
+};
+
+export interface LevelUp {
+  id: string;
+  from: number;
+  to: number;
+  gains: StatBlock;
+  newSkills: string[];
+  /** 빈 칸이 있어 자동으로 장착된 새 술법 */
+  autoEquipped: string[];
+}
+
+const DEFAULT_FORMATION = ['kelly', 'bart', 'nika', 'obel'];
+
+function newJourney(): JourneyState {
+  const start = WORLD.map.start;
+  return {
+    node: start,
+    prevNode: start,
+    lastTown: start,
+    day: 1,
+    weather: 'clear',
+    money: START.money,
+    food: START.food,
+    items: { ...START.items },
+    quests: {},
+    done: [],
+    cleared: [],
+    favor: 0,
+    captured: [],
+    gambleDay: 0,
+    gamblePlays: 0,
+    ledger: [{ day: 1, text: '북부전선 막사에서 배급 장부에 이름을 적었다', amount: 0 }],
+    backfires: {},
+    forecast: {},
+    gathered: {},
+    seen: [],
+    steps: 0,
+    chapter: 0,
+    joined: ['kelly'],
+    unlocks: [],
+    gambleWins: 0,
+  };
+}
+
+/** 새로 시작: 프롤로그(북부전선)에서 켈리 혼자. 다른 동료는 장마다 합류한다. */
+export function newSave(name = '켈리 일행', data: GameData = GAME_DATA): SaveData {
+  const members: Record<string, MemberSave> = {};
+  for (const id of Object.keys(data.characters)) {
+    members[id] = {
+      level: 1,
+      exp: 0,
+      equipped: [],
+      lumps: 0,
+      erosion: 0,
+      offeringDebt: false,
+      hp: null,
+      resources: {},
+      fatigue: 0,
+      gear: {},
+    };
+  }
+  const save: SaveData = {
+    version: SAVE_VERSION,
+    name,
+    updatedAt: Date.now(),
+    members,
+    formation: ['kelly'],
+    lastSummon: null,
+    journey: newJourney(),
+  };
+  for (const [id, def] of Object.entries(data.characters)) save.members[id].equipped = startEquip(save, id, def, 1, data);
+  return save;
+}
+
+/** 이 장보다 앞선 이야기 전투 칸(옛 저장본이 이긴 것으로 친다) */
+function storyNodesBefore(chapter: number): string[] {
+  return Object.entries(WORLD.map.nodes)
+    .filter(([, n]) => n.story && (n.chapter ?? 0) < chapter)
+    .map(([id]) => id);
+}
+
+/** 이 장보다 앞선 이야기 장면 열쇠(옛 저장본이 본 것으로 친다) */
+function scenesBefore(chapter: number): string[] {
+  const keys = ['prologue'];
+  for (let c = 1; c <= chapter; c++) keys.push(`chapter.${c}`);
+  for (const [id, n] of Object.entries(WORLD.map.nodes)) {
+    if ((n.chapter ?? 0) >= chapter) continue;
+    keys.push(`arrive.${id}`, `event.arrive.${id}`);
+    if (n.story) keys.push(`story.${id}.before`, `story.${id}.after`, `event.before.${id}`);
+  }
+  return keys;
+}
+
+/** 최종장 직전까지 온 일행: 여섯이 모두 합류했고, 나눠 지기·쇠먹이를 배웠다. */
+export function newVeteranSave(name = '켈리 일행', data: GameData = GAME_DATA): SaveData {
+  const save = newSave(name, data);
+  const j = save.journey;
+  Object.assign(j, {
+    chapter: VETERAN.chapter,
+    node: VETERAN.node,
+    prevNode: VETERAN.node,
+    lastTown: VETERAN.node,
+    money: VETERAN.money,
+    food: VETERAN.food,
+    items: { ...VETERAN.items },
+    joined: Object.keys(data.characters),
+    unlocks: ['share', 'soemeogi'],
+    cleared: storyNodesBefore(VETERAN.chapter),
+    seen: scenesBefore(VETERAN.chapter),
+    ledger: [{ day: 1, text: '로엔에서 하렐 가도로 갈 채비를 한다', amount: 0 }],
+  });
+  save.formation = DEFAULT_FORMATION.filter((id) => id in save.members);
+  for (const [id, def] of Object.entries(data.characters)) save.members[id].equipped = startEquip(save, id, def, 1, data);
+  return save;
+}
+
+const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+
+/** 니카의 판 경험: 도박장 5승이면 1단계(판돈 올리기를 익힌다), 15승이면 2단계(판돈을 올려도 되돌아옴이 늘지 않는다). */
+export function luckStage(save: SaveData): number {
+  const w = save.journey.gambleWins;
+  return w >= 15 ? 2 : w >= 5 ? 1 : 0;
+}
+
+/** 이 술법을 지금 익혔는가(이야기로 배우는 술법은 열쇠가 있어야 하고, 바르트를 만나기 전 켈리는 폭파뿐). */
+function skillAllowed(save: SaveData, skill: string): boolean {
+  if (skill === PROLOGUE_SKILL) return prologueKelly(save);
+  if (prologueKelly(save) && GAME_DATA.skills[skill]?.owner === 'kelly') return false;
+  const key = STORY_SKILLS[skill];
+  return !key || save.journey.unlocks.includes(key);
+}
+
+/** 이야기로 배우는 술법이면 그 열쇠(접촉 폭발 → 'blast'). */
+export function storySkillKey(skill: string): string | undefined {
+  return STORY_SKILLS[skill];
+}
+
+function startEquip(save: SaveData, id: string, def: CharacterDef, level: number, data: GameData): string[] {
+  return knownSkills(save, id, data).slice(0, slotsAt(def, level));
+}
+
+/** 동료가 익힌 술법: 레벨로 익힌 것(이야기로 배우는 것은 배운 뒤) + 이야기·성장으로 먼저 익힌 것 + 계약으로 얻은 요괴(오벨). */
+export function knownSkills(save: SaveData, id: string, data: GameData = GAME_DATA): string[] {
+  if (id === 'kelly' && prologueKelly(save)) return [PROLOGUE_SKILL];
+  const def = data.characters[id];
+  const learned = learnedSkills(def, save.members[id].level).filter((s) => skillAllowed(save, s));
+  for (const [skill, ok] of Object.entries(EARLY_SKILLS)) {
+    if (data.skills[skill]?.owner === id && !learned.includes(skill) && skillAllowed(save, skill) && ok(save)) learned.push(skill);
+  }
+  if (id === 'kelly' && save.journey.unlocks.includes('blast') && !learned.includes('kelly_blast')) learned.push('kelly_blast');
+  const extra = save.journey.captured.filter((s) => data.skills[s]?.owner === id && !learned.includes(s));
+  return [...learned, ...extra];
+}
+
+/**
+ * 술법 화면에 보일 술법: [술법, 익히는 레벨(레벨로 익히지 않으면 null)].
+ * 바르트를 만나기 전 켈리는 폭파 하나만 보이고, 만난 뒤에는 폭파가 사라진다.
+ */
+export function skillList(save: SaveData, id: string, data: GameData = GAME_DATA): Array<[string, number | null]> {
+  if (id === 'kelly' && prologueKelly(save)) return [[PROLOGUE_SKILL, null]];
+  const def = data.characters[id];
+  const all: Array<[string, number | null]> = Object.entries(def.learn).sort((a, b) => a[1] - b[1]);
+  for (const s of knownSkills(save, id, data)) if (!(s in def.learn)) all.push([s, null]);
+  return all;
+}
+
+/** 익힌 술법이 바뀌었을 때: 모르는 술법은 빼고, 빈 칸은 익힌 술법으로 채운다. */
+function refreshEquipped(save: SaveData, id: string, data: GameData): void {
+  const m = save.members[id];
+  const known = knownSkills(save, id, data);
+  const kept = m.equipped.filter((s) => known.includes(s));
+  const slots = slotsAt(data.characters[id], m.level);
+  for (const s of known) if (kept.length < slots && !kept.includes(s)) kept.push(s);
+  m.equipped = kept;
+}
+
+export function isJoined(save: SaveData, id: string): boolean {
+  return save.journey.joined.includes(id);
+}
+
+/** 합류한 동료(원래 순서대로) */
+export function joinedIds(save: SaveData): string[] {
+  return Object.keys(save.members).filter((id) => isJoined(save, id));
+}
+
+/**
+ * 동료가 합류한다: 일행 평균 레벨까지 따라잡고(경험치), 출전 칸이 비어 있으면 출전한다.
+ * 이미 합류했으면 false.
+ */
+export function joinMember(save: SaveData, id: string, data: GameData = GAME_DATA): boolean {
+  if (!(id in save.members) || isJoined(save, id)) return false;
+  const levels = joinedIds(save).map((m) => save.members[m].level);
+  const target = Math.max(1, Math.floor(levels.reduce((a, b) => a + b, 0) / Math.max(1, levels.length)));
+  const m = save.members[id];
+  const need = expForLevel(target, data) ?? m.exp;
+  if (need > m.exp) {
+    m.exp = need;
+    m.level = levelForExp(m.exp, data);
+  }
+  m.hp = null;
+  save.journey.joined.push(id);
+  m.equipped = startEquip(save, id, data.characters[id], m.level, data);
+  if (save.formation.length < MAX_FRONT) save.formation.push(id);
+  // 바르트를 만나면 켈리가 폭파 대신 강화 술법을 쓴다 — 합류로 익힌 술법이 바뀐 동료의 장착을 다시 맞춘다.
+  for (const other of joinedIds(save)) if (other !== id) refreshEquipped(save, other, data);
+  return true;
+}
+
+/**
+ * 저장본을 현재 데이터에 맞춘다(옛 저장본 옮기기, 새 동료 추가, 모르는 술법·넘치는 장착 정리).
+ * 장 구성이 없는 옛 저장본(M3까지)은 「최종장 직전까지 온 일행」으로 이어진다.
+ */
+export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
+  const rawSave = (raw ?? {}) as Partial<SaveData> & { members?: Record<string, Partial<MemberSave>> };
+  const j = (rawSave.journey ?? {}) as Partial<JourneyState>;
+  const current = num(rawSave.version) >= 3 && typeof j.chapter === 'number';
+  const name = typeof rawSave.name === 'string' && rawSave.name ? rawSave.name : '켈리 일행';
+  const save = current ? newSave(name, data) : newVeteranSave(name, data);
+  save.updatedAt = num(rawSave.updatedAt, Date.now());
+
+  const nodes = WORLD.map.nodes;
+  const validNode = (n: unknown) => (typeof n === 'string' && n in nodes ? n : undefined);
+  const counts = (o: unknown) =>
+    Object.fromEntries(Object.entries((o ?? {}) as Record<string, unknown>).filter(([, v]) => num(v) > 0).map(([k, v]) => [k, Math.floor(num(v))]));
+  const strings = (a: unknown) => (Array.isArray(a) ? a.filter((s): s is string => typeof s === 'string') : []);
+  const base = save.journey;
+  const cleared = [...new Set([...base.cleared, ...strings(j.cleared).filter((n) => n in nodes)])];
+  const chapter = current
+    ? Math.min(endChapter(), Math.max(0, Math.floor(num(j.chapter))))
+    : cleared.includes('ford_far')
+      ? AFTER_TRIAL_CHAPTER
+      : base.chapter;
+  Object.assign(save.journey, {
+    node: validNode(j.node) ?? base.node,
+    prevNode: validNode(j.prevNode) ?? validNode(j.node) ?? base.prevNode,
+    lastTown: validNode(j.lastTown) ?? base.lastTown,
+    day: Math.max(1, Math.floor(num(j.day, 1))),
+    weather: j.weather === 'rain' ? 'rain' : 'clear',
+    money: Math.max(0, Math.floor(num(j.money, base.money))),
+    food: Math.max(0, Math.floor(num(j.food, base.food))),
+    items: j.items ? counts(j.items) : base.items,
+    quests: Object.fromEntries(
+      Object.entries(j.quests ?? {}).filter(([id, q]) => id in WORLD.quests && ['active', 'ready', 'half'].includes(q?.status)),
+    ),
+    done: strings(j.done).filter((id) => id in WORLD.quests),
+    cleared,
+    favor: Math.max(0, Math.floor(num(j.favor))),
+    captured: strings(j.captured).filter((s) => s in data.skills),
+    gambleDay: num(j.gambleDay),
+    gamblePlays: num(j.gamblePlays),
+    ledger: Array.isArray(j.ledger) ? j.ledger.slice(-60) : base.ledger,
+    backfires: counts(j.backfires),
+    forecast: j.forecast ?? {},
+    gathered: j.gathered ?? {},
+    seen: [...new Set([...base.seen, ...strings(j.seen)])],
+    steps: Math.max(0, Math.floor(num(j.steps))),
+    chapter,
+    joined: current ? strings(j.joined).filter((id) => id in data.characters) : base.joined,
+    unlocks: [...new Set([...base.unlocks, ...strings(j.unlocks)])],
+    gambleWins: Math.max(0, Math.floor(num(j.gambleWins))),
+  });
+  if (!save.journey.joined.includes('kelly')) save.journey.joined.unshift('kelly');
+
+  const src = rawSave.members ?? {};
+  // M4 전반까지의 저장본은 완만한 경험치 표로 쌓였다 — 같은 레벨·같은 진행도가 되도록 새 표로 옮긴다.
+  const oldCurve = num(rawSave.version) < SAVE_VERSION;
+  // 장이 없던 옛 저장본은 최종장 직전으로 옮겨지므로, 기록이 없는 동료까지 모두 적어도 VETERAN.level로 올린다.
+  const minExp = current ? 0 : (data.levels.expTable[VETERAN.level - 1] ?? 0);
+  for (const [id, def] of Object.entries(data.characters)) {
+    const m = src[id] ?? (current ? undefined : {});
+    if (!m) continue;
+    const raw = Math.max(0, num(m.exp));
+    const exp = Math.max(minExp, oldCurve ? rescaleExp(raw, data) : raw);
+    const level = Math.min(data.levels.maxLevel, Math.max(1, levelForExp(exp, data)));
+    const target = save.members[id];
+    Object.assign(target, {
+      level,
+      exp,
+      lumps: Math.max(0, Math.floor(num(m.lumps))),
+      erosion: Math.min(EROSION.max, Math.max(0, Math.floor(num(m.erosion)))),
+      offeringDebt: m.offeringDebt === true,
+      hp: m.hp === null || m.hp === undefined ? null : Math.max(1, Math.floor(num(m.hp, 1))),
+      resources: Object.fromEntries(
+        Object.entries(m.resources ?? {}).filter(([k, v]) => k in def.resources && typeof v === 'number').map(([k, v]) => [k, Math.min(def.resources[k], Math.max(0, v))]),
+      ),
+      fatigue: Math.min(BODY.maxFatigue, Math.max(0, Math.floor(num(m.fatigue)))),
+      gear: Object.fromEntries(
+        Object.entries(m.gear ?? {}).filter(([slot, item]) => typeof item === 'string' && data.items[item]?.slot === slot),
+      ),
+    });
+    const known = knownSkills(save, id, data);
+    const equipped = (Array.isArray(m.equipped) ? m.equipped : [])
+      .filter((s, i, all) => known.includes(s) && all.indexOf(s) === i)
+      .slice(0, slotsAt(def, level));
+    target.equipped = equipped.length ? equipped : startEquip(save, id, def, level, data);
+  }
+  if (Array.isArray(rawSave.formation)) {
+    const f = rawSave.formation.filter((id, i, all) => isJoined(save, id) && all.indexOf(id) === i).slice(0, MAX_FRONT);
+    if (f.length) save.formation = f;
+  }
+  save.formation = save.formation.filter((id) => isJoined(save, id));
+  if (!save.formation.length) save.formation = ['kelly'];
+  if (typeof rawSave.lastSummon === 'string') save.lastSummon = rawSave.lastSummon;
+  return save;
+}
+
+/** 지금 쓰는 슬롯의 저장본. 없으면 새 일행. */
+export function loadSave(): SaveData {
+  const raw = readSlot(activeSlot());
+  return raw ? normalize(raw) : newSave();
+}
+
+export function storeSave(save: SaveData): void {
+  save.updatedAt = Date.now();
+  writeSlot(activeSlot(), save);
+}
+
+// ───────── 몸 ─────────
+
+/** 장비가 더해 주는 능력치 */
+export function gearBonus(save: SaveData, id: string, data: GameData = GAME_DATA): Partial<Record<'hp' | Stat, number>> {
+  const sum: Partial<Record<'hp' | Stat, number>> = {};
+  for (const item of Object.values(save.members[id].gear)) {
+    for (const [k, v] of Object.entries(data.items[item!]?.stats ?? {})) {
+      const key = k as 'hp' | Stat;
+      sum[key] = (sum[key] ?? 0) + v;
+    }
+  }
+  return sum;
+}
+
+export function isStarving(save: SaveData): boolean {
+  return save.journey.food <= 0;
+}
+
+/** 여정 중 최대 HP(장비 + 피로 + 굶주림) */
+export function maxHpOf(save: SaveData, id: string, data: GameData = GAME_DATA): number {
+  const m = save.members[id];
+  const base = statsAt(data.characters[id], m.level).hp + (gearBonus(save, id, data).hp ?? 0);
+  const mul = (1 - Math.min(BODY.maxFatigue, m.fatigue) * BODY.fatiguePct) * (isStarving(save) ? 1 - BODY.starvingPct : 1);
+  return Math.max(1, Math.round(base * mul));
+}
+
+export function hpOf(save: SaveData, id: string, data: GameData = GAME_DATA): number {
+  const max = maxHpOf(save, id, data);
+  const hp = save.members[id].hp;
+  return hp === null ? max : Math.min(max, Math.max(1, hp));
+}
+
+export function resourceOf(save: SaveData, id: string, res: string, data: GameData = GAME_DATA): number {
+  const max = data.characters[id].resources[res] ?? 0;
+  return Math.min(max, save.members[id].resources[res] ?? max);
+}
+
+export function partySetup(save: SaveData, ids: string[], fresh = false): PartyMemberSetup[] {
+  return ids.map((id) => {
+    const m = save.members[id];
+    const body = fresh ? {} : { hp: hpOf(save, id), resources: { ...m.resources }, fatigue: m.fatigue };
+    const sprite = memberSprite(save, id);
+    return {
+      id,
+      level: m.level,
+      equipped: [...m.equipped],
+      lumps: m.lumps,
+      erosion: m.erosion,
+      offeringDebt: m.offeringDebt,
+      bonus: gearBonus(save, id),
+      ...(sprite !== GAME_DATA.characters[id].sprite ? { sprite } : {}),
+      ...body,
+    };
+  });
+}
+
+/** 난민이 정해 준 값(짝이 안 맞는 옷) — 여울 건너편을 이긴 뒤 켈리는 남색 로브 대신 이 옷을 입는다. */
+export function wearsFreeClothes(save: SaveData, id: string): boolean {
+  return id === 'kelly' && save.journey.cleared.includes('ford_far');
+}
+
+/** 이 동료의 지금 전투 그림 */
+export function memberSprite(save: SaveData, id: string): string {
+  return wearsFreeClothes(save, id) ? 'party.kelly_free.battle' : GAME_DATA.characters[id].sprite;
+}
+
+/**
+ * 이 전투의 지역 레벨: 여정이면 지금 서 있는 칸(습격은 가던 칸), 전투 시험이면 그 전투가 처음 나오는 곳.
+ */
+export function battleAreaLevel(save: SaveData, encounterId: string, fresh: boolean): number {
+  return fresh ? encounterHomeLevel(encounterId) : nodeLevel(save.journey.node);
+}
+
+/**
+ * 편성대로 출전 동료와 대기 동료(합류한 나머지)를 나눈다.
+ * fresh(전투 시험)면 HP·자원이 가득한 채로 나가고, 여정이면 지금 몸 그대로·가방의 도구·식량·돈·날씨를 가지고 나간다.
+ * 아직 배우지 않은 장치(나눠 지기)는 잠긴다. 적 레벨은 지역 레벨로 정한다.
+ */
+export function battleSetup(
+  save: SaveData,
+  opts: { formation?: string[]; fresh?: boolean; encounter?: string } = {},
+): { front: PartyMemberSetup[]; opts: BattleOptions; useWaterproof: boolean } {
+  const formation = opts.formation ?? save.formation;
+  const front = formation.filter((id) => id in save.members && isJoined(save, id)).slice(0, MAX_FRONT);
+  if (!front.length) front.push('kelly');
+  const bench = joinedIds(save).filter((id) => !front.includes(id));
+  const j = save.journey;
+  const battleItems = Object.fromEntries(
+    Object.entries(j.items).filter(([id, n]) => n > 0 && GAME_DATA.items[id]?.battle),
+  );
+  const fresh = !!opts.fresh;
+  const rain = !fresh && j.weather === 'rain';
+  const useWaterproof = rain && (j.items.waterproof ?? 0) > 0;
+  return {
+    front: partySetup(save, front, fresh),
+    useWaterproof,
+    opts: {
+      bench: partySetup(save, bench, fresh),
+      lastSummon: save.lastSummon,
+      favor: favorStage(j.favor),
+      food: fresh ? 3 : j.food,
+      starving: !fresh && isStarving(save),
+      items: fresh ? {} : battleItems,
+      weather: fresh ? 'clear' : j.weather,
+      contractsDry: useWaterproof,
+      money: fresh ? 0 : j.money,
+      locked: j.unlocks.includes('share') ? [] : ['share'],
+      luckStage: luckStage(save),
+      areaLevel: opts.encounter ? battleAreaLevel(save, opts.encounter, fresh) : undefined,
+    },
+  };
+}
+
+/** 숲의 호의 단계: 회유한 짐승 1·3·6·10마리에 한 단계씩. */
+export function favorStage(favor: number): number {
+  return [1, 3, 6, 10].filter((n) => favor >= n).length;
+}
+
+/**
+ * 전투가 끝나면(이기든 지든 도망치든) 몸에 남는 것을 기록한다.
+ * 혹은 그대로, 침식은 20 내려가고, 외상은 이번 전투에 새로 졌을 때만 남는다(지난 외상은 이번 첫 차례로 치렀다).
+ */
+export function carryOver(save: SaveData, lines: SettlementLine[], summonUsed: string | null): void {
+  for (const l of lines) {
+    const m = save.members[l.id];
+    if (!m) continue;
+    m.lumps = Math.max(0, l.lumps);
+    m.erosion = Math.max(0, l.erosion - EROSION.afterBattle);
+    m.offeringDebt = l.offeringDebt;
+  }
+  save.lastSummon = summonUsed;
+}
+
+/** 이긴 전투의 경험치: 끝까지 서 있던 출전 동료는 전부, 대기석의 동료는 절반. 쓰러진 동료는 없다. */
+export function expShares(lines: SettlementLine[], exp: number): { full: string[]; half: string[]; halfExp: number } {
+  const alive = lines.filter((l) => l.hp > 0);
+  return {
+    full: alive.filter((l) => !l.bench).map((l) => l.id),
+    half: alive.filter((l) => l.bench).map((l) => l.id),
+    halfExp: Math.round(exp * BENCH_EXP),
+  };
+}
+
+/**
+ * 이 전투에 나가면 적이 몇 레벨로 나오고(지역 레벨), 경험치가 얼마인가.
+ * exp = 적 레벨 그대로의 경험치, partyExp = 출전 평균 레벨로 받는 경험치(레벨이 높으면 적고, 낮으면 조금 더).
+ */
+export function encounterPreview(
+  save: SaveData,
+  encounterId: string,
+  fresh = false,
+  data: GameData = GAME_DATA,
+): { levels: number[]; minLevel: number; maxLevel: number; exp: number; partyExp: number; partyLevel: number; areaLevel: number } {
+  const front = save.formation.filter((id) => id in save.members && isJoined(save, id)).slice(0, MAX_FRONT);
+  const partyLevel = averageLevel(front.map((id) => save.members[id].level));
+  const areaLevel = battleAreaLevel(save, encounterId, fresh);
+  const enc = data.encounters[encounterId];
+  const { levels, exp } = encounterOutlook(enc, areaLevel, data);
+  const partyExp = encounterOutlook(enc, areaLevel, data, partyLevel).exp;
+  return { levels, minLevel: Math.min(...levels), maxLevel: Math.max(...levels), exp, partyExp, partyLevel, areaLevel };
+}
+
+/** 이긴 전투에서 동료마다 받는 경험치: 출전해 끝까지 선 동료는 제 레벨에 맞춘 경험치, 대기석은 그 절반. */
+export function memberExp(save: SaveData, lines: SettlementLine[], enemies: FoughtEnemy[], data: GameData = GAME_DATA): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const l of lines) {
+    if (l.hp <= 0 || !save.members[l.id]) continue;
+    const full = expFromEnemies(enemies, save.members[l.id].level, data);
+    out[l.id] = l.bench ? Math.round(full * BENCH_EXP) : full;
+  }
+  return out;
+}
+
+/** 경험치를 주고 레벨이 오르면 능력치·새 술법을 계산한다. 새 술법은 빈 칸이 있을 때만 자동 장착한다. 오른 HP만큼 지금 HP도 오른다. */
+export function grantExp(save: SaveData, ids: string[], amount: number, data: GameData = GAME_DATA): LevelUp[] {
+  const ups: LevelUp[] = [];
+  for (const id of ids) {
+    const m = save.members[id];
+    const def = data.characters[id];
+    m.exp += amount;
+    const to = levelForExp(m.exp, data);
+    if (to <= m.level) continue;
+    const before = statsAt(def, m.level);
+    const after = statsAt(def, to);
+    const gains = Object.fromEntries(
+      (Object.keys(after) as Array<keyof StatBlock>).map((k) => [k, after[k] - before[k]]),
+    ) as StatBlock;
+    const oldSkills = learnedSkills(def, m.level);
+    const newSkills = learnedSkills(def, to).filter((s) => !oldSkills.includes(s) && skillAllowed(save, s));
+    const autoEquipped: string[] = [];
+    for (const s of newSkills) {
+      if (m.equipped.length < slotsAt(def, to)) {
+        m.equipped.push(s);
+        autoEquipped.push(s);
+      }
+    }
+    if (m.hp !== null) m.hp += gains.hp;
+    ups.push({ id, from: m.level, to, gains, newSkills, autoEquipped });
+    m.level = to;
+  }
+  return ups;
+}
+
+/** 다음 레벨까지 남은 경험치. 최고 레벨이면 null. */
+export function expToNext(member: MemberSave, data: GameData = GAME_DATA): number | null {
+  const next = expForLevel(member.level + 1, data);
+  return next === null ? null : Math.max(0, next - member.exp);
+}
+
+/** 장착을 켜고 끈다. 익히지 않았거나 칸이 가득하면 이유를 돌려준다. */
+export function toggleEquip(
+  save: SaveData,
+  id: string,
+  skill: string,
+  data: GameData = GAME_DATA,
+): { ok: boolean; reason?: string } {
+  const m = save.members[id];
+  const def = data.characters[id];
+  if (m.equipped.includes(skill)) {
+    if (m.equipped.length <= 1) return { ok: false, reason: '술법을 하나는 장착해야 한다' };
+    m.equipped = m.equipped.filter((s) => s !== skill);
+    return { ok: true };
+  }
+  if (!knownSkills(save, id, data).includes(skill)) {
+    const lv = def.learn[skill];
+    if (skill === PROLOGUE_SKILL) return { ok: false, reason: '이제는 터뜨리지 않는다' };
+    if (STORY_SKILLS[skill]) return { ok: false, reason: '이야기에서 배운다(최종장)' };
+    return { ok: false, reason: lv === undefined ? '아직 익히지 않았다' : `Lv${lv}에 익힌다` };
+  }
+  if (m.equipped.length >= slotsAt(def, m.level)) return { ok: false, reason: '장착 칸이 가득 찼다 — 하나를 먼저 뺀다' };
+  m.equipped.push(skill);
+  return { ok: true };
+}
+
+/** 시험용: 다음 레벨까지 필요한 경험치를 바로 준다. */
+export function devLevelUp(save: SaveData, id: string, data: GameData = GAME_DATA): LevelUp[] {
+  const need = expToNext(save.members[id], data);
+  return need === null ? [] : grantExp(save, [id], need, data);
+}
+
+/** 시험용: 혹을 뗀다(정식판에서는 마을 의원에서 돈을 내고 뗀다). 뗀 개수를 돌려준다. */
+export function devRemoveLumps(save: SaveData, id: string): number {
+  const m = save.members[id];
+  const removed = m.lumps;
+  m.lumps = 0;
+  return removed;
+}
+
+/** 출전 칸을 켜고 끈다(최대 4명, 최소 1명). 켜면 맨 뒤 자리에 선다. 합류한 동료만. */
+export function toggleFormation(save: SaveData, id: string): { ok: boolean; reason?: string } {
+  if (save.formation.includes(id)) {
+    if (save.formation.length <= 1) return { ok: false, reason: '한 명은 나가야 한다' };
+    save.formation = save.formation.filter((x) => x !== id);
+    return { ok: true };
+  }
+  if (!isJoined(save, id)) return { ok: false, reason: '아직 만나지 않았다' };
+  if (save.formation.length >= MAX_FRONT) return { ok: false, reason: '출전은 4명까지 — 한 명을 먼저 뺀다' };
+  save.formation = [...save.formation, id];
+  return { ok: true };
+}
+
+export function inFront(save: SaveData, id: string): boolean {
+  return save.formation.slice(0, MAX_FRONT).includes(id);
+}

@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import { GAME_DATA } from '../battle/data';
+import { josa } from '../ui/josa';
+import manifest from '../../../img/manifest.json';
+import { memberSprite, newSave, newVeteranSave, normalize, partySetup } from './progress';
+import { CUT, CUT_NONE, EXPRESSIONS, parseSpeaker, portraitKey, speakerName, STORY, takeBanter, takeScene, type StoryData } from './story';
+import { WORLD, endChapter } from './world';
+
+const fixed = (v: number) => () => v;
+
+describe('조사', () => {
+  it('받침과 숫자의 읽는 소리에 따라 조사를 고른다', () => {
+    expect(josa('바르트', '이')).toBe('바르트가');
+    expect(josa('「폭파」', '을')).toBe('「폭파」를');
+    expect(josa('식량 1', '을')).toBe('식량 1을');
+    expect(josa('식량 2', '을')).toBe('식량 2를');
+    expect(josa('3', '으로')).toBe('3으로');
+    expect(josa('8', '으로')).toBe('8로');
+  });
+});
+
+describe('여정 이야기', () => {
+  it('장면은 한 번만 나오고, 본 것은 저장된다. 아직 만나지 않은 동료의 대사는 빠진다', () => {
+    const save = newSave();
+    expect(takeScene(save, 'arrive.corridor_edge')).not.toBeNull();
+    expect(takeScene(save, 'arrive.corridor_edge')).toBeNull();
+    expect(takeScene(save, '없는.장면')).toBeNull();
+    expect(normalize(JSON.parse(JSON.stringify(save))).journey.seen).toContain('arrive.corridor_edge');
+
+    const lines = takeScene(save, 'arrive.cart_site')!;
+    expect(lines.some(([who]) => parseSpeaker(who).id === 'obel')).toBe(false);
+    expect(lines.some(([who]) => parseSpeaker(who).id === 'bart')).toBe(false);
+  });
+
+  it('초상화 표정: "kelly:smile" 처럼 붙이고, 안 붙이면 「!」가 있으면 놀람·아니면 보통. 가브릴은 동료가 아니어도 초상화가 있다', () => {
+    expect(parseSpeaker('kelly:smile')).toEqual({ id: 'kelly', expr: 1 });
+    expect(parseSpeaker('bart', '그건 어제 내가—!')).toEqual({ id: 'bart', expr: 3 });
+    expect(parseSpeaker('bart:angry', '그건!')).toEqual({ id: 'bart', expr: 2 });
+    expect(parseSpeaker('rin', '응.')).toEqual({ id: 'rin', expr: 0 });
+    expect(speakerName('nika:smile')).toBe('니카');
+    expect(portraitKey('가브릴')).toBe('portrait.gavril');
+    expect(portraitKey('문지기')).toBeNull();
+    const save = newSave();
+    expect(takeScene(save, 't', { scenes: { t: [['bart:smile', '…'], ['kelly', '…']] }, banter: [] })).toEqual([['kelly', '…']]);
+    // 모든 동료에게 초상화가 있다
+    const images = (manifest as { images: Record<string, unknown> }).images;
+    for (const id of Object.keys(GAME_DATA.characters)) expect(images[`portrait.${id}`], id).toBeDefined();
+  });
+
+  it('여울 건너편을 이긴 뒤 켈리는 난민이 정해 준 옷(짝이 안 맞는 옷)으로 그려진다', () => {
+    const images = (manifest as { images: Record<string, unknown> }).images;
+    const save = newVeteranSave();
+    expect(memberSprite(save, 'kelly')).toBe(GAME_DATA.characters.kelly.sprite);
+    expect(portraitKey('kelly', save)).toBe('portrait.kelly');
+    save.journey.cleared.push('ford_far');
+    expect(memberSprite(save, 'kelly')).toBe('party.kelly_free.battle');
+    expect(partySetup(save, ['kelly', 'bart']).map((p) => p.sprite)).toEqual(['party.kelly_free.battle', undefined]);
+    expect(portraitKey('kelly', save)).toBe('portrait.kelly_free');
+    expect(portraitKey('bart', save)).toBe('portrait.bart');
+    for (const key of ['party.kelly_free.battle', 'portrait.kelly_free']) expect(images[key], key).toBeDefined();
+  });
+
+  it('잡담: 조건에 맞는 것 중 안 본 것부터 고르고, 다 보면 다시 돈다. 만나지 않은 동료가 말하는 잡담은 나오지 않는다', () => {
+    const story: StoryData = {
+      scenes: {},
+      banter: [
+        { id: 'a', lines: [['kelly', '…']] },
+        { id: 'rain', when: { weather: 'rain' }, lines: [['rin', '비']] },
+        { id: 'b', lines: [['bart', '1그램']] },
+      ],
+    };
+    const save = newVeteranSave();
+    save.journey.weather = 'clear';
+    const first = takeBanter(save, fixed(0), story);
+    const second = takeBanter(save, fixed(0), story);
+    expect([first, second]).toEqual([[['kelly', '…']], [['bart', '1그램']]]);
+    expect(takeBanter(save, fixed(0), story)).toEqual([['kelly', '…']]);
+    save.journey.weather = 'rain';
+    expect(takeBanter(save, fixed(0), story)).toEqual([['rin', '비']]);
+
+    const alone = newSave();
+    alone.journey.weather = 'clear';
+    for (let i = 0; i < 4; i++) expect(takeBanter(alone, fixed(0), story)).toEqual([['kelly', '…']]);
+  });
+
+  it('옛 저장본: 최종장 직전까지 온 일행은 프롤로그와 지난 장면을 본 것으로 친다', () => {
+    expect(normalize({ version: 2, journey: { day: 3 } }).journey.seen).toEqual(expect.arrayContaining(['prologue', 'arrive.roen', 'story.ruins.after']));
+    expect(newSave().journey.seen).toEqual([]);
+  });
+
+  it('대사 데이터: 칸·이야기 전투·의뢰·시설·장마다 장면이 있고, 열쇠와 말하는 사람이 올바르다', () => {
+    const nodes = WORLD.map.nodes;
+    const keys = new Set(['prologue']);
+    for (let c = 1; c < endChapter(); c++) keys.add(`chapter.${c}`);
+    keys.add(`end.${endChapter()}`);
+    for (const [id, n] of Object.entries(nodes)) {
+      if (id !== WORLD.map.start) keys.add(`arrive.${id}`);
+      if (n.story) keys.add(`story.${id}.before`).add(`story.${id}.after`);
+    }
+    for (const [id, q] of Object.entries(WORLD.quests)) {
+      keys.add(`quest.${id}.accept`).add(`quest.${id}.report`);
+      if (q.encounter) keys.add(`quest.${id}.battle`);
+    }
+    for (const [id, t] of Object.entries(WORLD.towns)) for (const f of t.facilities) keys.add(`facility.${id}.${f}`);
+
+    expect([...keys].filter((k) => !STORY.scenes[k])).toEqual([]);
+    expect(Object.keys(STORY.scenes).filter((k) => !keys.has(k))).toEqual([]);
+
+    const all = [...Object.values(STORY.scenes), ...STORY.banter.map((b) => b.lines)];
+    const images = (manifest as { images: Record<string, unknown> }).images;
+    for (const lines of all) {
+      expect(lines.length).toBeGreaterThan(0);
+      for (const [who, text] of lines) {
+        expect(typeof who).toBe('string');
+        expect(text.trim().length).toBeGreaterThan(0);
+        // 컷 지시는 manifest 에 있는 그림 키(또는 none)
+        if (who === CUT) expect(text === CUT_NONE || text in images, text).toBe(true);
+        // 소문자 영문이면 동료 id여야 하고, 표정 꼬리는 정해진 것만(오타 방지)
+        const [id, tag] = who.split(':');
+        if (/^[a-z_]+$/.test(id)) expect(GAME_DATA.characters[id], who).toBeDefined();
+        if (tag !== undefined) expect(EXPRESSIONS as readonly string[], who).toContain(tag);
+      }
+    }
+    for (const b of STORY.banter) expect(b.lines.some(([who]) => who === CUT)).toBe(false);
+    const ids = STORY.banter.map((b) => b.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const b of STORY.banter) {
+      for (const n of [...(b.when?.cleared ?? []), ...(b.when?.notCleared ?? [])]) expect(nodes[n]?.story).toBeDefined();
+    }
+  });
+});

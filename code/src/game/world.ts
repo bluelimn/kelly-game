@@ -1,0 +1,167 @@
+import chaptersJson from '../../../data/chapters.json';
+import mapJson from '../../../data/map.json';
+import questsJson from '../../../data/quests.json';
+import recipesJson from '../../../data/recipes.json';
+import townsJson from '../../../data/towns.json';
+
+/** 여정의 데이터(지도·마을·의뢰·조합). 숫자는 data/*.json 에서만 고친다. */
+export type Facility = 'shop' | 'smith' | 'clinic' | 'inn' | 'board' | 'gamble' | 'craft';
+
+export interface TownDef {
+  name: string;
+  desc: string;
+  bg: string;
+  node: string;
+  innPrice: number;
+  facilities: Facility[];
+  shop: string[];
+  smith?: string[];
+  /** 이 마을만의 값(로엔 식량 4돈 등) */
+  prices?: Record<string, number>;
+}
+
+export interface QuestDef {
+  town: string;
+  name: string;
+  desc: string;
+  /** defeat 퇴치 / pacify 회유(죽이면 절반) / deliver 납품 / talk 전투 없이 그 자리에서 교섭(동료 필요) */
+  type: 'defeat' | 'pacify' | 'deliver' | 'talk';
+  node?: string;
+  encounter?: string;
+  items?: Record<string, number>;
+  /** talk: 이 동료가 출전해 있어야 한다 */
+  needs?: string;
+  /** 이 동료가 합류해 있어야 의뢰소에 붙는다(만나지 않은 동료의 일은 보이지 않는다) */
+  joined?: string;
+  reward: { money?: number; food?: number; items?: Record<string, number> };
+}
+
+export interface MapNode {
+  name: string;
+  /** town 마을 / road 길 / camp 야영지 / site 의뢰 지점 / boss 이야기 전투 */
+  type: 'town' | 'road' | 'camp' | 'site' | 'boss';
+  x: number;
+  y: number;
+  links: string[];
+  town?: string;
+  /** 야생 습격 후보(조우 id) */
+  wild?: string[];
+  /** 채집: 재료 → [최소, 최대]. 'food' 는 일행 식량(나무 열매 등) */
+  gather?: Record<string, [number, number]>;
+  /** 이야기 전투(한 번 이기면 지나갈 수 있다) */
+  story?: string;
+  /** 이 장부터 지도에 보이고 갈 수 있다 */
+  chapter?: number;
+  /** 이 장까지만 갈 수 있다(프롤로그 — 다시 돌아갈 수 없다) */
+  until?: number;
+  /** 이 이야기 전투 칸을 먼저 이겨야 갈 수 있다 */
+  requires?: string[];
+  /** 이 동료가 합류해 있어야 갈 수 있다 */
+  needs?: string[];
+  /** 처음 닿았을 때 */
+  onArrive?: StoryEffect;
+  /** 이야기 전투 직전(앞 장면이 끝날 때) */
+  onBefore?: StoryEffect;
+  /** 이야기 전투를 이겼을 때 */
+  onWin?: StoryEffect;
+  /** 마을 안 — 켈리가 부순 만큼 배상금을 낸다 */
+  inTown?: boolean;
+  /** 지역 레벨: 여기서 만나는 적의 레벨(이야기 진행에 따라 정해 둔다) */
+  level?: number;
+}
+
+/** 이야기가 바꾸는 것: 장 넘김, 합류, 배움, 배상 청구, 식량·돈 */
+export interface StoryEffect {
+  chapter?: number;
+  join?: string[];
+  unlock?: string[];
+  /** 가진 돈의 이 비율을 배상금으로 낸다 */
+  claimPct?: number;
+  food?: number;
+  money?: number;
+  /** 합류한 동료의 HP를 최대 HP의 이 비율만큼 채운다(1 = 가득) */
+  heal?: number;
+}
+
+/** 지도 장식: 땅 덩어리(자플랜·대치 회랑·경계의 숲·벨류엔)·강·글씨. 위쪽이 북이다. */
+export interface MapDecor {
+  regions: Array<{
+    kind: 'zaflan' | 'corridor' | 'forest' | 'belluen';
+    label: string;
+    labelAt: [number, number];
+    points: Array<[number, number]>;
+  }>;
+  rivers: Array<{ points: Array<[number, number]> }>;
+  notes: Array<{ text: string; x: number; y: number; originX?: number }>;
+}
+
+export interface RegionDef {
+  name: string;
+  start: string;
+  rainChance: number;
+  /** 이 장(우기)에는 비가 더 자주 온다 */
+  rainyChapter?: { chapter: number; chance: number };
+  encounterRate: number;
+  /** 지도 전체 크기(화면보다 크면 끌어서 본다) */
+  width: number;
+  height: number;
+  nodes: Record<string, MapNode>;
+  decor?: MapDecor;
+}
+
+export interface RecipeDef {
+  name: string;
+  desc: string;
+  inputs: Record<string, number>;
+  output: Record<string, number>;
+  /** 이 동료가 합류해 있어야 조합대에 보인다 */
+  joined?: string;
+}
+
+/** 장 하나. 번호 = 목록의 자리(0 = 프롤로그). novel 은 원작의 어디에 해당하는지 적어 두는 메모(화면에는 안 나온다). */
+export interface ChapterDef {
+  name: string;
+  novel?: string;
+}
+
+/**
+ * 장 목록. 이야기를 더할 때는 **뒤에만 덧붙인다**(저장본은 장 번호를 기억하므로 중간에 끼우면 어긋난다).
+ * 마지막 장을 이기면 「이야기 끝」 상태(번호 = 장 수)가 되고, 뒤에 장을 덧붙이면 그 번호가 새 장이 되어 저장본이 그대로 이어진다.
+ */
+export interface ChapterList {
+  chapters: ChapterDef[];
+  end: ChapterDef;
+}
+
+export const WORLD = {
+  towns: townsJson as unknown as Record<string, TownDef>,
+  quests: questsJson as unknown as Record<string, QuestDef>,
+  map: mapJson as unknown as RegionDef,
+  recipes: recipesJson as unknown as Record<string, RecipeDef>,
+  chapters: chaptersJson as unknown as ChapterList,
+};
+
+/** 「이야기 끝」 장 번호(= 장 수). 지금 있는 이야기를 다 본 저장본이 여기 머문다. */
+export function endChapter(): number {
+  return WORLD.chapters.chapters.length;
+}
+
+/** 이 칸의 지역 레벨(적 레벨의 기준) */
+export function nodeLevel(id: string): number {
+  return WORLD.map.nodes[id]?.level ?? 1;
+}
+
+/** 이 전투를 만나는 칸들(이야기 전투·야생 습격·의뢰 지점) */
+export function encounterNodes(encounterId: string): string[] {
+  const nodes = Object.entries(WORLD.map.nodes)
+    .filter(([, n]) => n.story === encounterId || n.wild?.includes(encounterId))
+    .map(([id]) => id);
+  for (const q of Object.values(WORLD.quests)) if (q.encounter === encounterId && q.node && !nodes.includes(q.node)) nodes.push(q.node);
+  return nodes;
+}
+
+/** 이 전투가 처음 나오는 곳의 지역 레벨(전투 시험용) */
+export function encounterHomeLevel(encounterId: string): number {
+  const levels = encounterNodes(encounterId).map(nodeLevel);
+  return levels.length ? Math.min(...levels) : 1;
+}

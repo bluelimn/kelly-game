@@ -1,0 +1,215 @@
+{
+  "p_trench": {
+    "name": "참호 돌파",
+    "desc": "북부전선 참호. 자플랜 보병이 창을 세우고 넘어온다. 가브릴이 옆에 있다 — 「셋 세면 뛰어.」",
+    "bg": "bg.front",
+    "elements": ["fire"],
+    "enemies": ["zaflan_infantry", "zaflan_infantry"],
+    "party": ["kelly"],
+    "noEscape": true,
+    "guest": { "id": "gavril", "name": "가브릴", "sprite": "party.gavril.battle", "hp": 95, "atk": 13, "def": 8, "spd": 11, "strongVs": ["armed"] }
+  },
+  "p_breach": {
+    "name": "전선 붕괴",
+    "desc": "참호선이 무너졌다. 보병 사이로 쇠뇌병이 조준한다. 가브릴이 켈리 앞을 막아선다.",
+    "bg": "bg.front",
+    "elements": ["fire", "wind"],
+    "enemies": ["zaflan_infantry", "zaflan_crossbow", "zaflan_infantry"],
+    "party": ["kelly"],
+    "noEscape": true,
+    "guest": { "id": "gavril", "name": "가브릴", "sprite": "party.gavril.battle", "hp": 95, "atk": 13, "def": 8, "spd": 11, "strongVs": ["armed"] }
+  },
+  "c1_hunger": {
+    "name": "마른 개울의 들개",
+    "desc": "마른 개울 바닥. 굶은 들개 둘이 켈리의 식량 자루 냄새를 맡았다. 켈리도 배가 고프다.",
+    "bg": "bg.corridor",
+    "elements": ["wind"],
+    "enemies": ["wild_dog", "wild_dog"],
+    "party": ["kelly"],
+    "noEscape": true
+  },
+  "w_dogs2": {
+    "name": "회랑 들개",
+    "desc": "죽은 땅을 떠도는 들개 둘. 먹을 것이 없는 곳이라 더 사납다.",
+    "bg": "bg.corridor",
+    "elements": ["wind"],
+    "enemies": ["wild_dog", "wild_dog"],
+    "party": ["kelly"]
+  },
+  "w_dog1": {
+    "name": "떠돌이 들개",
+    "desc": "무리에서 떨어져 회랑 끝을 홀로 떠도는 들개. 갈비뼈가 드러났다.",
+    "bg": "bg.corridor",
+    "elements": ["wind"],
+    "enemies": ["wild_dog"],
+    "party": ["kelly"]
+  },
+  "w_crows": {
+    "name": "까마귀 떼",
+    "desc": "폐허 위를 맴도는 까마귀 떼. 반짝이는 것을 보면 내려온다 — 가방을 노린다.",
+    "bg": "bg.ruins",
+    "elements": ["wind"],
+    "enemies": ["crow", "crow", "crow"],
+    "party": ["kelly", "bart"]
+  },
+  "m1_dogs": {
+    "name": "들개 무리",
+    "desc": "주인 없는 밀밭. 굶은 들개들이 냄새를 맡았다.",
+    "bg": "bg.field",
+    "elements": ["wind"],
+    "enemies": ["wild_dog", "dog_leader", "wild_dog"],
+    "party": ["kelly", "bart"]
+  },
+  "m1_bandits": {
+    "name": "폐허 도적",
+    "desc": "무너진 담 사이에서 몽둥이를 든 사람들이 나온다. 외눈 두목은 놓아줄 생각이 없다.",
+    "bg": "bg.ruins",
+    "elements": [],
+    "enemies": ["ruin_bandit", "bandit_boss", "ruin_bandit"],
+    "party": ["kelly", "bart"],
+    "noEscape": true
+  },
+  "m1_cart": {
+    "name": "버려진 쇠뇌 수레",
+    "desc": "자플랜이 버리고 간 쇠뇌 수레를 도적이 끌고 다닌다. 모닥불이 아직 탄다.",
+    "bg": "bg.ruins_dusk",
+    "elements": ["fire"],
+    "enemies": ["ruin_bandit", "crossbow_cart"],
+    "party": ["kelly", "bart"]
+  },
+  "c3_casino": {
+    "name": "도박장 뒷골목",
+    "desc": "누군가 판을 읽은 탓에 도박장이 돈을 잃었다. 문지기 셋이 골목을 막는다. 골목 안이라 부수면 물어내야 한다.",
+    "bg": "bg.alley",
+    "elements": ["fire"],
+    "enemies": ["casino_guard", "casino_guard", "casino_guard"],
+    "party": ["kelly", "bart", "nika"],
+    "noEscape": true
+  },
+  "c3_vanguard": {
+    "name": "부두 창고의 추심대",
+    "desc": "벨류엔 추심대 선발대가 부두 창고에 들었다. 「남색 로브에 값이 붙었다.」 넷이 길을 막고 지갑부터 노린다.",
+    "bg": "bg.warehouse",
+    "elements": ["water"],
+    "enemies": ["collector", "collector", "collector", "collector"],
+    "party": ["kelly", "bart", "nika", "obel"],
+    "noEscape": true,
+    "levelOffset": 2
+  },
+  "q_rats": {
+    "name": "창고 들쥐",
+    "desc": "곡물 창고 바닥이 움직인다. 들쥐 떼가 식량 자루를 노린다 — 물고 달아나기 전에 잡아라.",
+    "bg": "bg.warehouse",
+    "elements": ["water"],
+    "enemies": ["rat", "rat", "rat", "rat"],
+    "party": ["kelly", "bart", "nika", "gosh"]
+  },
+  "q_paper": {
+    "name": "지하 서고의 종이좀",
+    "desc": "평의회 지하 서고. 장부 사이에서 종이좀 떼가 사각거린다. 빈 계약지를 먹는다 — 요괴 계약서까지.",
+    "bg": "bg.cellar",
+    "elements": [],
+    "enemies": ["paperworm", "paperworm", "paperworm"],
+    "party": ["kelly", "bart", "obel", "nika"]
+  },
+  "c4_isak": {
+    "name": "방앗간의 이삭 할미",
+    "desc": "방앗간 물레가 멈췄다. 왕겨 더미 위에 이삭 할미가 앉아 쥐들을 부린다. 작고 빨라 잘 맞지 않는다.",
+    "bg": "bg.mill",
+    "elements": ["water", "wind"],
+    "enemies": ["rat", "rat", "isak_halmi", "rat"],
+    "party": ["kelly", "bart", "rin", "obel"],
+    "noEscape": true,
+    "levelOffset": 1
+  },
+  "w_boar": {
+    "name": "멧돼지",
+    "desc": "밀밭을 헤집던 멧돼지가 고개를 든다. 앞발로 땅을 긁으면 돌진이 온다.",
+    "bg": "bg.field",
+    "elements": ["wind"],
+    "enemies": ["boar"],
+    "party": ["kelly", "bart", "rin", "nika"]
+  },
+  "q_boar": {
+    "name": "밀밭 멧돼지 쌍",
+    "desc": "밀밭 한가운데를 갈아엎은 멧돼지 한 쌍. 하나가 돌진을 준비하면 다른 하나가 막아선다.",
+    "bg": "bg.field",
+    "elements": ["wind"],
+    "enemies": ["boar", "boar"],
+    "party": ["kelly", "bart", "rin", "nika"]
+  },
+  "q_mill": {
+    "name": "밀가루 수레 호위",
+    "desc": "로엔 밀가루 수레가 타르실로 간다. 큰길의 들개가 냄새를 맡았다. 4라운드만 버티면 수레가 지나간다 — 수레가 부서지면 실패.",
+    "bg": "bg.field",
+    "elements": ["wind"],
+    "enemies": ["wild_dog", "dog_leader", "wild_dog"],
+    "party": ["kelly", "bart", "rin", "nika"],
+    "escort": { "name": "밀가루 수레", "sprite": "escort.mill_cart", "hp": 80, "def": 6, "rounds": 4, "focus": 0.4 }
+  },
+  "c4_collectors": {
+    "name": "곡물 창고의 추심대",
+    "desc": "추심대 본대가 로엔 곡물 창고를 차지했다. 추심대장이 장부를 편다 — 「부순 것까지 셈해 주지.」 창고 안이라 부수면 물어내야 한다.",
+    "bg": "bg.granary",
+    "elements": ["wind"],
+    "enemies": ["collector", "collector_chief", "collector", "collector"],
+    "party": ["kelly", "bart", "nika", "rin"],
+    "noEscape": true,
+    "levelOffset": 2
+  },
+  "c5_pack": {
+    "name": "늑대 능선",
+    "desc": "능선 위에 늑대 무리. 우두머리가 길을 막고 선다. 우두머리를 돌려보내면 무리가 다 간다.",
+    "bg": "bg.forest",
+    "elements": ["fire", "wind"],
+    "enemies": ["wolf", "wolf_leader", "wolf", "wolf"],
+    "party": ["kelly", "gosh", "bart", "rin"],
+    "noEscape": true
+  },
+  "c6_escort": {
+    "name": "하렐 가도 난민 수레",
+    "desc": "진흙 길에 바퀴가 빠진 난민 수레. 약탈대가 수레를 노린다. 5라운드만 버티면 수레가 빠져나간다 — 수레가 부서지면 실패.",
+    "bg": "bg.mud_road",
+    "elements": ["water", "fire"],
+    "enemies": ["marauder", "battle_mage", "marauder"],
+    "party": ["kelly", "bart", "rin", "gosh"],
+    "noEscape": true,
+    "escort": { "name": "난민 수레", "sprite": "escort.refugee_cart", "hp": 160, "def": 10, "rounds": 5, "focus": 0.3 }
+  },
+  "m2_wolves": {
+    "name": "늑대 무리",
+    "desc": "어두운 숲, 야영 모닥불 가. 굶은 늑대들이 둘러쌌다. 우두머리를 돌려보내면 무리도 따라간다.",
+    "bg": "bg.forest",
+    "elements": ["fire", "wind"],
+    "enemies": ["wolf", "wolf_leader", "wolf", "wolf"],
+    "party": ["kelly", "bart", "nika", "gosh"]
+  },
+  "m2_wisps": {
+    "name": "늪의 홀림불",
+    "desc": "실베인 늪. 물 위에 푸른 불이 떠 있다. 쳐다보면 손이 엉뚱한 데로 간다.",
+    "bg": "bg.swamp",
+    "elements": ["water"],
+    "enemies": ["wisp", "wisp", "wisp"],
+    "party": ["kelly", "bart", "obel", "rin"]
+  },
+  "m2_raiders": {
+    "name": "하렐 가도 약탈대",
+    "desc": "말뚝 박힌 여울. 탈영병과 포격형 마법사가 쇠뇌 수레를 끌고 건너온다. 모든 상성이 섞였다.",
+    "bg": "bg.ford",
+    "elements": ["water", "fire", "wind"],
+    "enemies": ["marauder", "battle_mage", "crossbow_cart", "marauder"],
+    "party": ["kelly", "bart", "nika", "rin"],
+    "noEscape": true,
+    "levelOffset": 1
+  },
+  "m2_exo": {
+    "name": "자플랜 외골격",
+    "desc": "여울 건너편에서 쇠 걷는 소리. 보급로를 지키는 자플랜 보병과 쇠뇌병을 앞세우고 외골격이 다가온다. 연료가 떨어질 때까지 버티거나, 연료를 오염시켜 멈춘 쇠로 만들어라.",
+    "bg": "bg.ford",
+    "elements": ["water", "fire", "wind"],
+    "enemies": ["zaflan_infantry", "exoskeleton", "zaflan_crossbow"],
+    "party": ["kelly", "bart", "obel", "rin"],
+    "noEscape": true,
+    "levelOffset": 3
+  }
+}

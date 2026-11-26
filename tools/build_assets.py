@@ -1,0 +1,44 @@
+"""게임 그림을 전부 다시 만든다.  사용: python tools/build_assets.py  (또는 code 폴더에서 npm run assets)
+
+생성 결과는 img/ 와 code/public/icons/ 에 저장된다.
+img/manifest.json 의 에셋 키는 손으로 관리한다(파일을 바꿔 끼워도 키는 그대로).
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.stdout.reconfigure(encoding='utf-8')
+
+import gen_battle  # noqa: E402
+import gen_anims  # noqa: E402
+import gen_bg  # noqa: E402
+import gen_cuts  # noqa: E402
+import gen_fx  # noqa: E402
+import gen_icons  # noqa: E402
+import gen_illust  # noqa: E402
+import gen_m2  # noqa: E402
+import gen_m4  # noqa: E402
+import gen_m4_bg  # noqa: E402
+import gen_party  # noqa: E402
+import gen_portraits  # noqa: E402
+
+STEPS = [
+    ('동료 스프라이트', gen_party.build),
+    ('전투 그림', gen_battle.build),
+    ('M2 전투 그림(동료·적·요괴)', gen_m2.build),
+    ('M4 전투 그림(적·가브릴·수레·종이좀)', gen_m4.build),
+    ('전투 동작 프레임(공격·술법·피격·쓰러짐)', gen_anims.build),
+    ('전투 배경(코드)', gen_bg.build),
+    ('M4 배경(코드)', gen_m4_bg.build),
+    ('효과·UI', gen_fx.build),
+    ('원작 삽화 변환', gen_illust.build),
+    ('이벤트 컷(원작 삽화)', gen_cuts.build),
+    ('대화창 초상화', gen_portraits.build),
+    ('아이콘', gen_icons.build),
+]
+
+if __name__ == '__main__':
+    for title, step in STEPS:
+        print(f'[{title}]')
+        step()
+    print('완료')

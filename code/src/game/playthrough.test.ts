@@ -1,0 +1,243 @@
+/**
+ * 처음부터 끝까지: 이야기를 따라가는 단순한 자동 플레이(가까운 길로 걷고, 배고프면 마을에서 사고, 다치면 쉬고, 전투는 단순한 판단).
+ * 장이 넘어가는 길이 막히지 않는지, 초반에 굶주림·전멸의 악순환에 빠지지 않는지를 본다.
+ */import { describe, expect, it } from 'vitest';
+import { Battle } from '../battle/engine';
+import { GAME_DATA } from '../battle/data';
+import { mulberry32 } from '../battle/rng';
+import type { Combatant, Outcome } from '../battle/types';
+import { arriveEffects, beforeEffects, nodeOpen } from './chapter';
+import { applyBattle, buy, camp, gather, moveTo, node, repairStaff, rest, stepsLeft, type BattleContext, type BattleSummary, type Rng } from './journey';
+import { battleSetup, hpOf, isStarving, joinedIds, maxHpOf, newSave, resourceOf, type SaveData } from './progress';
+import { endChapter, WORLD } from './world';
+
+/** 이야기를 따라가는 길(이야기 전투 칸 순서). 장을 덧붙이면 그 장의 이야기 칸도 여기에 덧붙인다. */
+const ROUTE = ['front_trench', 'front_breach', 'dry_creek', 'scrap_basin', 'ruins', 'tarsil', 'tarsil_alley', 'tarsil_docks', 'roen', 'mill', 'roen_granary', 'swamp', 'wolf_ridge', 'harel_road', 'ford', 'ford_far'];
+
+function act(b: Battle, actor: Combatant): void {
+  const foes = b.living('enemy');
+  const weakest = foes.reduce((a, c) => (c.hp < a.hp ? c : a));
+  const hurt = b.livingMembers().filter((m) => m.hp / m.maxHp < 0.35);
+  const tryCmd = (cmd: Parameters<Battle['submit']>[0]) => {
+    try {
+      b.submit(cmd);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (hurt.length && b.itemCheck(actor, 'potion').ok && tryCmd({ type: 'item', item: 'potion', target: hurt[0].id })) return;
+  for (const sk of actor.skills) {
+    const d = GAME_DATA.skills[sk];
+    if (d.effect.type !== 'heal' || !hurt.length || !b.skillCheck(actor, sk).ok) continue;
+    const t = b.allyTargets(actor, sk).find((x) => hurt.includes(x));
+    if (t && tryCmd({ type: 'skill', skill: sk, target: t.id, ...(d.measure ? { measure: 'careful' as const } : {}) })) return;
+  }
+  if (actor.skills.includes('kelly_breach') && foes.length >= 2 && b.skillCheck(actor, 'kelly_breach').ok && tryCmd({ type: 'skill', skill: 'kelly_breach' })) return;
+  const dmg = actor.skills.find((k) => {
+    const d = GAME_DATA.skills[k];
+    return d.target === 'enemy' && (d.effect.type === 'damage' || d.effect.power !== undefined) && b.skillCheck(actor, k).ok && b.enemyTargets(actor, k).length > 0;
+  });
+  if (dmg) {
+    const d = GAME_DATA.skills[dmg];
+    const ts = b.enemyTargets(actor, dmg);
+    const t = ts.includes(weakest) ? weakest : ts[0];
+    if (tryCmd({ type: 'skill', skill: dmg, target: t.id, ...(d.gauge ? { gauge: 4 } : {}), ...(d.measure ? { measure: 'careful' as const } : {}) })) return;
+  }
+  const at = b.enemyTargets(actor, 'attack');
+  if (at.length && tryCmd({ type: 'attack', target: (at.includes(weakest) ? weakest : at[0]).id })) return;
+  tryCmd({ type: 'guard' });
+}
+
+function fight(save: SaveData, encId: string, ctx: BattleContext, rng: Rng): { outcome: Outcome; wiped: boolean } {
+  const { front, opts, useWaterproof } = battleSetup(save, { encounter: encId });
+  ctx.waterproof = useWaterproof;
+  const b = new Battle(GAME_DATA.encounters[encId], rng, GAME_DATA, front, opts);
+  let guard = 0;
+  while (!b.outcome && guard++ < 4000) {
+    const s = b.step();
+    if (s.kind === 'playerTurn') act(b, s.actor);
+  }
+  if (!b.outcome) throw new Error(`전투가 끝나지 않는다: ${encId}`);
+  const summary: BattleSummary = {
+    encounter: encId,
+    outcome: b.outcome,
+    lines: b.settle(),
+    exp: b.outcome === 'win' ? b.expEarned() : 0,
+    enemies: b.fought(),
+    food: b.food,
+    items: { ...b.items },
+    captured: [...b.captured],
+    backfires: { ...b.stats.backfires },
+    summonUsed: b.summonUsed,
+    moneyLost: b.moneyLost,
+    wreck: b.stats.wreck,
+  };
+  const report = applyBattle(save, summary, ctx, rng);
+  return { outcome: b.outcome, wiped: report.wiped };
+}
+
+function nextHop(save: SaveData, target: string): string | null {
+  const start = save.journey.node;
+  const prev = new Map<string, string>([[start, start]]);
+  const q = [start];
+  while (q.length) {
+    const cur = q.shift()!;
+    if (cur === target) break;
+    const n = WORLD.map.nodes[cur];
+    if (cur !== start && n.story && !save.journey.cleared.includes(cur)) continue;
+    for (const nb of n.links) {
+      if (!prev.has(nb) && nodeOpen(save, nb)) {
+        prev.set(nb, cur);
+        q.push(nb);
+      }
+    }
+  }
+  if (!prev.has(target)) return null;
+  let cur = target;
+  while (prev.get(cur) !== start) cur = prev.get(cur)!;
+  return cur;
+}
+
+const lowHp = (save: SaveData, ratio: number) => joinedIds(save).some((id) => hpOf(save, id) < maxHpOf(save, id) * ratio);
+/** 바르트가 있으면 야영 때 지팡이·시약을 손질하므로, 이야기 전투 앞에서 바닥났으면(식량이 있을 때) 하룻밤 더 묵는다. */
+const lowGear = (save: SaveData) =>
+  joinedIds(save).includes('bart') &&
+  save.journey.food >= 4 &&
+  (resourceOf(save, 'kelly', 'staff') < 50 || resourceOf(save, 'bart', 'reagent') < 5);
+
+function maintain(save: SaveData, rng: Rng): void {
+  const j = save.journey;
+  const here = node(j.node);
+  if (here.gather && j.gathered[j.node] !== j.day) gather(save, rng);
+  if (here.type === 'town' && here.town) {
+    const t = here.town;
+    if (resourceOf(save, 'kelly', 'staff') < 50 && j.money >= 40) repairStaff(save);
+    while (j.food < 10 && buy(save, 'food', t).ok);
+    while ((j.items.potion ?? 0) < 2 && j.money > 60 && buy(save, 'potion', t).ok);
+    if (lowHp(save, 0.7) || joinedIds(save).some((id) => save.members[id].fatigue > 0)) rest(save, t, rng);
+  } else if (lowHp(save, 0.45)) camp(save, rng);
+}
+
+interface Stat {
+  steps: number;
+  starving: number;
+  wild: number;
+  wildLost: number;
+  storyLost: number;
+  days: number;
+  kellyLv: number;
+  foodLow: number;
+}
+
+function play(seed: number): { stats: Record<number, Stat>; reached: number; error?: string } {
+  const rng = mulberry32(seed);
+  const save = newSave();
+  const stats: Record<number, Stat> = {};
+  const st = () => (stats[save.journey.chapter] ??= { steps: 0, starving: 0, wild: 0, wildLost: 0, storyLost: 0, days: save.journey.day, kellyLv: save.members.kelly.level, foodLow: 99 });
+  let guard = 0;
+  try {
+    for (const target of ROUTE) {
+      for (;;) {
+        if (guard++ > 4000) throw new Error(`막힘: ${target} (${save.journey.node})`);
+        const j = save.journey;
+        st();
+        if (j.node === target) {
+          const n = node(target);
+          if (n.story && !j.cleared.includes(target)) {
+            beforeEffects(save, target);
+            const r = fight(save, n.story, { mode: 'journey', story: target, node: target }, rng);
+            if (r.outcome !== 'win') {
+              st().storyLost++;
+              if (r.outcome === 'failed') camp(save, rng);
+            }
+            continue;
+          }
+          break;
+        }
+        maintain(save, rng);
+        // 식량이 떨어져 가면 가까운 마을로 가서 산다(마을이 열린 뒤).
+        const towns = Object.entries(WORLD.map.nodes)
+          .filter(([id, n]) => n.type === 'town' && nodeOpen(save, id))
+          .map(([id]) => id);
+        const resupply = j.food < 4 && j.money >= 30 && node(j.node).type !== 'town' ? towns.find((t) => nextHop(save, t)) : undefined;
+        const goal = resupply ?? target;
+        const hop = nextHop(save, goal);
+        if (!hop) throw new Error(`길이 없다: ${j.node} → ${target} (${j.chapter}장)`);
+        // 이야기 전투 앞에서는 몸을 추스르고 들어간다.
+        const hopNode = node(hop);
+        if (hop === target && hopNode.story && !j.cleared.includes(hop) && (lowHp(save, 0.7) || lowGear(save))) {
+          const here = node(j.node);
+          if (here.type === 'town' && here.town && j.money >= WORLD.towns[here.town].innPrice) rest(save, here.town, rng);
+          else camp(save, rng);
+          continue;
+        }
+        if (!stepsLeft(save).normal) {
+          const here = node(j.node);
+          if (here.type === 'town' && here.town && j.money >= WORLD.towns[here.town].innPrice) rest(save, here.town, rng);
+          else camp(save, rng);
+          continue;
+        }
+        const r = moveTo(save, hop, rng);
+        if (!r.ok) throw new Error(`못 간다: ${j.node} → ${hop}: ${r.reason}`);
+        const s = st();
+        if (!r.local) s.steps++;
+        if (isStarving(save)) s.starving++;
+        s.foodLow = Math.min(s.foodLow, save.journey.food);
+        arriveEffects(save, hop);
+        const a = r.arrival!;
+        if (a.kind === 'wild') {
+          s.wild++;
+          const f = fight(save, a.encounter, { mode: 'journey', ambush: a.ambush, node: hop }, rng);
+          if (f.outcome !== 'win') s.wildLost++;
+        }
+      }
+    }
+  } catch (e) {
+    return { stats, reached: save.journey.chapter, error: (e as Error).message };
+  }
+  for (const [c, s] of Object.entries(stats)) s.days = (stats[Number(c) + 1]?.days ?? save.journey.day) - s.days;
+  return { stats, reached: save.journey.chapter };
+}
+
+describe('처음부터 끝까지', () => {
+  it('바르트를 만나기 전: 켈리 혼자(Lv2, HP 가득)는 「폭파」 없이 공격만 해도 마른 개울의 들개 둘을 대체로 이기고, 떠돌이 들개 하나는 HP 절반도 안 들여 이긴다', () => {
+    const solo = (encId: string, nodeId: string, seed: number) => {
+      const save = newSave();
+      save.members.kelly.level = 2;
+      save.members.kelly.exp = GAME_DATA.levels.expTable[1];
+      save.journey.node = nodeId;
+      const { front, opts } = battleSetup(save, { encounter: encId });
+      const b = new Battle(GAME_DATA.encounters[encId], mulberry32(seed), GAME_DATA, front, opts);
+      while (!b.outcome) {
+        const s = b.step();
+        if (s.kind !== 'playerTurn') continue;
+        const foes = b.enemyTargets(s.actor, 'attack');
+        b.submit({ type: 'attack', target: foes.reduce((a, c) => (c.hp < a.hp ? c : a)).id });
+      }
+      const k = b.byId('kelly');
+      return { win: b.outcome === 'win', spent: 1 - Math.max(0, k.hp) / k.maxHp };
+    };
+    const seeds = Array.from({ length: 100 }, (_, i) => i + 1);
+    const creek = seeds.map((s) => solo('c1_hunger', 'dry_creek', s));
+    expect(creek.filter((r) => r.win).length).toBeGreaterThanOrEqual(70);
+    const dog = seeds.map((s) => solo('w_dog1', 'corridor_edge', s));
+    expect(dog.every((r) => r.win)).toBe(true);
+    expect(dog.reduce((s, r) => s + r.spent, 0) / dog.length).toBeLessThan(0.5);
+  });
+  it('이야기를 따라가면 프롤로그부터 에필로그까지 막힘 없이 가고, 타르실까지(3장 전) 거의 굶주리지 않는다', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const r = play(seed);
+      expect(r.error, `#${seed}`).toBeUndefined();
+      expect(r.reached, `#${seed}`).toBe(endChapter());
+      const early = [0, 1, 2].reduce((s, c) => s + (r.stats[c]?.starving ?? 0), 0);
+      const earlySteps = [0, 1, 2].reduce((s, c) => s + (r.stats[c]?.steps ?? 0), 0);
+      expect(early, `#${seed} 초반 굶주린 걸음 ${early}/${earlySteps}`).toBeLessThanOrEqual(3);
+      const earlyLosses = [0, 1, 2].reduce((s, c) => s + (r.stats[c]?.storyLost ?? 0) + (r.stats[c]?.wildLost ?? 0), 0);
+      expect(earlyLosses, `#${seed} 초반 패배`).toBeLessThanOrEqual(2);
+      // 바르트를 만나기 전(프롤로그·1장, 켈리 혼자)에는 한 번도 지지 않는다.
+      const soloLosses = [0, 1].reduce((s, c) => s + (r.stats[c]?.storyLost ?? 0) + (r.stats[c]?.wildLost ?? 0), 0);
+      expect(soloLosses, `#${seed} 바르트 전 패배`).toBe(0);
+    }
+  });
+});

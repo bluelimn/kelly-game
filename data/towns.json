@@ -1,0 +1,31 @@
+{
+  "tarsil": {
+    "name": "타르실",
+    "desc": "상인 평의회의 도시. 줄을 서야 뭐든 산다. 도박장과 대장간이 있다.",
+    "bg": "town.tarsil",
+    "node": "tarsil",
+    "innPrice": 30,
+    "facilities": ["shop", "smith", "clinic", "inn", "board", "gamble", "craft"],
+    "shop": ["food", "potion", "delayPill", "contract", "reagent", "offering"],
+    "smith": ["dagger", "ironClub", "shortStaff", "quilt", "leatherVest", "rainCloak", "boneNecklace", "beadBracelet", "luckyDice"]
+  },
+  "roen": {
+    "name": "로엔 마을",
+    "desc": "밀밭 사이 작은 마을. 방앗간 덕에 식량이 싸다. 밭일·방앗간 일 의뢰가 붙는다.",
+    "bg": "town.roen",
+    "node": "roen",
+    "innPrice": 25,
+    "prices": { "food": 4 },
+    "facilities": ["shop", "clinic", "inn", "board", "craft"],
+    "shop": ["food", "potion", "reagent", "offering", "contract"]
+  },
+  "sylvain": {
+    "name": "실베인 마을",
+    "desc": "늪가의 숲 마을. 숲지기와 약방이 있다. 숲의 호의가 4단계면 숲 사람 값(10% 싸게)으로 판다.",
+    "bg": "town.sylvain",
+    "node": "sylvain",
+    "innPrice": 20,
+    "facilities": ["shop", "clinic", "inn", "board", "craft"],
+    "shop": ["food", "potion", "offering", "reagent", "contract"]
+  }
+}

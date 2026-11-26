@@ -1,0 +1,1575 @@
+import * as Phaser from 'phaser';
+import { GAME_DATA } from '../../battle/data';
+import { Battle, ELEMENT_NAMES, GAUGE_LEVELS, LUMP, MEASURE, scaleValue } from '../../battle/engine';
+import { mulberry32 } from '../../battle/rng';
+import type { BattleEvent, Combatant, Command, Kind, MeasureMode, Outcome, SkillDef } from '../../battle/types';
+import { COLORS, GAME_WIDTH } from '../../config';
+import { applyBattle, type BattleContext, type BattleSummary } from '../../game/journey';
+import { battleSetup, loadSave, storeSave } from '../../game/progress';
+import { affinityBadge } from '../../ui/affinity';
+import { addButton } from '../../ui/button';
+import { addPanel } from '../../ui/panel';
+import { addText, type TextSize } from '../../ui/text';
+import { josa } from '../../ui/josa';
+import { fitCamera } from '../../viewport';
+import { drawOrderBar, drawPartyPanel } from './hud';
+import { enemySlots, ESCORT_SLOT, GUEST_EXTRA_SLOT, MENU_W, MENU_X, MSG_H, MSG_Y, PANEL_H, PANEL_Y, PARTY_SLOTS } from './layout';
+import { playBgm, playJingle, playSfx, type SfxKey } from '../../audio';
+
+interface Shown {
+  hp: number;
+  breakPts: number;
+  broken: boolean;
+}
+
+interface UnitView {
+  c: Combatant;
+  sprite: Phaser.GameObjects.Sprite;
+  shadow: Phaser.GameObjects.Ellipse;
+  home: { x: number; y: number };
+  shown: Shown;
+  label?: Phaser.GameObjects.Container;
+  statusText?: Phaser.GameObjects.Text;
+}
+
+type SkillDraft = { type: 'skill'; skill: string; gauge?: number; measure?: MeasureMode };
+type ItemDraft = { type: 'item'; item: string };
+type Draft = { type: 'attack' } | SkillDraft | ItemDraft;
+
+type MenuState =
+  | { kind: 'commands' }
+  | { kind: 'skills' }
+  | { kind: 'items' }
+  | { kind: 'itemBill'; item: string; target: string }
+  | { kind: 'gauge'; draft: SkillDraft }
+  | { kind: 'measure'; draft: SkillDraft }
+  | { kind: 'target'; draft: Draft; side: 'enemy' | 'party'; ids: string[] }
+  | { kind: 'swapOut' }
+  | { kind: 'swapIn'; out: string }
+  | { kind: 'shareBill' }
+  | { kind: 'sharePartner'; uid: number };
+
+export interface BattleSceneData {
+  encounter: string;
+  seed?: number;
+  /** 여정 전투(몸·가방·날씨를 들고 와서 결과를 남긴다) / 전투 시험(가득 찬 몸, 경험치만) */
+  ctx?: BattleContext;
+}
+
+const BROKEN_TINT = 0x8a8aa0;
+/** 전투 시트의 동작 칸(0·1 = 대기) — tools/gen_anims.py */
+const POSE_FRAME = { attack: 2, cast: 3, hit: 4, ko: 5 } as const;
+type Pose = keyof typeof POSE_FRAME | 'idle';
+const RESOURCE_NAMES: Record<string, string> = {
+  staff: '지팡이',
+  reagent: '시약',
+  hp: 'HP',
+  offering: '예물',
+  food: '식량',
+};
+const FIELD_NAMES: Record<string, string> = { ttuksae: '뚝새' };
+
+/** 혹이 붙을 때 속도가 더 떨어지는지(최대치에 닿으면 더 떨어지지 않는다). */
+function lumpNote(total: number): string {
+  return total * LUMP.spdPer <= LUMP.maxPenalty ? `혹 +1(속도 −${LUMP.spdPer})` : '혹 +1';
+}
+
+function tenths(p: number): string {
+  return `${Math.round(p * 10)}할`;
+}
+
+/** 니카가 없으면 확률을 말로만 짐작한다. */
+function roughOdds(p: number): string {
+  return p >= 0.6 ? '높음' : p >= 0.3 ? '반반' : '낮음';
+}
+
+/** 전투 이벤트마다 울릴 효과음(상태 걸림은 장면에서 좋고 나쁨을 보고 고른다). */
+function sfxFor(e: BattleEvent): SfxKey | null {
+  switch (e.t) {
+    case 'damage':
+      return e.lucky ? 'lucky' : e.explosion ? 'blast.mid' : e.aff === 'strong' ? 'staff.strong' : 'staff.hit';
+    case 'miss':
+    case 'resist':
+      return 'miss';
+    case 'broken':
+    case 'outOfFuel':
+      return 'break';
+    case 'heal':
+      return 'heal';
+    case 'ko':
+      return 'ko';
+    case 'summon':
+    case 'fieldOn':
+      return 'summon';
+    case 'billArrive':
+      return 'bill.arrive';
+    case 'backfire':
+      return 'backfire';
+    case 'guard':
+      return 'barrier';
+    case 'pacify':
+      return e.ok ? 'pacify' : 'miss';
+    case 'flee':
+      return e.ok ? 'flee' : 'ui.error';
+    case 'item':
+      return 'item';
+    case 'steal':
+      return 'steal';
+    case 'recover':
+      return 'ui.coin';
+    case 'capture':
+      return e.ok ? 'summon' : 'ui.error';
+    case 'staffCracked':
+      return 'staff.crack';
+    case 'strike':
+      return 'blast.big';
+    case 'overflow':
+      return 'blast.small';
+    case 'charge':
+      return 'debuff';
+    case 'peck':
+    case 'billHurt':
+      return 'staff.hit';
+    case 'holdOut':
+      return 'levelup';
+    default:
+      return null;
+  }
+}
+
+/**
+ * 전투 화면. 규칙은 Battle(엔진)이 정하고, 이 장면은 이벤트를 차례로 연출하고 명령을 받는다.
+ */
+export class BattleScene extends Phaser.Scene {
+  private battle!: Battle;
+  private encounterId = '';
+  private seed = 0;
+  private ctx: BattleContext = { mode: 'test' };
+  private views = new Map<string, UnitView>();
+  private orderLayer!: Phaser.GameObjects.Container;
+  private partyLayer!: Phaser.GameObjects.Container;
+  private menuLayer!: Phaser.GameObjects.Container;
+  private targetLayer!: Phaser.GameObjects.Container;
+  private message!: Phaser.GameObjects.Text;
+  private messagePanel!: Phaser.GameObjects.Rectangle;
+  private fieldText!: Phaser.GameObjects.Text;
+  private fieldSprite: Phaser.GameObjects.Sprite | null = null;
+  private turnCursor!: Phaser.GameObjects.Image;
+  private menuStack: MenuState[] = [];
+  private popupOffsets = new Map<string, number>();
+  private lastEvent: BattleEvent | null = null;
+
+  constructor() {
+    super('Battle');
+  }
+
+  init(data: BattleSceneData): void {
+    this.encounterId = data.encounter;
+    this.seed = data.seed ?? Math.floor(Math.random() * 2 ** 31);
+    this.ctx = data.ctx ?? { mode: 'test' };
+    this.views = new Map();
+    this.menuStack = [];
+    this.popupOffsets = new Map();
+    this.lastEvent = null;
+    this.fieldSprite = null;
+  }
+
+  create(): void {
+    fitCamera(this);
+    const enc = GAME_DATA.encounters[this.encounterId];
+    const { front, opts, useWaterproof } = battleSetup(loadSave(), { fresh: this.ctx.mode === 'test', encounter: this.encounterId });
+    this.ctx = { ...this.ctx, waterproof: useWaterproof };
+    this.battle = new Battle(enc, mulberry32(this.seed), GAME_DATA, front, opts);
+    this.time.timeScale = 1;
+    this.tweens.timeScale = 1;
+
+    this.add.image(0, 0, enc.bg).setOrigin(0);
+    this.createUnits();
+    playBgm(enc.noEscape || this.battle.enemies.some((e) => GAME_DATA.enemies[e.defId]?.boss) ? 'boss' : 'battle');
+
+    this.add.rectangle(0, 0, GAME_WIDTH, 16, 0x0d0f1a, 0.8).setOrigin(0).setDepth(30);
+    this.orderLayer = this.add.container(0, 0).setDepth(31);
+    this.messagePanel = addPanel(this, 0, MSG_Y, GAME_WIDTH, MSG_H, 0.6).setDepth(30);
+    this.message = addText(this, GAME_WIDTH / 2, MSG_Y + 1, '', { originX: 0.5 }).setDepth(31).setAlign('center');
+    const elements = this.battle.elements.map((e) => ELEMENT_NAMES[e]).join('·');
+    const rain = this.battle.weather === 'rain' ? ` · 비${this.battle.contractsWet ? '(계약서 젖음)' : ''}` : '';
+    addText(this, GAME_WIDTH - 4, MSG_Y + MSG_H + 2, `원소 ${elements}${rain}`, { size: 'small', color: COLORS.dim, originX: 1 }).setDepth(29);
+    this.fieldText = addText(this, GAME_WIDTH - 4, MSG_Y + MSG_H + 13, '', { size: 'small', color: COLORS.accent, originX: 1 }).setDepth(29);
+    this.createSpeedToggle();
+
+    addPanel(this, 0, PANEL_Y, GAME_WIDTH, PANEL_H, 0.92).setDepth(30);
+    this.add.rectangle(MENU_X + MENU_W + 1, PANEL_Y + 4, 1, PANEL_H - 8, COLORS.border).setOrigin(0).setDepth(30);
+    this.partyLayer = this.add.container(0, 0).setDepth(31);
+    this.menuLayer = this.add.container(0, 0).setDepth(32);
+    this.targetLayer = this.add.container(0, 0).setDepth(40);
+    this.turnCursor = this.add.image(0, 0, 'ui.cursor').setOrigin(0.5, 1).setDepth(41).setVisible(false);
+    this.tweens.add({ targets: this.turnCursor, y: '-=3', duration: 400, yoyo: true, repeat: -1 });
+
+    this.refreshHud();
+    const opening: string[] = [this.ctx.ambush ? `기습! ${enc.name} — 편성을 바꿀 틈이 없었다` : `${enc.name} — ${enc.desc}`];
+    if (this.battle.starving) opening.push('굶주림 — 켈리 강화 위력 -30%, 최대 HP -20%');
+    if (this.ctx.waterproof) opening.push('비 — 방수 먹임을 하나 써서 계약서를 지켰다');
+    this.say(opening.join(' · '));
+    this.cameras.main.fadeIn(300, 0, 0, 0);
+    this.time.delayedCall(900, () => void this.run());
+  }
+
+  // ───────── 진행 ─────────
+
+  private async run(): Promise<void> {
+    for (let guard = 0; guard < 1000; guard++) {
+      const step = this.battle.step();
+      if (step.kind === 'events') {
+        await this.play(step.events);
+        continue;
+      }
+      if (step.kind === 'playerTurn') {
+        this.beginPlayerTurn(step.actor);
+        return;
+      }
+      await this.finish(step.outcome);
+      return;
+    }
+  }
+
+  private beginPlayerTurn(actor: Combatant): void {
+    this.refreshHud();
+    this.say(`${actor.name}의 차례`);
+    const v = this.views.get(actor.id);
+    if (v) this.turnCursor.setPosition(v.home.x, v.home.y - v.sprite.height - 2).setVisible(true);
+    this.menuStack = [{ kind: 'commands' }];
+    this.drawMenu();
+  }
+
+  private async submit(cmd: Command): Promise<void> {
+    this.clearMenu();
+    let events: BattleEvent[];
+    try {
+      events = this.battle.submit(cmd);
+    } catch (err) {
+      this.say((err as Error).message);
+      this.drawMenu();
+      return;
+    }
+    this.turnCursor.setVisible(false);
+    await this.play(events);
+    void this.run();
+  }
+
+  /** 나눠 지기는 행동을 쓰지 않는다 — 연출이 끝나면 같은 동료의 명령으로 돌아온다. */
+  private async share(uid: number, partner: string): Promise<void> {
+    this.clearMenu();
+    let events: BattleEvent[];
+    try {
+      events = this.battle.shareBill(uid, partner);
+    } catch (err) {
+      this.say((err as Error).message);
+      this.drawMenu();
+      return;
+    }
+    await this.play(events);
+    this.menuStack = [{ kind: 'commands' }];
+    this.refreshHud();
+    this.drawMenu();
+  }
+
+  private async finish(outcome: Outcome): Promise<void> {
+    this.clearMenu();
+    this.turnCursor.setVisible(false);
+    this.say({ win: '승리', lose: '패배', fled: '도망쳤다', failed: '지키지 못했다' }[outcome]);
+    if (outcome === 'win') playJingle('victory');
+    else playBgm(null);
+
+    // 이긴 전투: 끝까지 서 있던 출전 동료는 제 레벨에 맞춘 경험치, 대기석은 절반. 몸에 남는 것(혹·침식·외상)은 결과와 상관없이 남는다.
+    // 여정이면 HP·자원·식량·가방·전리품·의뢰·이야기 진행까지 저장본에 남긴다(applyBattle).
+    const lines = this.battle.settle();
+    const exp = outcome === 'win' ? this.battle.expEarned() : 0;
+    const summary: BattleSummary = {
+      encounter: this.encounterId,
+      outcome,
+      lines,
+      exp,
+      enemies: this.battle.fought(),
+      food: this.battle.food,
+      items: { ...this.battle.items },
+      captured: [...this.battle.captured],
+      backfires: { ...this.battle.stats.backfires },
+      summonUsed: this.battle.summonUsed,
+      moneyLost: this.battle.moneyLost,
+      carriedOff: this.battle.carriedOff,
+      wreck: this.battle.stats.wreck,
+    };
+    const save = loadSave();
+    const report = applyBattle(save, summary, this.ctx, Math.random);
+    storeSave(save);
+    const pacified = this.battle.enemies.filter((e) => e.away === 'pacified').length;
+    const fled = this.battle.enemies.filter((e) => e.away === 'fled').length;
+
+    await this.wait(900);
+    this.cameras.main.fadeOut(400, 0, 0, 0);
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () =>
+      this.scene.start('BattleResult', {
+        encounter: this.encounterId,
+        outcome,
+        rounds: this.battle.round,
+        lines,
+        exp,
+        expBy: report.expBy,
+        expGainers: report.expGainers,
+        benchGainers: report.benchGainers,
+        levelUps: report.levelUps,
+        pacified,
+        fled,
+        ctx: this.ctx,
+        loot: report.loot,
+        notes: report.notes,
+        wiped: report.wiped,
+      }),
+    );
+  }
+
+  // ───────── 연출 ─────────
+
+  private async play(events: BattleEvent[]): Promise<void> {
+    for (const e of events) {
+      await this.playEvent(e);
+      this.lastEvent = e;
+      this.refreshHud();
+    }
+  }
+
+  private async playEvent(e: BattleEvent): Promise<void> {
+    const S = GAME_DATA.statuses;
+    const sound = sfxFor(e);
+    if (sound) playSfx(sound);
+    switch (e.t) {
+      case 'round':
+        this.say(`제 ${e.round} 라운드`);
+        await this.wait(450);
+        return;
+      case 'billArrive': {
+        const where = this.views.has(e.who) ? '' : '(대기석) ';
+        this.popup(e.who, `청구 도착 — ${S[e.status].name}`, COLORS.accent);
+        this.say(`${where}${this.name(e.who)}에게 청구서가 도착했다: ${S[e.status].name} — ${S[e.status].desc}`);
+        this.shake(e.who, 2);
+        await this.wait(900);
+        return;
+      }
+      case 'statusOn': {
+        const def = S[e.status];
+        if (def.form) this.setForm(e.who, def.form);
+        const fromBill =
+          this.lastEvent?.t === 'billArrive' && this.lastEvent.who === e.who && this.lastEvent.status === e.status;
+        if (e.status === 'guard' || e.status === 'charging' || fromBill) return;
+        playSfx(def.bad ? 'debuff' : 'buff');
+        this.popup(e.who, def.short, def.bad ? COLORS.bad : COLORS.good, 'small');
+        await this.wait(260);
+        return;
+      }
+      case 'statusOff':
+        if (S[e.status]?.form) {
+          this.setForm(e.who, null);
+          this.popup(e.who, `${S[e.status].name} 풀림`, COLORS.silver, 'small');
+          await this.wait(400);
+        }
+        return;
+      case 'breakRestore': {
+        const v = this.view(e.who);
+        v.shown.broken = false;
+        v.shown.breakPts = v.c.breakMax;
+        v.sprite.clearTint();
+        this.popup(e.who, '버팀 회복', COLORS.silver, 'small');
+        await this.wait(450);
+        return;
+      }
+      case 'skip': {
+        const reason =
+          e.reason === 'broken' ? '무너져 움직이지 못한다' : `${S[e.status ?? 'stiff'].name} — 차례를 건너뛴다`;
+        this.popup(e.who, e.reason === 'broken' ? '무너져 있다' : S[e.status ?? 'stiff'].short, COLORS.dim, 'small');
+        this.say(`${this.name(e.who)} — ${reason}`);
+        await this.wait(650);
+        return;
+      }
+      case 'act': {
+        const label = e.gauge ? `${e.name} [눈금 ${e.gauge}]` : e.name;
+        if (e.special) {
+          // 적의 기술·방어는 이름표를 크게 띄우고 무엇을 하는지 알려 준다.
+          const kindLabel = e.special.kind === 'skill' ? '기술' : '방어';
+          this.say(`${this.name(e.who)}의 ${kindLabel} 「${e.name}」${e.special.desc ? ` — ${e.special.desc}` : ''}`);
+          this.showActBanner(e.who, e.name, e.special.kind);
+          this.pose(e.who, this.actPose(e));
+          await this.lunge(e.who);
+          this.pose(e.who, 'idle');
+          await this.wait(e.special.kind === 'skill' ? 900 : 600);
+          return;
+        }
+        this.say(`${this.name(e.who)}: ${label}`);
+        this.pose(e.who, this.actPose(e));
+        await this.lunge(e.who);
+        this.time.delayedCall(160, () => this.pose(e.who, 'idle'));
+        return;
+      }
+      case 'charge':
+        this.popup(e.who, '준비!', COLORS.bad);
+        this.say(`${josa(this.name(e.who), '이')} ${josa(`「${e.name}」`, '을')} 준비한다 — 다음 차례: ${e.desc}. 무너뜨리거나 소리를 흩으면 끊긴다`);
+        await this.wait(1100);
+        return;
+      case 'chargeLost':
+        this.popup(e.who, '준비 끊김', COLORS.good, 'small');
+        this.say(`${this.name(e.who)} — ${e.reason} 「${e.name}」 준비가 끊겼다`);
+        await this.wait(800);
+        return;
+      case 'outOfFuel': {
+        const v = this.views.get(e.who);
+        v?.sprite.setTint(0x777788);
+        this.popup(e.who, '연료 바닥!', COLORS.good);
+        this.say(`연료가 떨어졌다 — ${josa(this.name(e.who), '이')} 철관이 되었다. 움직이지 못하고 받는 피해가 1.5배`);
+        this.cameras.main.shake(250, 0.004);
+        await this.wait(1200);
+        return;
+      }
+      case 'deferred':
+        this.popup(e.who, '달아서…', COLORS.silver, 'small');
+        this.say(`${this.name(e.who)}: 「달아서 하지.」 — ${josa(e.name, '은')} 라운드 끝에`);
+        await this.wait(800);
+        return;
+      case 'fizzle':
+        this.say(`${this.name(e.who)}: ${e.name} — ${e.reason ?? '대상이 없다'}`);
+        await this.wait(e.reason ? 900 : 650);
+        return;
+      case 'measure': {
+        const v = this.views.get(e.who);
+        if (e.result === 'careful') this.popup(e.who, '정확히 달았다 ×1.0', COLORS.good, 'small');
+        else if (e.result === 'exact') this.popup(e.who, `정확. 위력 ×${e.mult}`, COLORS.strong, 'small');
+        else if (e.result === 'surplus') {
+          if (v) v.shown.hp = e.hp ?? v.shown.hp;
+          this.popup(e.who, '잠깐. 2그램 남아.', COLORS.accent);
+          this.popup(e.who, `${lumpNote(e.lumps ?? 0)} · HP −${e.hpLoss} · 위력 ×${e.mult}`, COLORS.bad, 'small');
+          this.flash(e.who);
+        } else {
+          if (v) v.shown.hp = e.hp ?? v.shown.hp;
+          this.popup(e.who, '모자람! 몸에서 가져갔다', COLORS.bad);
+          this.popup(e.who, `HP −${e.hpLoss} · 위력 ×${e.mult}`, COLORS.bad, 'small');
+          this.flash(e.who);
+        }
+        await this.wait(e.result === 'exact' || e.result === 'careful' ? 500 : 850);
+        return;
+      }
+      case 'cost': {
+        const v = this.views.get(e.who);
+        if (e.resource === 'hp' && v) v.shown.hp = e.left;
+        this.popup(e.who, `${RESOURCE_NAMES[e.resource] ?? e.resource} −${e.amount}`, e.resource === 'hp' ? COLORS.bad : '#c9a27a', 'small');
+        await this.wait(250);
+        return;
+      }
+      case 'scatter':
+        if (e.outcome === 'miss') {
+          this.popup(e.who, '빗나갔다 — 허공', COLORS.dim, 'small');
+          this.say(`${this.name(e.who)}: 폭발이 허공으로 날아갔다`);
+        } else if (e.outcome === 'ally') {
+          this.popup(e.target!, '이쪽으로 왔다!', COLORS.bad, 'small');
+          this.say(`조준이 빗나갔다 — ${this.name(e.target!)} 쪽으로 터진다!`);
+        } else {
+          this.say(`${this.name(e.target!)} 쪽으로 터진다`);
+        }
+        await this.wait(600);
+        return;
+      case 'misplace':
+        this.popup(e.target, '결계에 갇혔다', COLORS.accent, 'small');
+        this.say(`결계가 엉뚱한 자리에 섰다 — ${josa(this.name(e.target), '이')} 갇혔다`);
+        this.shake(e.target, 2);
+        await this.wait(800);
+        return;
+      case 'resupply': {
+        const gains = e.gains.map((g) => `${RESOURCE_NAMES[g.resource] ?? g.resource} +${g.amount}`).join(' · ');
+        this.popup(e.target, gains, COLORS.good, 'small');
+        this.popup(e.who, lumpNote(e.lumps), COLORS.bad, 'small');
+        this.say(`${this.name(e.who)}: ${this.name(e.target)}에게 변성 보급 — ${gains}`);
+        await this.wait(800);
+        return;
+      }
+      case 'billHurt': {
+        const v = this.views.get(e.who);
+        if (v) v.shown.hp = e.hp;
+        this.popup(e.who, `−${e.amount}`, COLORS.bad);
+        if (e.debt !== undefined) {
+          this.say(`미뤄 둔 아픔(${e.debt})이 한꺼번에 왔다 — ${e.amount} 피해${e.hp <= 0 ? '. 버티지 못했다' : ''}`);
+        }
+        this.flash(e.who);
+        await this.wait(e.debt !== undefined ? 900 : 450);
+        return;
+      }
+      case 'endure':
+        this.popup(e.who, `버틴다 — 미룬 아픔 +${e.stored}`, COLORS.accent, 'small');
+        await this.wait(350);
+        return;
+      case 'overflow':
+        this.view(e.who).shown.hp = e.hp;
+        this.popup(e.who, `넘침! 손등 −${e.amount}`, COLORS.bad);
+        this.flash(e.who);
+        await this.wait(650);
+        return;
+      case 'staffCracked':
+        this.popup(e.who, '지팡이에 금이 갔다', COLORS.accent);
+        this.say('지팡이에 금이 갔다. 이제부터 넘친 힘은 손으로 돌아온다.');
+        await this.wait(1000);
+        return;
+      case 'damage': {
+        const v = this.view(e.who);
+        v.shown.hp = e.hp;
+        v.shown.breakPts = e.breakPts;
+        this.flash(e.who);
+        this.shake(e.who, 2);
+        if (e.hp > 0) this.pose(e.who, 'hit', 260);
+        if (e.explosion) this.popup(e.who, '펑!', '#ff9a4a');
+        if (e.lucky) {
+          this.popup(e.who, '대박!', COLORS.strong);
+          this.say(`대박! — ${this.name(e.from)}에게 운이 몰렸다`);
+        }
+        if (e.aff === 'strong') this.popup(e.who, '효과적!', COLORS.good, 'small');
+        const color = e.aff === 'strong' ? COLORS.strong : e.aff === 'weak' ? COLORS.dim : COLORS.text;
+        this.popup(e.who, e.aff === 'weak' ? `▼${e.amount}` : `${e.amount}`, color);
+        await this.wait(420);
+        return;
+      }
+      case 'miss':
+        this.popup(e.who, e.evaded ? '피했다' : '빗나감', e.evaded ? COLORS.good : COLORS.dim, 'small');
+        this.say(e.evaded ? `${this.name(e.from)}의 공격이 빗나갔다 — 확률이 이쪽 편이다` : `${this.name(e.from)}의 공격이 빗나갔다`);
+        await this.wait(400);
+        return;
+      case 'chip': {
+        this.view(e.who).shown.breakPts = e.breakPts;
+        this.popup(e.who, '버팀 −', COLORS.strong, 'small');
+        await this.wait(300);
+        return;
+      }
+      case 'broken': {
+        const v = this.view(e.who);
+        v.shown.broken = true;
+        v.shown.breakPts = 0;
+        v.sprite.setTint(BROKEN_TINT);
+        this.popup(e.who, '무너짐!', COLORS.accent);
+        this.say(`${this.name(e.who)} — 무너짐! 다음 라운드까지 움직이지 못하고, 받는 피해가 커진다`);
+        this.shake(e.who, 3);
+        await this.wait(900);
+        return;
+      }
+      case 'heal': {
+        const v = this.view(e.who);
+        const wasDown = v.shown.hp <= 0;
+        v.shown.hp = e.hp;
+        if (wasDown && e.hp > 0) {
+          v.sprite.clearTint().setAlpha(1);
+          this.pose(e.who, 'idle');
+        }
+        this.popup(e.who, `+${e.amount}`, COLORS.good);
+        await this.wait(450);
+        return;
+      }
+      case 'billIssue':
+        this.popup(e.who, `청구서 — ${S[e.status].name} (${e.inRounds}R 뒤)`, COLORS.accent, 'small');
+        await this.wait(650);
+        return;
+      case 'guard':
+        this.popup(e.who, '방어', COLORS.silver, 'small');
+        await this.wait(350);
+        return;
+      case 'flee':
+        if (e.ok) {
+          this.say('도망쳤다!');
+          await this.wait(500);
+        } else {
+          this.popup(e.who, '도주 실패', COLORS.bad, 'small');
+          this.say('도주에 실패했다');
+          await this.wait(900);
+        }
+        return;
+      case 'resist':
+        this.popup(e.who, '안 걸렸다', COLORS.dim, 'small');
+        await this.wait(250);
+        return;
+      case 'backfire':
+        this.popup(e.who, e.luck ? '운이 빠졌다!' : '되돌아왔다!', COLORS.bad);
+        this.say(e.luck ? `운을 나눠 준 값 — ${this.name(e.who)}만 ${S[e.status].name}` : `저주가 되돌아왔다 — ${this.name(e.who)}도 ${S[e.status].name}`);
+        this.shake(e.who, 2);
+        await this.wait(800);
+        return;
+      case 'summon': {
+        const name = this.summonName(e.summon);
+        this.say(`${this.name(e.who)}: 「${name}. 제1조!」`);
+        await this.showSummon(e.summon);
+        return;
+      }
+      case 'strikeSet':
+        this.popup(e.who, `${e.inRounds}R 뒤 — ${e.label}`, COLORS.accent, 'small');
+        await this.wait(600);
+        return;
+      case 'strike':
+        this.say(e.label);
+        if (e.who === 'obel') void this.showSummon('gulim');
+        this.cameras.main.shake(300, 0.006);
+        await this.wait(700);
+        return;
+      case 'fieldOn':
+        this.say(
+          `${FIELD_NAMES[e.field] ?? e.field}가 내려앉았다 — 모두 입을 다문다. 술법을 쓰면 쪼인다(켈리${this.battle.members.some((c) => c.id === 'gosh') ? '·늑대 고슈' : ''}만 무사)`,
+        );
+        this.fieldSprite?.destroy();
+        this.fieldSprite = this.add.sprite(240, 78, `summon.${e.field}`).setOrigin(0.5, 1).setDepth(25).setAlpha(0);
+        if (this.anims.exists(`summon.${e.field}.idle`)) this.fieldSprite.play(`summon.${e.field}.idle`);
+        this.tweens.add({ targets: this.fieldSprite, alpha: 1, duration: 300 });
+        await this.wait(1100);
+        return;
+      case 'fieldOff':
+        this.say(`${FIELD_NAMES[e.field] ?? e.field}가 돌아갔다`);
+        if (this.fieldSprite) {
+          const s = this.fieldSprite;
+          this.fieldSprite = null;
+          this.tweens.add({ targets: s, alpha: 0, duration: 300, onComplete: () => s.destroy() });
+        }
+        await this.wait(450);
+        return;
+      case 'peck': {
+        const v = this.views.get(e.who);
+        if (v) v.shown.hp = e.hp;
+        this.popup(e.who, `쪼였다 −${e.amount}`, COLORS.bad);
+        this.flash(e.who);
+        this.shake(e.who, 2);
+        await this.wait(500);
+        return;
+      }
+      case 'pacify': {
+        const odds = this.battle.oddsVisible ? tenths(e.chance) : roughOdds(e.chance);
+        this.popup(e.target, e.ok ? '돌아간다' : '등을 돌리지 않는다', e.ok ? COLORS.good : COLORS.dim, 'small');
+        this.say(`${this.name(e.who)}: 회유 (${odds}) — ${e.ok ? '통했다' : '통하지 않았다'}`);
+        await this.wait(800);
+        return;
+      }
+      case 'leave': {
+        const v = this.views.get(e.who);
+        const c = this.views.get(e.who)?.c;
+        const loot = c?.loot && (c.loot.food > 0 || c.loot.money > 0 || c.loot.items.length > 0);
+        const holdOut = this.lastEvent?.t === 'holdOut' || this.lastEvent?.t === 'leave';
+        const why =
+          e.reason === 'fled' && loot
+            ? '훔친 것을 들고 달아났다 — 돌아오지 않는다'
+            : e.reason === 'fled' && holdOut && this.battle.escort
+              ? '물러갔다'
+              : { pacified: '숲으로 돌아갔다', fled: '겁먹고 달아났다', captured: '계약서 속으로 들어갔다' }[e.reason];
+        this.say(`${this.name(e.who)} — ${why}`);
+        if (v) {
+          v.label?.setVisible(false);
+          v.statusText?.setVisible(false);
+          this.tweens.add({ targets: [v.sprite, v.shadow], alpha: 0, x: '-=30', duration: 500 });
+        }
+        await this.wait(500);
+        return;
+      }
+      case 'erosion': {
+        const color = e.value >= 80 ? COLORS.bad : COLORS.accent;
+        this.popup(e.who, `침식 ${e.value}`, color, 'small');
+        if (e.value >= 50 && e.value - e.delta < 50) this.say(`${this.name(e.who)}: 「…괜, 찮다.」 — 말이 어눌해진다(침식 50)`);
+        await this.wait(300);
+        return;
+      }
+      case 'feral':
+        this.popup(e.who, '야성!', COLORS.bad);
+        this.say(`침식이 가득 찼다 — ${josa(this.name(e.who), '이')} 말을 듣지 않는다(다음 차례는 조작할 수 없다)`);
+        await this.wait(900);
+        return;
+      case 'seal': {
+        const name = GAME_DATA.skills[e.skill]?.name ?? e.skill;
+        this.popup(e.who, `${josa(name, '을')} 잊었다`, COLORS.bad, 'small');
+        this.say(`건망 — ${josa(this.name(e.who), '은')} 이 전투 동안 ${josa(`「${name}」`, '을')} 쓸 수 없다`);
+        await this.wait(900);
+        return;
+      }
+      case 'offeringDebt':
+        this.popup(e.who, '외상!', COLORS.bad, 'small');
+        this.say('예물이 모자라 외상으로 빌렸다 — 다음 전투 첫 차례에 정령이 삐친다');
+        await this.wait(800);
+        return;
+      case 'swap':
+        this.swapView(e.out, e.in);
+        this.say(`${this.name(e.out)} ↔ ${this.name(e.in)} 교대 — ${josa(this.name(e.in), '은')} 다음 라운드부터 움직인다`);
+        await this.wait(800);
+        return;
+      case 'share': {
+        const status = S[e.status]?.name ?? e.status;
+        if (e.ok) {
+          this.popup(e.from, '나눠 졌다', COLORS.good, 'small');
+          this.popup(e.to, '함께 진다', COLORS.good, 'small');
+          this.say(`${josa(this.name(e.from), '과')} ${josa(this.name(e.to), '이')} ${josa(`「${status}」`, '을')} 나눠 졌다 — 둘이 합쳐 80%`);
+        } else {
+          this.popup(e.to, '거절', COLORS.dim, 'small');
+          this.say(`${this.name(e.to)}: 「${e.reason}」`);
+        }
+        await this.wait(1000);
+        return;
+      }
+      case 'ko': {
+        const v = this.views.get(e.who);
+        if (!v) return;
+        v.shown.hp = 0;
+        this.say(`${v.c.name} — 쓰러졌다`);
+        if (v.c.side === 'enemy') {
+          v.label?.setVisible(false);
+          v.statusText?.setVisible(false);
+          this.pose(e.who, 'ko');
+          this.tweens.add({ targets: [v.sprite, v.shadow], alpha: 0, delay: 150, duration: 450 });
+        } else {
+          this.setForm(v.c.id, null);
+          // 눕는 칸이 있으면 누운 채 어둡게, 없으면 흐리게
+          const lies = v.sprite.texture.has(String(POSE_FRAME.ko));
+          this.pose(e.who, 'ko');
+          v.sprite.setTint(0x666677).setAlpha(lies ? 0.85 : 0.5);
+        }
+        await this.wait(500);
+        return;
+      }
+      case 'item': {
+        const item = GAME_DATA.items[e.item];
+        this.say(`${this.name(e.who)} — ${item.name}${e.target !== e.who ? ` → ${this.name(e.target)}` : ''} (남은 것 ${e.left})`);
+        this.popup(e.target, item.name, COLORS.accent, 'small');
+        await this.wait(450);
+        return;
+      }
+      case 'delayBill': {
+        const left = e.arriveRound - this.battle.round;
+        this.popup(e.who, `청구 미룸 → ${left}R 뒤`, COLORS.accent, 'small');
+        this.say(`「${S[e.status].name}」 청구가 ${left}라운드 뒤로 밀렸다 — 대신 1.5배로 불었다`);
+        await this.wait(800);
+        return;
+      }
+      case 'capture': {
+        const odds = this.battle.oddsVisible ? tenths(e.chance) : roughOdds(e.chance);
+        const skill = e.skill ? GAME_DATA.skills[e.skill]?.name : '';
+        this.popup(e.target, e.ok ? '계약!' : '찢었다', e.ok ? COLORS.good : COLORS.bad, 'small');
+        this.say(`${this.name(e.who)}: 「여기 서명을.」 (${odds}) — ${e.ok ? `계약했다! ${josa(`「${skill}」`, '을')} 부를 수 있다` : '요괴가 계약서를 찢었다'}`);
+        await this.wait(1000);
+        return;
+      }
+      case 'steal': {
+        const what =
+          e.what === 'item'
+            ? GAME_DATA.items[e.item!]?.name ?? '물건'
+            : e.what === 'food'
+              ? `식량 ${e.amount}`
+              : e.what === 'money'
+                ? `${e.amount}돈`
+                : e.what === 'contract'
+                  ? '빈 계약지'
+                  : '계약서';
+        this.popup(e.who, e.what === 'gnaw' ? '계약서를 갉았다!' : `${what} 훔침!`, COLORS.bad, 'small');
+        this.say(
+          e.what === 'gnaw'
+            ? `${josa(this.name(e.who), '이')} 오벨의 계약서를 갉았다 — 2라운드 동안 요괴를 부를 수 없다`
+            : e.what === 'contract'
+              ? `${josa(this.name(e.who), '이')} 빈 계약지를 먹어 버렸다 — 돌아오지 않는다`
+              : `${josa(this.name(e.who), '이')} ${josa(what, '을')} 훔쳤다 — 쓰러뜨리면 돌려받고, 달아나면 잃는다`,
+        );
+        this.shake(e.who, 2);
+        await this.wait(900);
+        return;
+      }
+      case 'recover': {
+        const parts = [e.money ? `${e.money}돈` : '', e.food ? `식량 ${e.food}` : '', ...e.items.map((i) => GAME_DATA.items[i]?.name ?? i)].filter((s) => s);
+        this.popup(e.who, '되찾았다', COLORS.good, 'small');
+        this.say(`훔쳐 간 것을 되찾았다 — ${parts.join(', ')}`);
+        await this.wait(800);
+        return;
+      }
+      case 'holdOut':
+        this.say(`${e.rounds}라운드를 버텼다 — ${GAME_DATA.encounters[this.encounterId].escort?.name ?? '수레'}가 빠져나갔다! 남은 적은 물러간다`);
+        this.cameras.main.flash(200, 255, 240, 200);
+        await this.wait(1100);
+        return;
+      case 'end':
+        return;
+    }
+  }
+
+  // ───────── 메뉴 ─────────
+
+  private drawMenu(): void {
+    this.clearMenu();
+    const actor = this.battle.pendingActor;
+    const state = this.menuStack[this.menuStack.length - 1];
+    if (!actor || !state) return;
+    switch (state.kind) {
+      case 'commands':
+        return this.drawCommands(actor);
+      case 'skills':
+        return this.drawSkills(actor);
+      case 'items':
+        return this.drawItems(actor);
+      case 'itemBill':
+        return this.drawItemBill(state.item, state.target);
+      case 'gauge':
+        return this.drawGauge(state.draft);
+      case 'measure':
+        return this.drawMeasure(actor, state.draft);
+      case 'target':
+        return this.drawTargets(actor, state.draft, state.side, state.ids);
+      case 'swapOut':
+        return this.drawSwapOut(actor);
+      case 'swapIn':
+        return this.drawSwapIn(state.out);
+      case 'shareBill':
+        return this.drawShareBill(actor);
+      case 'sharePartner':
+        return this.drawSharePartner(actor, state.uid);
+    }
+  }
+
+  private drawCommands(actor: Combatant): void {
+    const attack = this.battle.attackCheck(actor);
+    const flee = this.battle.fleeCheck();
+    const swap = this.battle.swapCheck();
+    const bag = this.battle.battleItems();
+    const noItems = this.ctx.mode === 'test' ? '전투 시험에는 도구를 가져가지 않는다(여정에서 쓴다)' : '가방에 전투 도구가 없다 — 마을에서 산다';
+    const items: Array<{ label: string; onTap: () => void; disabled?: string }> = [
+      {
+        label: '공격',
+        onTap: () => this.goTarget({ type: 'attack' }, 'enemy', this.battle.enemyTargets(actor, 'attack')),
+        disabled: attack.ok ? undefined : attack.reason,
+      },
+      { label: '술법', onTap: () => this.push({ kind: 'skills' }) },
+      { label: '방어', onTap: () => void this.submit({ type: 'guard' }) },
+      { label: '도구', onTap: () => this.push({ kind: 'items' }), disabled: bag.length ? undefined : noItems },
+      {
+        label: '교대',
+        onTap: () =>
+          this.battle.swapOuts(actor).length > 1 ? this.push({ kind: 'swapOut' }) : this.push({ kind: 'swapIn', out: actor.id }),
+        disabled: swap.ok ? undefined : swap.reason,
+      },
+      {
+        label: flee.ok ? '도주' : '도주 불가',
+        onTap: () => void this.submit({ type: 'flee' }),
+        disabled: flee.ok ? undefined : flee.reason,
+      },
+    ];
+    items.forEach((it, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      this.menuLayer.add(
+        addButton(this, MENU_X + 48 + col * 92, PANEL_Y + 14 + row * 23, it.label, it.onTap, {
+          width: 88,
+          height: 20,
+          disabled: !!it.disabled,
+          onDisabledTap: () => this.say(it.disabled ?? ''),
+        }),
+      );
+    });
+    // 나눠 지기: 행동을 쓰지 않는 보조 명령이라 명령판 위에 따로 띄운다.
+    if (this.battle.shareCheck(actor).ok) {
+      const bills = this.battle.shareableBills(actor);
+      this.menuLayer.add(
+        addButton(
+          this,
+          MENU_X + 46,
+          PANEL_Y - 9,
+          '⇄ 나눠 지기',
+          () => (bills.length > 1 ? this.push({ kind: 'shareBill' }) : this.push({ kind: 'sharePartner', uid: bills[0].uid })),
+          { width: 88, height: 14, size: 'small', highlight: true },
+        ),
+      );
+    }
+  }
+
+  private drawSkills(actor: Combatant): void {
+    // 장착 칸이 4개까지라 한 줄 16px로 4줄을 쌓고, 「뒤로」는 오른쪽 위에 둔다.
+    actor.skills.forEach((id, i) => {
+      const sk = GAME_DATA.skills[id];
+      const check = this.battle.skillCheck(actor, id);
+      this.menuLayer.add(
+        addButton(this, MENU_X + 77, PANEL_Y + 10 + i * 16, sk.name, () => this.chooseSkill(id), {
+          width: 150,
+          height: 14,
+          size: 'small',
+          align: 'left',
+          right: this.costLabel(sk),
+          disabled: !check.ok,
+          onDisabledTap: () => this.say(`${sk.name} — ${check.reason ?? ''}`),
+        }),
+      );
+    });
+    this.menuLayer.add(
+      addButton(this, MENU_X + 170, PANEL_Y + 10, '뒤로', () => this.back(), { width: 30, height: 14, size: 'small' }),
+    );
+  }
+
+  private drawItems(actor: Combatant): void {
+    this.battle.battleItems().slice(0, 4).forEach((id, i) => {
+      const def = GAME_DATA.items[id];
+      const check = this.battle.itemCheck(actor, id);
+      this.menuLayer.add(
+        addButton(this, MENU_X + 77, PANEL_Y + 10 + i * 16, def.name, () => this.chooseItem(id), {
+          width: 150,
+          height: 14,
+          size: 'small',
+          align: 'left',
+          right: `×${this.battle.items[id]}`,
+          disabled: !check.ok,
+          onDisabledTap: () => this.say(`${def.name} — ${check.reason ?? ''}`),
+        }),
+      );
+    });
+    this.menuLayer.add(
+      addButton(this, MENU_X + 170, PANEL_Y + 10, '뒤로', () => this.back(), { width: 30, height: 14, size: 'small' }),
+    );
+  }
+
+  private chooseItem(itemId: string): void {
+    const def = GAME_DATA.items[itemId];
+    this.say(def.desc);
+    const side = def.battle?.effect === 'capture' ? 'enemy' : 'party';
+    this.goTarget({ type: 'item', item: itemId }, side, this.battle.itemTargets(itemId));
+  }
+
+  /** 미룸 환: 청구서가 여럿이면 어느 것을 미룰지 고른다. */
+  private drawItemBill(item: string, target: string): void {
+    const c = this.battle.byId(target);
+    this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 3, `${c.name} — 어느 청구서를 미룰까?`, { size: 'small', color: COLORS.accent }));
+    c.bills.slice(0, 4).forEach((b, i) => {
+      this.menuLayer.add(
+        addButton(this, MENU_X + 77, PANEL_Y + 20 + i * 13, GAME_DATA.statuses[b.status].name, () => void this.submit({ type: 'item', item, target, bill: b.uid }), {
+          width: 150,
+          height: 12,
+          size: 'small',
+          align: 'left',
+          right: `${b.arriveRound - this.battle.round}R 뒤`,
+        }),
+      );
+    });
+    this.menuLayer.add(
+      addButton(this, MENU_X + 170, PANEL_Y + 10, '뒤로', () => this.back(), { width: 30, height: 14, size: 'small' }),
+    );
+  }
+
+  private drawGauge(draft: SkillDraft): void {
+    const sk = GAME_DATA.skills[draft.skill];
+    this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 3, `${sk.name} — 눈금을 고르세요`, { size: 'small', color: COLORS.accent }));
+    for (let g = 1; g <= 6; g++) {
+      const check = this.battle.gaugeCheck(g);
+      this.menuLayer.add(
+        addButton(this, MENU_X + 16 + (g - 1) * 25, PANEL_Y + 25, String(g), () => this.toTarget({ ...draft, gauge: g }), {
+          width: 22,
+          height: 16,
+          disabled: !check.ok,
+          onDisabledTap: () => this.say('배운 적 없음 — 돌파형은 넷째 눈금 아래를 배우지 않았다. 「살짝」이 없다.'),
+        }),
+      );
+    }
+    this.menuLayer.add(
+      addButton(this, MENU_X + 167, PANEL_Y + 25, '뒤로', () => this.back(), { width: 34, height: 16, size: 'small' }),
+    );
+    GAUGE_LEVELS.forEach((g, i) => {
+      this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 36 + i * 11, this.gaugeLine(sk, g), { size: 'small', color: COLORS.silver }));
+    });
+  }
+
+  private drawMeasure(actor: Combatant, draft: SkillDraft): void {
+    const sk = GAME_DATA.skills[draft.skill];
+    const shaky = this.battle.living('enemy').some((e) => e.kind && actor.weakVs.includes(e.kind));
+    const exactPct = Math.round((shaky ? MEASURE.shaky : MEASURE.normal)[0] * 10);
+    this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 2, `${sk.name} — 어떻게 달까?`, { size: 'small', color: COLORS.accent }));
+    this.menuLayer.add(
+      addButton(this, MENU_X + 93, PANEL_Y + 21, '달아서', () => this.toTarget({ ...draft, measure: 'careful' }), {
+        width: 182,
+        height: 16,
+        size: 'small',
+        align: 'left',
+        right: `라운드 끝 · ×${MEASURE.carefulMul} · 값 없음`,
+      }),
+    );
+    this.menuLayer.add(
+      addButton(this, MENU_X + 93, PANEL_Y + 39, '급히', () => this.toTarget({ ...draft, measure: 'hasty' }), {
+        width: 182,
+        height: 16,
+        size: 'small',
+        align: 'left',
+        right: `지금 · ${exactPct}할 ×${MEASURE.exactMul}${shaky ? ' ▼짐승' : ''}`,
+      }),
+    );
+    this.menuLayer.add(
+      addText(this, MENU_X + 70, PANEL_Y + 59, `급히 실패(${10 - exactPct}할): ×${MEASURE.failMul}, HP 손실`, {
+        size: 'small',
+        color: COLORS.bad,
+      }),
+    );
+    this.addBack(PANEL_Y + 64);
+  }
+
+  private drawTargets(actor: Combatant, draft: Draft, side: 'enemy' | 'party', ids: string[]): void {
+    const sk = draft.type === 'skill' ? GAME_DATA.skills[draft.skill] : undefined;
+    const capture = draft.type === 'item' && GAME_DATA.items[draft.item].battle?.effect === 'capture';
+    const breaksAny = (sk?.effect.breakAny ?? 0) > 0;
+    const pacify = sk?.effect.type === 'pacify';
+    this.menuLayer.add(
+      addText(this, MENU_X + 6, PANEL_Y + 6, side === 'enemy' ? '대상을 고르세요' : '누구에게?', { color: COLORS.accent }),
+    );
+    if (capture) {
+      this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 21, '무너진 요괴만 계약할 수 있다', { size: 'small', color: COLORS.good }));
+      this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 32, '다쳤을수록 잘 된다 · 성공하면 오벨의 술법', { size: 'small', color: COLORS.silver }));
+    } else if (draft.type === 'item') {
+      this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 21, GAME_DATA.items[draft.item].name, { size: 'small', color: COLORS.silver }));
+    } else if (pacify) {
+      const how = this.battle.oddsVisible ? '니카가 셈한 성공률(N할)' : '성공 가늠(니카가 있으면 N할로 보인다)';
+      this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 21, how, { size: 'small', color: COLORS.good }));
+      this.menuLayer.add(
+        addText(this, MENU_X + 6, PANEL_Y + 32, '다쳤을수록·먹이를 받았을수록 잘 된다', { size: 'small', color: COLORS.silver }),
+      );
+      this.menuLayer.add(
+        addText(this, MENU_X + 6, PANEL_Y + 43, '우두머리가 돌아가면 무리 전체가 간다', { size: 'small', color: COLORS.dim }),
+      );
+    } else if (side === 'enemy') {
+      this.menuLayer.add(
+        addText(this, MENU_X + 6, PANEL_Y + 21, '▲ 효과적: 피해 ×1.5, 버팀을 깎는다', { size: 'small', color: COLORS.good }),
+      );
+      this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 32, '▼ 불리: 피해 ×0.7', { size: 'small', color: COLORS.bad }));
+      this.menuLayer.add(
+        addText(this, MENU_X + 6, PANEL_Y + 43, '빨간 막대 HP · 노란 칸 버팀(다 깎으면 무너짐)', { size: 'small', color: COLORS.dim }),
+      );
+      if (breaksAny) {
+        this.menuLayer.add(
+          addText(this, MENU_X + 70, PANEL_Y + 59, '강화 타격은 버팀을 늘 깎는다', { size: 'small', color: COLORS.silver }),
+        );
+      }
+    }
+    this.addBack(PANEL_Y + 64);
+
+    for (const id of ids) {
+      const c = this.battle.byId(id);
+      const v = this.views.get(c.id);
+      if (!v) continue;
+      const top = v.home.y - v.sprite.height;
+      const cursor = this.add.image(v.home.x, top - 2, 'ui.cursor').setOrigin(0.5, 1);
+      this.tweens.add({ targets: cursor, y: '-=3', duration: 350, yoyo: true, repeat: -1 });
+      this.targetLayer.add(cursor);
+      // 성공률·상성 표시는 머리 위 상태 글자와 겹치지 않게 그림 오른쪽 옆에 붙인다.
+      const sideX = v.home.x + Math.ceil(v.sprite.width / 2) + 2;
+      if (capture) {
+        const p = this.battle.captureChance(c);
+        const label = this.battle.oddsVisible ? tenths(p) : roughOdds(p);
+        this.targetLayer.add(addText(this, sideX, top + 2, label, { size: 'small', color: COLORS.good }).setDepth(41));
+      } else if (draft.type === 'item') {
+        // 도구는 상성이 없다
+      } else if (pacify) {
+        const p = this.battle.pacifyChance(c);
+        const label = this.battle.oddsVisible ? tenths(p) : roughOdds(p);
+        this.targetLayer.add(addText(this, sideX, top + 2, label, { size: 'small', color: COLORS.good }).setDepth(41));
+      } else if (side === 'enemy') {
+        const aff = this.battle.affinity(actor, c);
+        if (aff) {
+          const color = aff === 'strong' ? COLORS.good : COLORS.bad;
+          this.targetLayer.add(addText(this, sideX, top + 2, aff === 'strong' ? '▲' : '▼', { color }));
+        }
+      }
+      const zone = this.add
+        .zone(v.home.x, top + v.sprite.height / 2, Math.max(32, v.sprite.width + 8), v.sprite.height + 16)
+        .setInteractive({ useHandCursor: true });
+      zone.on('pointerup', () => this.pickTarget(c.id));
+      this.targetLayer.add(zone);
+    }
+  }
+
+  private drawSwapOut(actor: Combatant): void {
+    this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 3, '누구를 대기석으로 보낼까?', { size: 'small', color: COLORS.accent }));
+    this.battle.swapOuts(actor).forEach((c, i) => {
+      const label = c === actor ? `${c.name} (자신)` : `${c.name} (쓰러짐)`;
+      this.menuLayer.add(
+        addButton(this, MENU_X + 77, PANEL_Y + 20 + i * 16, label, () => this.push({ kind: 'swapIn', out: c.id }), {
+          width: 150,
+          height: 14,
+          size: 'small',
+          align: 'left',
+        }),
+      );
+    });
+    this.menuLayer.add(
+      addButton(this, MENU_X + 170, PANEL_Y + 10, '뒤로', () => this.back(), { width: 30, height: 14, size: 'small' }),
+    );
+  }
+
+  private drawSwapIn(out: string): void {
+    const kinds = new Set<Kind>(this.battle.living('enemy').flatMap((e) => (e.kind ? [e.kind] : [])));
+    this.say(`${this.name(out)} 대신 대기석에서 누가 나갈까? 들어온 동료는 다음 라운드부터 움직인다`);
+    this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 3, '누가 들어올까?', { size: 'small', color: COLORS.accent }));
+    this.battle.livingBench().forEach((c, i) => {
+      const badge = affinityBadge(c.defId, kinds);
+      this.menuLayer.add(
+        addButton(this, MENU_X + 77, PANEL_Y + 20 + i * 16, `${c.name} Lv${c.level}`, () => void this.submit({ type: 'swap', out, in: c.id }), {
+          width: 150,
+          height: 14,
+          size: 'small',
+          align: 'left',
+          right: badge.label.split(' ')[0],
+        }),
+      );
+    });
+    this.menuLayer.add(
+      addButton(this, MENU_X + 170, PANEL_Y + 10, '뒤로', () => this.back(), { width: 30, height: 14, size: 'small' }),
+    );
+  }
+
+  private drawShareBill(actor: Combatant): void {
+    this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 3, '어느 청구서를 나눌까?', { size: 'small', color: COLORS.accent }));
+    this.battle.shareableBills(actor).slice(0, 4).forEach((b, i) => {
+      const def = GAME_DATA.statuses[b.status];
+      this.menuLayer.add(
+        addButton(this, MENU_X + 77, PANEL_Y + 20 + i * 13, def.name, () => this.push({ kind: 'sharePartner', uid: b.uid }), {
+          width: 150,
+          height: 12,
+          size: 'small',
+          align: 'left',
+          right: `${b.arriveRound - this.battle.round}R 뒤`,
+        }),
+      );
+    });
+    this.menuLayer.add(
+      addButton(this, MENU_X + 170, PANEL_Y + 10, '뒤로', () => this.back(), { width: 30, height: 14, size: 'small' }),
+    );
+  }
+
+  private drawSharePartner(actor: Combatant, uid: number): void {
+    const bill = actor.bills.find((b) => b.uid === uid);
+    const name = bill ? GAME_DATA.statuses[bill.status].name : '';
+    this.say(`나눠 지기 — ${josa(`「${name}」`, '을')} 함께 질 동료를 고른다. 둘이 합쳐 80%(기간은 둘 다 절반). 다쳤거나 청구서가 많으면 거절한다`);
+    this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 3, `「${name}」 누구와?`, { size: 'small', color: COLORS.accent }));
+    this.battle
+      .livingMembers()
+      .filter((c) => c !== actor)
+      .forEach((c, i) => {
+        this.menuLayer.add(
+          addButton(this, MENU_X + 77, PANEL_Y + 20 + i * 16, c.name, () => void this.share(uid, c.id), {
+            width: 150,
+            height: 14,
+            size: 'small',
+            align: 'left',
+            right: `HP ${c.hp}/${c.maxHp} · 청구 ${c.bills.length}`,
+          }),
+        );
+      });
+    this.menuLayer.add(
+      addButton(this, MENU_X + 170, PANEL_Y + 10, '뒤로', () => this.back(), { width: 30, height: 14, size: 'small' }),
+    );
+  }
+
+  private chooseSkill(skillId: string): void {
+    const sk = GAME_DATA.skills[skillId];
+    this.say(sk.desc);
+    const draft: SkillDraft = { type: 'skill', skill: skillId };
+    if (sk.gauge) this.push({ kind: 'gauge', draft });
+    else if (sk.measure) this.push({ kind: 'measure', draft });
+    else this.toTarget(draft);
+  }
+
+  private toTarget(draft: SkillDraft): void {
+    const sk = GAME_DATA.skills[draft.skill];
+    if (sk.gauge && draft.gauge === undefined) return;
+    const actor = this.battle.pendingActor;
+    if (!actor) return;
+    if (sk.target === 'enemy') this.goTarget(draft, 'enemy', this.battle.enemyTargets(actor, draft.skill));
+    else if (sk.target === 'ally' || sk.target === 'otherAlly') this.goTarget(draft, 'party', this.battle.allyTargets(actor, draft.skill));
+    else void this.submit({ ...draft });
+  }
+
+  /** 고를 대상이 하나뿐이면 묻지 않고 바로 실행한다. */
+  private goTarget(draft: Draft, side: 'enemy' | 'party', candidates: Combatant[]): void {
+    if (candidates.length === 1) {
+      this.commit(draft, candidates[0].id);
+      return;
+    }
+    this.push({ kind: 'target', draft, side, ids: candidates.map((c) => c.id) });
+  }
+
+  private pickTarget(id: string): void {
+    const state = this.menuStack[this.menuStack.length - 1];
+    if (state?.kind !== 'target') return;
+    this.commit(state.draft, id);
+  }
+
+  private commit(draft: Draft, target: string): void {
+    if (draft.type === 'attack') return void this.submit({ type: 'attack', target });
+    if (draft.type === 'skill') return void this.submit({ ...draft, target });
+    if (GAME_DATA.items[draft.item].battle?.effect === 'delay') {
+      const bills = this.battle.byId(target).bills;
+      if (bills.length > 1) return this.push({ kind: 'itemBill', item: draft.item, target });
+      return void this.submit({ type: 'item', item: draft.item, target, bill: bills[0].uid });
+    }
+    void this.submit({ type: 'item', item: draft.item, target });
+  }
+
+  private push(state: MenuState): void {
+    this.menuStack.push(state);
+    this.drawMenu();
+  }
+
+  private back(): void {
+    if (this.menuStack.length > 1) this.menuStack.pop();
+    const actor = this.battle.pendingActor;
+    if (actor) this.say(`${actor.name}의 차례`);
+    this.drawMenu();
+  }
+
+  private addBack(y: number): void {
+    this.menuLayer.add(addButton(this, MENU_X + 34, y, '뒤로', () => this.back(), { width: 60, height: 15, size: 'small' }));
+  }
+
+  private clearMenu(): void {
+    this.menuLayer.removeAll(true);
+    this.targetLayer.removeAll(true);
+  }
+
+  private costLabel(sk: SkillDef): string {
+    const parts: string[] = [];
+    const c = sk.cost;
+    if (c?.staff !== undefined) {
+      const s = c.staff;
+      parts.push(typeof s === 'number' ? `지팡이 ${s}` : `지팡이 ${s[0]}~${s[s.length - 1]}`);
+    }
+    if (c?.reagent) parts.push(`시약 ${c.reagent}`);
+    if (c?.offering) parts.push(`예물 ${c.offering}`);
+    if (c?.food) parts.push(`식량 ${c.food}`);
+    if (c?.erosion) parts.push(`침식+${c.erosion}`);
+    if (c?.hpPct) parts.push(`HP ${Math.round(c.hpPct * 100)}%`);
+    if (sk.summon) parts.push('요괴');
+    if (sk.effect.backfire) parts.push(`되돌아옴 ${tenths(sk.effect.backfire)}`);
+    if (sk.bill || sk.bills) parts.push('청구');
+    return parts.join(' · ');
+  }
+
+  private gaugeLine(sk: SkillDef, g: number): string {
+    const parts: string[] = [];
+    const eff = sk.effect;
+    if (eff.type === 'damage') parts.push(`${eff.hits && eff.hits > 1 ? `${eff.hits}회 ` : ''}×${scaleValue(eff.power, g, 1)}`);
+    if (eff.type === 'status' && eff.statusValue !== undefined) {
+      parts.push(`받는 피해 ${Math.round(scaleValue(eff.statusValue, g, 1) * 100)}%`);
+    } else if (eff.type === 'status' && Array.isArray(eff.statusRounds)) {
+      parts.push(`${scaleValue(eff.statusRounds, g, 1)}R 동안`);
+    }
+    if (sk.cost?.staff !== undefined) parts.push(`지팡이 −${scaleValue(sk.cost.staff, g, 0)}`);
+    if (sk.bill) {
+      const def = GAME_DATA.statuses[sk.bill.status];
+      const amount = def.skipTurn ? `${scaleValue(sk.bill.value, g, 1)}번` : `${scaleValue(sk.bill.rounds, g, 1)}R`;
+      const hurt =
+        sk.bill.debtRatio !== undefined
+          ? ` 미룬 아픔×${sk.bill.debtRatio}`
+          : sk.bill.damagePct !== undefined
+            ? ` HP−${Math.round(scaleValue(sk.bill.damagePct, g, 0) * 100)}%`
+            : '';
+      parts.push(`청구 ${def.short} ${amount}${hurt}`);
+    }
+    return `${g}  ${parts.join(' · ')}`;
+  }
+
+  private summonName(id: string): string {
+    return Object.values(GAME_DATA.skills).find((s) => s.summon === id)?.name ?? id;
+  }
+
+  // ───────── 화면 요소 ─────────
+
+  private createUnits(): void {
+    const slots = enemySlots(this.battle.enemies.length);
+    this.battle.enemies.forEach((c, i) => {
+      const v = this.place(c, slots[i % slots.length]);
+      v.label = this.add.container(v.home.x, v.home.y + 2).setDepth(20);
+      v.statusText = addText(this, v.home.x, v.home.y - v.sprite.height - 1, '', {
+        size: 'small',
+        color: COLORS.bad,
+        originX: 0.5,
+        originY: 1,
+      }).setDepth(20);
+    });
+    this.battle.party.forEach((c, i) => this.place(c, PARTY_SLOTS[i % PARTY_SLOTS.length]));
+    // 동행(가브릴)은 빈 출전 자리에, 지킬 수레는 전장 가운데에. 아래에 이름·HP 막대를 단다.
+    let free = this.battle.party.length;
+    for (const c of this.battle.allies) {
+      const slot = c.objective ? ESCORT_SLOT : free < PARTY_SLOTS.length ? PARTY_SLOTS[free++] : GUEST_EXTRA_SLOT;
+      const v = this.place(c, slot);
+      v.label = this.add.container(v.home.x, v.home.y + 2).setDepth(20);
+    }
+  }
+
+  /** 동행·수레 이름표: 이름 + HP 막대(수레는 버틸 라운드도). */
+  private drawAllyLabel(v: UnitView): void {
+    const label = v.label;
+    if (!label) return;
+    label.removeAll(true);
+    const c = v.c;
+    const rounds = c.objective ? GAME_DATA.encounters[this.encounterId].escort?.rounds : undefined;
+    const left = rounds !== undefined ? Math.max(0, rounds - this.battle.round + 1) : 0;
+    const title = c.objective ? `${c.name} — ${left ? `${left}R 더 지킨다` : '통과!'}` : `${c.name} (동행)`;
+    label.add(addText(this, 0, 0, title, { size: 'small', color: c.objective ? COLORS.accent : COLORS.silver, originX: 0.5 }));
+    if (v.shown.hp <= 0) return;
+    const barW = 40;
+    label.add(this.add.rectangle(-barW / 2, 14, barW, 3, 0x2a2f44).setOrigin(0));
+    label.add(this.add.rectangle(-barW / 2, 14, Math.round((barW * v.shown.hp) / c.maxHp), 3, 0x6ccf7a).setOrigin(0));
+    label.add(addText(this, barW / 2 + 2, 15.5, `${v.shown.hp}`, { size: 'tiny', color: COLORS.silver, originY: 0.5 }));
+  }
+
+  private place(c: Combatant, slot: { x: number; y: number }): UnitView {
+    const shadow = this.add.ellipse(slot.x, slot.y, 24, 5, 0x000000, 0.35).setDepth(slot.y / 10);
+    const sprite = this.add.sprite(slot.x, slot.y, c.sprite).setOrigin(0.5, 1).setDepth(slot.y / 10 + 0.5);
+    if (this.anims.exists(`${c.sprite}.idle`)) sprite.play(`${c.sprite}.idle`);
+    const view: UnitView = { c, sprite, shadow, home: { ...slot }, shown: { hp: c.hp, breakPts: c.breakPts, broken: false } };
+    this.views.set(c.id, view);
+    const form = c.statuses.map((s) => GAME_DATA.statuses[s.id]?.form).find((f) => f);
+    if (form) this.setForm(c.id, form);
+    return view;
+  }
+
+  /** 교대: 나간 동료의 자리에 들어온 동료를 세운다. */
+  private swapView(outId: string, inId: string): void {
+    const old = this.views.get(outId);
+    if (!old) return;
+    old.sprite.destroy();
+    old.shadow.destroy();
+    this.views.delete(outId);
+    const v = this.place(this.battle.byId(inId), old.home);
+    v.sprite.setAlpha(0).setX(old.home.x + 20);
+    this.tweens.add({ targets: v.sprite, alpha: 1, x: old.home.x, duration: 300 });
+  }
+
+  /** 변신(늑대)하면 그림을 바꾸고, 풀리면 되돌린다. */
+  private setForm(id: string, form: string | null): void {
+    const v = this.views.get(id);
+    if (!v) return;
+    const key = form && this.textures.exists(form) ? form : v.c.sprite;
+    if (v.sprite.texture.key === key) return;
+    v.sprite.setTexture(key, 0);
+    if (this.anims.exists(`${key}.idle`)) v.sprite.play(`${key}.idle`);
+    else v.sprite.stop();
+  }
+
+  /** 적이 기술(울부짖기 등)이나 방어를 쓸 때 머리 위에 띄우는 이름표. */
+  private showActBanner(id: string, name: string, kind: 'skill' | 'guard'): void {
+    const v = this.views.get(id);
+    if (!v) return;
+    const skill = kind === 'skill';
+    const t = addText(this, 0, 0, `${skill ? '기술' : '방어'} ◆ ${name}`, {
+      bold: true,
+      color: skill ? COLORS.strong : COLORS.silver,
+      originX: 0.5,
+      originY: 0.5,
+    });
+    const bg = this.add
+      .rectangle(0, 0, Math.ceil(t.width) + 14, 17, 0x0d0f1a, 0.92)
+      .setStrokeStyle(1, skill ? COLORS.accentHex : COLORS.border);
+    const x = Math.min(GAME_WIDTH - 60, Math.max(60, v.home.x));
+    const y = Math.max(50, v.home.y - v.sprite.height - 20);
+    const banner = this.add.container(x, y, [bg, t]).setDepth(45).setAlpha(0);
+    this.tweens.add({
+      targets: banner,
+      alpha: 1,
+      duration: 150,
+      yoyo: true,
+      hold: 1000,
+      onComplete: () => banner.destroy(),
+    });
+  }
+
+  /** 요괴를 잠깐 전장 가운데에 보여 준다. */
+  private showSummon(id: string): Promise<void> {
+    const key = `summon.${id}`;
+    if (!this.textures.exists(key)) return this.wait(500);
+    const s = this.add.sprite(240, 150, key).setOrigin(0.5, 1).setScale(1.5).setDepth(26).setAlpha(0);
+    if (this.anims.exists(`${key}.idle`)) s.play(`${key}.idle`);
+    this.tweens.add({ targets: s, alpha: 1, y: 146, duration: 250, yoyo: true, hold: 600, onComplete: () => s.destroy() });
+    return this.wait(900);
+  }
+
+  /**
+   * 적 이름표: 이름 아래에 막대 두 줄.
+   * 빨간 막대 = HP, 노란 칸 막대 = 버팀(칸이 다 비면 무너진다). 무너진 동안은 주황색 「무너짐」.
+   * 머리 위: 걸린 상태. 눈·부엉이가 보고 있으면 다음 행동(▶)도 보인다.
+   */
+  private drawEnemyLabel(v: UnitView): void {
+    const label = v.label;
+    if (!label) return;
+    label.removeAll(true);
+    const c = v.c;
+    if (v.shown.hp <= 0 || c.away) {
+      v.statusText?.setText('');
+      return;
+    }
+    const name = addText(this, 4, 0, c.name, { size: 'small', originX: 0.5 });
+    const icon = this.add.image(4 - Math.ceil(name.width / 2) - 6, 6, 'ui.kind', GAME_DATA.kinds[c.kind!].icon);
+    label.add([icon, name]);
+
+    const barW = 40;
+    const x0 = -barW / 2;
+    label.add(this.add.rectangle(x0, 14, barW, 3, 0x2a2f44).setOrigin(0));
+    label.add(this.add.rectangle(x0, 14, Math.round((barW * v.shown.hp) / c.maxHp), 3, 0xe0604f).setOrigin(0));
+
+    const gap = 1;
+    const seg = (barW - gap * (c.breakMax - 1)) / c.breakMax;
+    for (let k = 0; k < c.breakMax; k++) {
+      const color = v.shown.broken ? 0xff9a4a : k < v.shown.breakPts ? 0xe8c25f : 0x3a3a48;
+      label.add(this.add.rectangle(x0 + k * (seg + gap), 19, seg, 3, color).setOrigin(0));
+    }
+    label.add(
+      addText(this, x0 - 2, 20.5, v.shown.broken ? '무너짐' : '버팀', {
+        size: 'tiny',
+        color: v.shown.broken ? '#ff9a4a' : COLORS.dim,
+        originX: 1,
+        originY: 0.5,
+      }),
+    );
+    label.add(addText(this, x0 + barW + 2, 15.5, `Lv${c.level}`, { size: 'tiny', color: COLORS.silver, originY: 0.5 }));
+
+    // 머리 위: 준비 중인 큰 기술(늘 보인다), 눈·부엉이가 보고 있으면 다음 행동, 그리고 걸린 상태.
+    const defs = c.statuses
+      .filter((s) => s.id !== 'charging')
+      .map((s) => GAME_DATA.statuses[s.id])
+      .filter((s) => s);
+    const next = c.charged ?? (this.battle.hasFlag(c, 'reveal') ? c.intent : null);
+    const intent = next ? `▶${next.name}${c.charged ? ' 준비' : ''} ` : '';
+    v.statusText?.setText(intent + defs.map((s) => s.short).join(' '));
+    v.statusText?.setColor(c.charged ? COLORS.bad : intent ? COLORS.strong : defs.some((s) => s.bad) ? COLORS.bad : COLORS.good);
+  }
+
+  private refreshHud(): void {
+    drawOrderBar(this, this.orderLayer, this.battle);
+    drawPartyPanel(this, this.partyLayer, this.battle, (c) => this.views.get(c.id)?.shown.hp ?? c.hp);
+    for (const v of this.views.values()) {
+      if (v.c.side === 'enemy') this.drawEnemyLabel(v);
+      else if (this.battle.allies.includes(v.c)) this.drawAllyLabel(v);
+    }
+    const fields = this.battle.activeFields();
+    this.fieldText.setText(fields.map((f) => `${FIELD_NAMES[f.id] ?? f.id}가 있다 (R${f.until}까지) — 술법을 쓰면 쪼인다`).join(' '));
+  }
+
+  private createSpeedToggle(): void {
+    let fast = false;
+    const btn = addButton(
+      this,
+      GAME_WIDTH - 14,
+      8,
+      '▶▶',
+      () => {
+        fast = !fast;
+        this.time.timeScale = fast ? 2.5 : 1;
+        this.tweens.timeScale = fast ? 2.5 : 1;
+        btn.setAlpha(fast ? 1 : 0.6);
+      },
+      { width: 24, height: 13, size: 'small' },
+    );
+    btn.setDepth(35).setAlpha(0.6);
+  }
+
+  private say(text: string): void {
+    // 한 줄에 안 들어가면 글자를 줄이고, 그래도 넘치면 두 줄로 접고 띠를 늘린다.
+    const maxW = GAME_WIDTH - 8;
+    this.message.setWordWrapWidth(null).setFontSize(12).setText(text);
+    if (this.message.width > maxW) this.message.setFontSize(10);
+    if (this.message.width > maxW) this.message.setWordWrapWidth(maxW, true);
+    this.messagePanel.setSize(GAME_WIDTH, this.message.height > MSG_H ? Math.ceil(this.message.height) + 2 : MSG_H);
+  }
+
+  private view(id: string): UnitView {
+    const v = this.views.get(id);
+    if (!v) throw new Error(`화면에 없는 전투원: ${id}`);
+    return v;
+  }
+
+  private name(id: string): string {
+    return this.battle.byId(id).name;
+  }
+
+  private popup(id: string, text: string, color: string, size: TextSize = 'body'): void {
+    const v = this.views.get(id);
+    if (!v) return;
+    const offset = this.popupOffsets.get(id) ?? 0;
+    this.popupOffsets.set(id, offset + 1);
+    this.time.delayedCall(700, () => this.popupOffsets.set(id, Math.max(0, (this.popupOffsets.get(id) ?? 1) - 1)));
+    const y = v.home.y - v.sprite.height - 4 - offset * 11;
+    const t = addText(this, v.home.x, y, text, { size, color, originX: 0.5, originY: 1 }).setDepth(50);
+    this.tweens.add({ targets: t, y: y - 10, alpha: 0, delay: 650, duration: 450, onComplete: () => t.destroy() });
+  }
+
+  private flash(id: string): void {
+    const v = this.views.get(id);
+    if (!v) return;
+    v.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+    this.time.delayedCall(80, () => {
+      if (!v.sprite.active) return;
+      v.sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+      if (v.shown.broken) v.sprite.setTint(BROKEN_TINT);
+      if (v.c.side === 'party' && v.shown.hp <= 0) v.sprite.setTint(0x666677);
+    });
+  }
+
+  private shake(id: string, amount: number): void {
+    const v = this.views.get(id);
+    if (!v) return;
+    this.tweens.add({
+      targets: v.sprite,
+      x: v.home.x + amount,
+      duration: 40,
+      yoyo: true,
+      repeat: 2,
+      onComplete: () => v.sprite.setX(v.home.x),
+    });
+  }
+
+  /**
+   * 동작 칸으로 바꾼다(공격·술법·피격·쓰러짐). holdMs 가 있으면 그만큼 뒤에 대기로 돌아온다.
+   * 시트에 그 칸이 없으면(수레 등) 그대로 둔다. 쓰러진 동료는 대기로 돌아오지 않는다.
+   */
+  private pose(id: string, pose: Pose, holdMs = 0): void {
+    const v = this.views.get(id);
+    if (!v || !v.sprite.active) return;
+    const key = v.sprite.texture.key;
+    if (pose === 'idle') {
+      if (v.shown.hp <= 0) return;
+      if (this.anims.exists(`${key}.idle`)) v.sprite.play(`${key}.idle`);
+      else v.sprite.setFrame(0);
+      return;
+    }
+    const frame = POSE_FRAME[pose];
+    if (!v.sprite.texture.has(String(frame))) return;
+    v.sprite.stop();
+    v.sprite.setFrame(frame);
+    if (holdMs) {
+      this.time.delayedCall(holdMs, () => {
+        if (v.sprite.active && v.sprite.texture.key === key && v.sprite.frame.name === String(frame)) this.pose(id, 'idle');
+      });
+    }
+  }
+
+  /** 행동의 몸짓: 치는 기술(공격력)이면 공격, 그 밖의 술법이면 술법. 적은 술사만 술법 몸짓. */
+  private actPose(e: Extract<BattleEvent, { t: 'act' }>): Pose {
+    const c = this.battle.byId(e.who);
+    if (c.side === 'enemy') {
+      if (e.special?.kind === 'guard') return 'idle';
+      return GAME_DATA.enemies[c.defId]?.kind === 'caster' ? 'cast' : 'attack';
+    }
+    if (!e.skill || e.skill === 'attack') return 'attack';
+    const sk = GAME_DATA.skills[e.skill];
+    return sk?.effect.stat === 'atk' ? 'attack' : 'cast';
+  }
+
+  private lunge(id: string): Promise<void> {
+    const v = this.views.get(id);
+    if (!v) return Promise.resolve();
+    const dir = v.c.side === 'party' ? -1 : 1;
+    return new Promise((resolve) =>
+      this.tweens.add({
+        targets: v.sprite,
+        x: v.home.x + dir * 10,
+        duration: 90,
+        yoyo: true,
+        onComplete: () => {
+          v.sprite.setX(v.home.x);
+          resolve();
+        },
+      }),
+    );
+  }
+
+  private wait(ms: number): Promise<void> {
+    return new Promise((resolve) => this.time.delayedCall(ms, resolve));
+  }
+}

@@ -1,0 +1,378 @@
+{
+  "attack": {
+    "name": "공격",
+    "desc": "손에 든 것으로 친다. 값이 없다.",
+    "target": "enemy",
+    "effect": { "type": "damage", "stat": "atk", "power": 1.0 }
+  },
+  "kelly_breach": {
+    "owner": "kelly",
+    "name": "폭파",
+    "desc": "「돌파 칠호, 폭파.」 전선에서 배운 단 하나의 술법. 손바닥으로 열을 한꺼번에 터뜨려 적 전체를 친다(버팀 -2). 값은 몸 — HP −10%, 반동으로 쓰러져 차례를 두 번 건너뛰고 그동안 받는 피해 +20%.",
+    "target": "allEnemies",
+    "effect": { "type": "damage", "stat": "atk", "power": 2.0, "breakAny": 2, "selfStatus": { "status": "recoil", "rounds": 99, "value": 2 } },
+    "cost": { "hpPct": 0.1 }
+  },
+  "kelly_speed": {
+    "owner": "kelly",
+    "name": "속도 강화",
+    "desc": "빠르게 두 번 친다(버팀 -1씩). 다음 라운드에 가장 먼저 움직인다.",
+    "target": "enemy",
+    "gauge": true,
+    "effect": { "type": "damage", "stat": "atk", "power": [0.9, 1.2, 1.5], "hits": 2, "breakAny": 1, "priorityNext": true },
+    "cost": { "staff": [10, 18, 30] },
+    "bill": { "status": "breathless", "delay": 2, "rounds": [2, 3, 4] }
+  },
+  "kelly_strength": {
+    "owner": "kelly",
+    "name": "근력 강화",
+    "desc": "한 방에 모두 싣는다. 버팀 -2.",
+    "target": "enemy",
+    "gauge": true,
+    "effect": { "type": "damage", "stat": "atk", "power": [1.8, 2.4, 3.0], "breakAny": 2 },
+    "cost": { "staff": [10, 18, 30] },
+    "bill": { "status": "weakness", "delay": 1, "rounds": [2, 3, 4] }
+  },
+  "kelly_harden": {
+    "owner": "kelly",
+    "name": "경화",
+    "desc": "2라운드 동안 받는 피해가 줄고 적의 공격을 끌어온다. 풀리면 몸이 굳는다.",
+    "target": "self",
+    "gauge": true,
+    "effect": { "type": "status", "status": "hardened", "statusRounds": 2, "statusValue": [0.5, 0.4, 0.3] },
+    "bill": { "status": "stiff", "delay": 2, "value": [1, 1, 2] }
+  },
+  "kelly_weight": {
+    "owner": "kelly",
+    "name": "중량 찍기",
+    "desc": "몸을 무겁게 해 내리찍는다. 버팀 -1. 무너진 적에게는 피해가 1.5배 더 들어간다.",
+    "target": "enemy",
+    "gauge": true,
+    "effect": { "type": "damage", "stat": "atk", "power": [1.5, 1.9, 2.4], "breakAny": 1, "vsBrokenBonus": 1.5 },
+    "cost": { "staff": [8, 14, 24] },
+    "bill": { "status": "jointShock", "delay": 1, "rounds": [2, 2, 3] }
+  },
+  "kelly_barrier": {
+    "owner": "kelly",
+    "name": "순간 결계",
+    "desc": "동료 앞에 결계를 세워 다음 피해 한 번을 80% 막는다. 4할은 엉뚱하게 적 자리에 서서 그 적을 묶는다(버팀 -1). 막은 충격이 뼈에 남는다(HP −8%).",
+    "target": "ally",
+    "effect": { "type": "barrier", "status": "barrier", "statusRounds": 2, "misplaceChance": 0.4, "misplaceStatus": "bound" },
+    "cost": { "hpPct": 0.08 }
+  },
+  "kelly_painblock": {
+    "owner": "kelly",
+    "name": "통각 차단",
+    "desc": "아픔을 끊는다. 그동안 HP 1 아래로 떨어지지 않고, 넘친 피해는 「미룬 아픔」으로 쌓인다. 끝나면 쌓인 아픔의 절반(최소 최대 HP 10%)이 한꺼번에 온다 — 이때는 쓰러질 수 있다.",
+    "target": "self",
+    "gauge": true,
+    "effect": { "type": "status", "status": "numb", "statusRounds": [2, 2, 3] },
+    "cost": { "staff": [6, 10, 16] },
+    "bill": { "status": "aftershock", "delay": [2, 2, 3], "value": 1, "damagePct": 0.1, "debtRatio": 0.5, "lethal": true }
+  },
+  "kelly_blast": {
+    "owner": "kelly",
+    "name": "폭발",
+    "desc": "손바닥으로 터뜨린다. 매우 강하지만 조준이 안 된다 — 7할 적, 2할 동료, 1할 허공. 버팀 -2.",
+    "target": "none",
+    "effect": { "type": "damage", "stat": "atk", "power": 3.2, "breakAny": 2, "scatter": [0.7, 0.2, 0.1] },
+    "cost": { "hpPct": 0.12 },
+    "bill": { "status": "exhausted", "delay": 1, "rounds": 2 }
+  },
+  "bart_corrode": {
+    "owner": "bart",
+    "name": "관절 녹이기",
+    "desc": "산으로 이음매를 녹인다. 방어 -40% (3R).",
+    "target": "enemy",
+    "measure": true,
+    "effect": { "type": "damage", "stat": "mag", "power": 1.2, "status": "corroded", "statusRounds": 3 },
+    "cost": { "reagent": 1 }
+  },
+  "bart_powder": {
+    "owner": "bart",
+    "name": "화약",
+    "desc": "적 전체에 화약을 뿌린다. 켈리가 치면 터진다.",
+    "target": "allEnemies",
+    "measure": true,
+    "effect": { "type": "damage", "stat": "mag", "power": 0.6, "status": "powdered", "statusRounds": 3, "explodePower": 1.5 },
+    "cost": { "reagent": 2 }
+  },
+  "bart_salve": {
+    "owner": "bart",
+    "name": "응급 연고",
+    "desc": "동료 하나를 치료한다. 받는 쪽의 치유력이 깎인다.",
+    "target": "ally",
+    "measure": true,
+    "effect": { "type": "heal", "stat": "mag", "power": 2.0, "receiverStatus": "healCut" },
+    "cost": { "reagent": 1 }
+  },
+  "bart_patch": {
+    "owner": "bart",
+    "name": "변성 보급",
+    "desc": "시약을 변성해 다른 동료가 쓰는 소모품을 채운다 — 지팡이 내구도 +30(금도 메운다), 예물 +3. 자기 자신에게는 쓸 수 없다. 바르트에게 혹이 하나 는다.",
+    "target": "otherAlly",
+    "effect": { "type": "resupply", "amounts": { "staff": 30, "offering": 3 }, "lump": 1 },
+    "cost": { "reagent": 2 }
+  },
+  "bart_fuel": {
+    "owner": "bart",
+    "name": "연료 오염",
+    "desc": "쇠틀의 연료에 섞는다. 쇠틀은 차례를 두 번 건너뛴다(멈춘 쇠). 쇠틀이 아니면 듣지 않는다.",
+    "target": "enemy",
+    "measure": true,
+    "effect": { "type": "status", "status": "stalled", "statusRounds": 99, "statusValue": 2, "onlyKind": "iron" },
+    "cost": { "reagent": 3 }
+  },
+
+  "nika_trip": {
+    "owner": "nika",
+    "name": "넘어져라",
+    "desc": "적 전체에 불운을 건다. 넘어진 적은 차례를 한 번 건너뛰고, 일어날 때까지 무방비 — 받는 피해 +30%. 적이 많을수록 잘 든다(4할 + 적 하나 더할 때마다 1할). 무장▲은 버팀 -1, 쇠틀▼은 반만 든다. 되돌아옴 2할.",
+    "target": "allEnemies",
+    "curse": true,
+    "effect": { "type": "status", "status": "tripped", "statusRounds": 99, "statusValue": 1, "chance": 0.4, "chancePerFoe": 0.1, "breakStrong": 1, "backfire": 0.2 }
+  },
+  "nika_stumble": {
+    "owner": "nika",
+    "name": "헛디뎌라",
+    "desc": "적 하나를 확실히 넘어뜨리고(쇠틀▼은 반만) 넘어지며 술력 ×0.8의 피해. 넘어진 적은 차례를 건너뛰고, 일어날 때까지 받는 피해 +30%. 무장▲은 버팀 -1. 되돌아옴 1할 5푼.",
+    "target": "enemy",
+    "curse": true,
+    "effect": { "type": "status", "stat": "mag", "power": 0.8, "status": "tripped", "statusRounds": 99, "statusValue": 1, "chance": 1, "breakStrong": 1, "backfire": 0.15 }
+  },
+  "nika_luck": {
+    "owner": "nika",
+    "name": "운 몰아주기",
+    "desc": "「이번 판은 당신 쪽이에요.」 동료 하나에게 3라운드 동안 운 — 공격·술법이 3할 확률로 「대박」(피해 ×2, 버팀 1 더). 판돈을 받으면 확률·기간이 두 배.",
+    "target": "ally",
+    "luck": true,
+    "effect": { "type": "status", "status": "lucky", "statusRounds": 3, "statusValue": 0.3 }
+  },
+  "nika_evade": {
+    "owner": "nika",
+    "name": "빗나갈 확률",
+    "desc": "「저 공격, 빗나갈 확률이 꽤 돼요.」 출전 동료 전체 2라운드 — 적의 공격이 2할 5푼 확률로 빗나간다. 1할 확률로 니카만 운이 빠져 넘어진다. 판돈을 받으면 확률·기간이 두 배(넘어질 확률도).",
+    "target": "allAllies",
+    "luck": true,
+    "effect": { "type": "status", "status": "evasive", "statusRounds": 2, "statusValue": 0.25, "backfire": 0.1, "backfireStatus": "tripped" }
+  },
+  "nika_jinx": {
+    "owner": "nika",
+    "name": "불운",
+    "desc": "적 전체에 3라운드 불운 — 공격이 3할 빗나가고 받는 피해가 20% 는다. 되돌아옴 3할.",
+    "target": "allEnemies",
+    "curse": true,
+    "effect": { "type": "status", "status": "jinxed", "statusRounds": 3, "backfire": 0.3 }
+  },
+  "nika_raise": {
+    "owner": "nika",
+    "name": "판돈 올리기",
+    "desc": "다음 저주·확률 술법 하나의 확률·기간이 두 배가 된다. 되돌아올 확률도 두 배.",
+    "target": "self",
+    "effect": { "type": "status", "status": "raised", "statusRounds": 99 }
+  },
+
+  "obel_seogi": {
+    "owner": "obel",
+    "name": "서기",
+    "desc": "「서기. 제1조.」 팔만 있는 요괴가 적 하나를 붙잡아 차례를 두 번 건너뛰게 한다(요괴▲ 버팀 -1, 쇠틀▼은 한 번). 값은 기억 — 2R 뒤 술법 하나를 이 전투 동안 잊는다.",
+    "target": "enemy",
+    "summon": "seogi",
+    "effect": { "type": "status", "status": "grabbed", "statusRounds": 99, "statusValue": 2, "breakStrong": 1 },
+    "bill": { "status": "forgetful", "delay": 2, "rounds": 99 }
+  },
+  "obel_eye": {
+    "owner": "obel",
+    "name": "눈",
+    "desc": "「눈. 계약 제1조에 따라 모습을 드러내라.」 3라운드 동안 적 전체의 다음 행동이 보이고, 드러난 약점으로 받는 피해가 20% 는다. 값은 시력 — 오벨의 공격이 30% 빗나간다(3R).",
+    "target": "allEnemies",
+    "summon": "eye",
+    "effect": { "type": "status", "status": "watched", "statusRounds": 3, "selfStatus": { "status": "blurred", "rounds": 3 } }
+  },
+  "obel_gulim": {
+    "owner": "obel",
+    "name": "굴림",
+    "desc": "「굴림. 제1조!」 출전 동료 모두 엎드린다(차례 하나를 쓴다). 다음 라운드 시작에 굴림이 바위를 굴려 적 전체를 친다. 값은 정기 — 1R 뒤 공격·술력 -30%.",
+    "target": "none",
+    "summon": "gulim",
+    "effect": {
+      "type": "scheduled",
+      "prep": { "who": "allies", "status": "prone", "value": 1 },
+      "strike": { "delay": 1, "label": "굴림이 바위를 굴린다", "stat": "mag", "power": 2.2, "targets": "enemies" }
+    },
+    "bill": { "status": "drained", "delay": 1, "rounds": 2 }
+  },
+  "obel_ttuksae": {
+    "owner": "obel",
+    "name": "뚝새",
+    "desc": "뚝새를 부르고 모두 입을 다문다. 2라운드 동안 행동하는 적을 쫀다(술사·함성은 두 배, 쇠틀은 못 뚫는다). 그동안 술법을 쓰는 동료도 쪼인다 — 원래 조용한 켈리와 말을 못 하는 짐승의 모습만 무사하다. 값은 정기.",
+    "target": "none",
+    "summon": "ttuksae",
+    "effect": { "type": "field", "field": "ttuksae", "fieldRounds": 2, "power": 0.9 },
+    "bill": { "status": "drained", "delay": 1, "rounds": 2 }
+  },
+  "obel_soemeogi": {
+    "owner": "obel",
+    "name": "쇠먹이",
+    "desc": "서 있는 쇠(멈춘 쇠·무너진 쇠틀)를 먹는다 — 막대한 피해, 버팀 전부. 움직이는 쇠는 따라가지 못하고, 먹을 쇠가 없으면 켈리 지팡이의 쇠를 갉는다. 바르트의 연료 오염과 맞물린다. 값은 정기.",
+    "target": "none",
+    "summon": "soemeogi",
+    "effect": { "type": "ironEat", "stat": "mag", "power": 4.0 },
+    "bill": { "status": "drained", "delay": 1, "rounds": 2 }
+  },
+  "obel_wisp": {
+    "owner": "obel",
+    "name": "홀림불",
+    "desc": "계약한 홀림불을 부른다(늪에서 빈 계약지로 얻는다). 적 전체를 홀려 2라운드 동안 공격이 5할 빗나간다. 요괴▲ 버팀 -1. 값은 시력 — 오벨의 공격이 30% 빗나간다(2R).",
+    "target": "allEnemies",
+    "summon": "wisp",
+    "effect": { "type": "status", "status": "dazzled", "statusRounds": 2, "breakStrong": 1, "selfStatus": { "status": "blurred", "rounds": 2 } }
+  },
+  "obel_paper": {
+    "owner": "obel",
+    "name": "종이좀",
+    "desc": "계약한 종이좀 떼를 부른다(타르실 지하 창고에서 빈 계약지로 얻는다). 적 전체의 좋은 상태(사기·독려·출력·날램)를 갉아 먹고 방어 -25%(3R). 요괴▲ 버팀 -1. 값은 정기 — 1R 뒤 공격·술력 -30%.",
+    "target": "allEnemies",
+    "summon": "paperworm",
+    "effect": { "type": "status", "status": "nibbled", "statusRounds": 3, "dispelGood": true, "breakStrong": 1 },
+    "bill": { "status": "drained", "delay": 1, "rounds": 2 }
+  },
+
+  "rin_greet": {
+    "owner": "rin",
+    "name": "인사 — 잘 부탁해",
+    "desc": "「잘 부탁해.」 정령이 아니라 동료에게 하는 인사라 원소·예물·청구가 없다. 출전 동료 전체에 기세 — 공격·술력 +20%(2R).",
+    "target": "allAllies",
+    "effect": { "type": "status", "status": "kindled", "statusRounds": 2 }
+  },
+  "rin_prop": {
+    "owner": "rin",
+    "name": "흙님께 — 받쳐 주세요",
+    "desc": "「흙님, 발밑을 받쳐 주세요.」 출전 동료 전체가 받는 피해 -25%(3R). 흙은 어느 전장에나 있다. 청구 무릎 저림(린 속도 -30%).",
+    "target": "allAllies",
+    "elements": ["earth"],
+    "effect": { "type": "status", "status": "propped", "statusRounds": 3 },
+    "cost": { "offering": 1 },
+    "bill": { "status": "kneeNumb", "delay": 1, "rounds": 2 }
+  },
+  "rin_tailwind": {
+    "owner": "rin",
+    "name": "뒷바람",
+    "desc": "「바람님, 등을 밀어 주세요.」 출전 동료 전체 속도 +30%(2R) — 다음 라운드에 먼저 움직인다. 바람이 있어야 한다. 청구 숨 막힘.",
+    "target": "allAllies",
+    "elements": ["wind"],
+    "effect": { "type": "status", "status": "tailwind", "statusRounds": 2 },
+    "cost": { "offering": 1 },
+    "bill": { "status": "breathShort", "delay": 1, "rounds": 2 }
+  },
+  "rin_sip": {
+    "owner": "rin",
+    "name": "물 한 모금",
+    "desc": "「물님, 한 모금만요.」 동료 하나의 HP를 최대 HP의 3할 채우고 나쁜 상태 하나를 씻는다(도착하지 않은 청구서는 못 씻는다). 물이 있어야 한다(비 오는 날에도 있다). 청구 갈증.",
+    "target": "ally",
+    "elements": ["water"],
+    "effect": { "type": "heal", "hpPct": 0.3, "cleanse": 1 },
+    "cost": { "offering": 1 },
+    "bill": { "status": "thirst", "delay": 1, "rounds": 3 }
+  },
+  "rin_divert": {
+    "owner": "rin",
+    "name": "물길 돌리기",
+    "desc": "「물님, 잠깐 길을 비켜 주세요.」 적 전체 속도 -30%(2R), 쇠틀은 미끄러져 차례를 한 번 건너뛴다. 물이 있어야 한다. 청구 갈증(받는 회복 절반).",
+    "target": "allEnemies",
+    "elements": ["water"],
+    "effect": { "type": "status", "status": "slowed", "statusRounds": 2, "kindExtra": { "kind": "iron", "status": "slipped", "value": 1 } },
+    "cost": { "offering": 1 },
+    "bill": { "status": "thirst", "delay": 1, "rounds": 3 }
+  },
+  "rin_mist": {
+    "owner": "rin",
+    "name": "김·안개",
+    "desc": "물과 불을 함께 빌려 김을 피운다. 적 전체의 공격이 40% 빗나간다(3R). 술사▲ 버팀 -2. 물과 불이 다 있어야 한다. 청구 갈증 + 열 감각 상실(HP가 안 보인다).",
+    "target": "allEnemies",
+    "elements": ["water", "fire"],
+    "effect": { "type": "status", "status": "misted", "statusRounds": 3, "breakStrong": 2 },
+    "cost": { "offering": 2 },
+    "bills": [
+      { "status": "thirst", "delay": 1, "rounds": 3 },
+      { "status": "heatless", "delay": 2, "rounds": 3 }
+    ]
+  },
+  "rin_hush": {
+    "owner": "rin",
+    "name": "소리 흩기",
+    "desc": "바람에 소리를 흩는다. 적 전체가 2라운드 동안 「기술」(울부짖기·고함·주문·조준 같은 것)을 쓸 수 없고, 준비하던 기술도 끊긴다. 걸려 있던 좋은 상태(사기·독려·출력)도 걷어 낸다. 술사는 시전을 한 번 놓친다. 바람이 있어야 한다. 청구 숨 막힘(속도 -30%).",
+    "target": "allEnemies",
+    "elements": ["wind"],
+    "effect": { "type": "status", "status": "hushed", "statusRounds": 2, "dispelGood": true, "kindExtra": { "kind": "caster", "status": "muffled", "value": 1 } },
+    "cost": { "offering": 1 },
+    "bill": { "status": "breathShort", "delay": 1, "rounds": 2 }
+  },
+  "rin_firebelt": {
+    "owner": "rin",
+    "name": "불 띠",
+    "desc": "불을 띠처럼 깐다. 다음 라운드까지 적이 주는 피해가 절반, 짐승은 겁먹고 3할 5푼 확률로 달아난다(경험치 없음). 불이 있어야 한다. 청구 열 감각 상실.",
+    "target": "allEnemies",
+    "elements": ["fire"],
+    "effect": { "type": "status", "status": "fireline", "statusRounds": 2, "scare": { "kind": "beast", "chance": 0.35 } },
+    "cost": { "offering": 1 },
+    "bill": { "status": "heatless", "delay": 1, "rounds": 3 }
+  },
+  "rin_wall": {
+    "owner": "rin",
+    "name": "미리 빌리기 — 돌담",
+    "desc": "흙에게 길게 인사한다(린은 두 차례 움직이지 못한다). 3라운드 뒤 돌담이 선다 — 출전 동료 받는 피해 절반(2R), 쇠틀에게 큰 피해. 청구 발밑(받는 피해 +20%, 오래 간다).",
+    "target": "none",
+    "elements": ["earth"],
+    "effect": {
+      "type": "scheduled",
+      "prep": { "who": "self", "status": "greeting", "value": 2 },
+      "strike": { "delay": 3, "label": "돌담이 선다", "stat": "mag", "power": 3.0, "targets": "iron", "partyStatus": "stonewall", "partyStatusRounds": 2 }
+    },
+    "cost": { "offering": 2 },
+    "bill": { "status": "footing", "delay": 3, "rounds": 5 }
+  },
+
+  "gosh_pacify": {
+    "owner": "gosh",
+    "name": "회유",
+    "desc": "짐승 하나와 교감해 전장에서 돌려보낸다. 우두머리가 돌아가면 무리 전체가 따라간다. 많이 다쳤을수록, 먹이를 받았을수록 잘 된다(굶주림·우두머리는 어렵다). 돌려보낸 짐승의 경험치는 6할. 침식 +10.",
+    "target": "enemy",
+    "targetKind": "beast",
+    "effect": { "type": "pacify" },
+    "cost": { "erosion": 10 }
+  },
+  "gosh_bait": {
+    "owner": "gosh",
+    "name": "먹이 내밀기",
+    "desc": "짐승 하나에게 먹이를 내민다. 그 짐승의 다음 회유가 3할 더 잘 된다. 식량 1.",
+    "target": "enemy",
+    "targetKind": "beast",
+    "effect": { "type": "status", "status": "baited", "statusRounds": 99, "onlyKind": "beast" },
+    "cost": { "food": 1 }
+  },
+  "gosh_wolf": {
+    "owner": "gosh",
+    "name": "늑대 되기",
+    "desc": "3라운드 동안 늑대가 된다 — 공격 ×1.5, 속도 ×1.3. 말을 못 해 술법을 쓸 수 없지만 뚝새에게 쪼이지 않는다. 침식 +25(침식 80 이상이면 1R 늦게 풀린다).",
+    "target": "self",
+    "effect": { "type": "status", "status": "wolfForm", "statusRounds": 3 },
+    "cost": { "erosion": 25 }
+  },
+  "gosh_owl": {
+    "owner": "gosh",
+    "name": "부엉이 되기",
+    "desc": "부엉이 눈으로 본다. 적 전체의 다음 행동이 보이고(다음 라운드까지), 동료 하나의 다음 공격은 빗나가지 않는다. 침식 +15.",
+    "target": "ally",
+    "effect": { "type": "status", "status": "sureHit", "statusRounds": 99, "alsoFoes": { "status": "spotted", "rounds": 2 } },
+    "cost": { "erosion": 15 }
+  },
+  "gosh_guest": {
+    "owner": "gosh",
+    "name": "숲의 손님",
+    "desc": "숲의 호의 3단계부터. 고슈가 숲에 대고 길게 운다 — 돌려보냈던 짐승들이 손님으로 와서 적을 무작위로 세 번 친다(짐승▲). 침식 +20.",
+    "target": "none",
+    "effect": { "type": "damage", "stat": "atk", "power": 0.9, "randomHits": 3 },
+    "cost": { "erosion": 20 }
+  }
+}

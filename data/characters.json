@@ -1,0 +1,104 @@
+{
+  "kelly": {
+    "name": "켈리",
+    "hp": 120, "atk": 14, "def": 8, "mag": 4, "spd": 12,
+    "growth": { "hp": 12, "atk": 2, "def": 1, "mag": 0.5, "spd": 0.8 },
+    "strongVs": [], "weakVs": [], "detonates": true, "quiet": true,
+    "sprite": "party.kelly.battle",
+    "learn": {
+      "kelly_speed": 1,
+      "kelly_strength": 1,
+      "kelly_harden": 2,
+      "kelly_weight": 3,
+      "kelly_barrier": 4,
+      "kelly_painblock": 6,
+      "kelly_blast": 8
+    },
+    "slots": { "1": 3, "6": 4 },
+    "resources": { "staff": 100 }
+  },
+  "bart": {
+    "name": "바르트",
+    "hp": 110, "atk": 9, "def": 10, "mag": 14, "spd": 7,
+    "growth": { "hp": 11, "atk": 1, "def": 1.5, "mag": 2, "spd": 0.5 },
+    "strongVs": ["iron"], "weakVs": ["beast"],
+    "sprite": "party.bart.battle",
+    "learn": {
+      "bart_corrode": 1,
+      "bart_powder": 1,
+      "bart_salve": 1,
+      "bart_patch": 4,
+      "bart_fuel": 7
+    },
+    "slots": { "1": 3, "6": 4 },
+    "resources": { "reagent": 10 }
+  },
+  "nika": {
+    "name": "니카",
+    "hp": 70, "atk": 7, "def": 5, "mag": 13, "spd": 14,
+    "growth": { "hp": 7, "atk": 0.6, "def": 0.6, "mag": 1.8, "spd": 1 },
+    "strongVs": ["armed"], "weakVs": ["iron"], "oddsReader": true,
+    "sprite": "party.nika.battle",
+    "learn": {
+      "nika_trip": 1,
+      "nika_stumble": 1,
+      "nika_luck": 1,
+      "nika_evade": 5,
+      "nika_jinx": 7,
+      "nika_raise": 10
+    },
+    "slots": { "1": 3, "6": 4 },
+    "resources": {}
+  },
+  "obel": {
+    "name": "오벨",
+    "hp": 80, "atk": 6, "def": 6, "mag": 15, "spd": 9,
+    "growth": { "hp": 8, "atk": 0.5, "def": 0.8, "mag": 2, "spd": 0.6 },
+    "strongVs": ["yokai"], "weakVs": ["iron"],
+    "sprite": "party.obel.battle",
+    "learn": {
+      "obel_seogi": 1,
+      "obel_eye": 1,
+      "obel_gulim": 6,
+      "obel_ttuksae": 8,
+      "obel_soemeogi": 9
+    },
+    "slots": { "1": 3, "6": 4 },
+    "resources": {}
+  },
+  "rin": {
+    "name": "린",
+    "hp": 75, "atk": 6, "def": 6, "mag": 13, "spd": 13,
+    "growth": { "hp": 7.5, "atk": 0.5, "def": 0.7, "mag": 1.8, "spd": 1 },
+    "strongVs": ["caster"], "weakVs": [], "noHumans": true,
+    "sprite": "party.rin.battle",
+    "learn": {
+      "rin_greet": 1,
+      "rin_prop": 1,
+      "rin_divert": 1,
+      "rin_mist": 1,
+      "rin_tailwind": 4,
+      "rin_sip": 6,
+      "rin_hush": 8,
+      "rin_firebelt": 9,
+      "rin_wall": 11
+    },
+    "slots": { "1": 3, "6": 4 },
+    "resources": { "offering": 12 }
+  },
+  "gosh": {
+    "name": "고슈",
+    "hp": 130, "atk": 12, "def": 9, "mag": 10, "spd": 10,
+    "growth": { "hp": 13, "atk": 1.6, "def": 1, "mag": 1, "spd": 0.7 },
+    "strongVs": ["beast"], "weakVs": [], "erodes": true,
+    "sprite": "party.gosh.battle",
+    "learn": {
+      "gosh_pacify": 1,
+      "gosh_bait": 1,
+      "gosh_wolf": 1,
+      "gosh_owl": 11
+    },
+    "slots": { "1": 3, "6": 4 },
+    "resources": {}
+  }
+}

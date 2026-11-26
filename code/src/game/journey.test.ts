@@ -1,0 +1,431 @@
+import { describe, expect, it } from 'vitest';
+import { GAME_DATA } from '../battle/data';
+import { decodeSave, encodeSave } from './storage';
+import {
+  acceptQuest,
+  applyBattle,
+  buy,
+  camp,
+  campFoodCost,
+  equipGear,
+  formatMoney,
+  gamble,
+  itemVisible,
+  moveTo,
+  neighbors,
+  prePacifyChance,
+  questsOfTown,
+  recipesShown,
+  removeLumps,
+  rest,
+  sell,
+  stepsLeft,
+  turnIn,
+  type BattleSummary,
+} from './journey';
+import { battleSetup, hpOf, isJoined, maxHpOf, newSave, newVeteranSave, normalize, resourceOf } from './progress';
+import { enemyExp } from '../battle/engine';
+import { arriveEffects, chapterCardKey, chapterName, nodeOpen } from './chapter';
+import { endChapter, WORLD } from './world';
+
+const fixed = (v: number) => () => v;
+
+function summary(save: ReturnType<typeof newSave>, over: Partial<BattleSummary>): BattleSummary {
+  const lines = save.formation.map((id) => ({
+    id,
+    name: id,
+    bench: false,
+    hp: 30,
+    maxHp: 100,
+    unsettled: [],
+    fatigue: 0,
+    lumps: 0,
+    lumpsGained: 0,
+    erosion: 0,
+    offeringDebt: false,
+    resources: { ...GAME_DATA.characters[id].resources },
+    maxResources: { ...GAME_DATA.characters[id].resources },
+    cracked: false,
+  }));
+  return { encounter: 'm1_dogs', outcome: 'win', lines, exp: 0, enemies: [], food: save.journey.food, items: {}, captured: [], backfires: {}, summonUsed: null, ...over };
+}
+
+describe('돈과 상점', () => {
+  it('냥·돈으로 적고, 보급품은 동료에게 바로 들어가며 가득하면 사지 않는다. 린이 출전하면 1할 싸다', () => {
+    expect(formatMoney(34)).toBe('3냥 4돈');
+    expect(formatMoney(30)).toBe('3냥');
+    const save = newVeteranSave();
+    save.members.bart.resources.reagent = 8;
+    expect(buy(save, 'reagent', 'tarsil').ok).toBe(true);
+    expect(resourceOf(save, 'bart', 'reagent')).toBe(9);
+    save.members.rin.resources.offering = 12;
+    expect(buy(save, 'offering', 'tarsil')).toMatchObject({ ok: false });
+
+    const before = save.journey.money;
+    buy(save, 'potion', 'tarsil');
+    expect(save.journey.money).toBe(before - 8);
+    save.formation = ['kelly', 'rin'];
+    buy(save, 'dagger', 'tarsil');
+    expect(save.journey.money).toBe(before - 8 - Math.round(15 * 0.9));
+    expect(sell(save, 'dagger').ok).toBe(true);
+  });
+
+  it('장비: 켈리는 무기를 들 수 없고, 갑옷 HP는 최대 HP에 더해진다', () => {
+    const save = newVeteranSave();
+    save.journey.items.dagger = 1;
+    save.journey.items.boneNecklace = 1;
+    expect(equipGear(save, 'kelly', 'dagger').reason).toContain('지팡이');
+    const max = maxHpOf(save, 'kelly');
+    expect(equipGear(save, 'kelly', 'boneNecklace').ok).toBe(true);
+    expect(maxHpOf(save, 'kelly')).toBe(max + 15);
+  });
+
+  it('여관은 전원 회복·피로·침식 0, 야영은 식량 2로 HP +25%. 의원에서 혹을 떼면 시약으로 돌아온다', () => {
+    const save = newVeteranSave();
+    save.members.kelly.hp = 10;
+    save.members.kelly.fatigue = 2;
+    save.members.gosh.erosion = 70;
+    expect(rest(save, 'tarsil', fixed(0.9)).ok).toBe(true);
+    expect(hpOf(save, 'kelly')).toBe(maxHpOf(save, 'kelly'));
+    expect(save.members.gosh.erosion).toBe(0);
+    expect(save.journey.day).toBe(2);
+
+    save.journey.node = 'wheat';
+    save.members.kelly.hp = 10;
+    const food = save.journey.food;
+    expect(camp(save, fixed(0.9)).ok).toBe(true);
+    expect(save.journey.food).toBe(food - 2);
+    expect(hpOf(save, 'kelly')).toBe(10 + Math.round(maxHpOf(save, 'kelly') * 0.25));
+
+    save.members.bart.lumps = 2;
+    save.members.bart.resources.reagent = 5;
+    expect(removeLumps(save).ok).toBe(true);
+    expect(save.members.bart.lumps).toBe(0);
+    expect(resourceOf(save, 'bart', 'reagent')).toBe(7);
+  });
+
+  it('도박: 셋이 같으면 집이 먹고, 하루 세 판까지', () => {
+    const save = newVeteranSave();
+    expect(gamble(save, 10, 'high', fixed(0.99))).toMatchObject({ ok: true, win: false, dice: [6, 6, 6] });
+    gamble(save, 10, 'low', fixed(0.1));
+    gamble(save, 10, 'low', fixed(0.1));
+    expect(gamble(save, 10, 'low', fixed(0.1)).ok).toBe(false);
+  });
+});
+
+describe('지도와 의뢰', () => {
+  it('한 칸에 식량 1. 고슈가 없으면 습격은 기습이다. 이야기 전투를 이기기 전에는 왔던 길로만 물러난다', () => {
+    const save = newVeteranSave();
+    save.journey.node = 'scrap_basin';
+    save.journey.forecast = { ruin_path: 'm1_dogs' };
+    const food = save.journey.food;
+    const r = moveTo(save, 'ruin_path', fixed(0.99));
+    expect(save.journey.food).toBe(food - 1);
+    expect(r.arrival).toEqual({ kind: 'wild', encounter: 'm1_dogs', ambush: true });
+
+    save.journey.node = 'roen';
+    expect(moveTo(save, 'harel_road', fixed(0.99)).arrival).toEqual({ kind: 'story', encounter: 'c6_escort' });
+    expect(neighbors(save)).toEqual(['roen']);
+  });
+
+  it('하루에 4칸, 다 걸으면 강행군 1칸(전원 피로 +1), 그다음은 쉬어야 걷는다. 야영하면 걸음이 다시 찬다', () => {
+    const save = newVeteranSave();
+    const path = ['wheat', 'roen', 'wheat', 'roen'];
+    for (const to of path) expect(moveTo(save, to, fixed(0.99)).ok).toBe(true);
+    expect(stepsLeft(save)).toEqual({ normal: 0, forced: 1 });
+    const forced = moveTo(save, 'wheat', fixed(0.99));
+    expect(forced).toMatchObject({ ok: true, forced: true });
+    expect(save.members.kelly.fatigue).toBe(1);
+    expect(moveTo(save, 'roen', fixed(0.99)).ok).toBe(false);
+    expect(camp(save, fixed(0.99)).ok).toBe(true);
+    expect(stepsLeft(save)).toEqual({ normal: 4, forced: 1 });
+  });
+
+  it('마을 안(뒷골목·부두 등)으로는 걸음·식량이 들지 않는다. 마을에서는 돈이 모자랄 때만 성 밖에서 노숙한다', () => {
+    const save = newVeteranSave();
+    save.journey.node = 'tarsil';
+    const food = save.journey.food;
+    expect(moveTo(save, 'tarsil_cellar', fixed(0.99))).toMatchObject({ ok: true, local: true });
+    expect(save.journey.food).toBe(food);
+    expect(save.journey.steps).toBe(0);
+
+    save.journey.node = 'tarsil';
+    expect(camp(save, fixed(0.9)).ok).toBe(false);
+    save.journey.money = 0;
+    expect(camp(save, fixed(0.9)).ok).toBe(true);
+  });
+
+  it('새로 시작하면 켈리 혼자 프롤로그. 이야기 전투를 이겨야 장이 넘어가고, 지나온 칸은 닫힌다. 전선을 빠져나오면 하룻밤 숨어 자서 HP가 가득 찬다', () => {
+    const save = newSave();
+    expect(save.journey.node).toBe('front_camp');
+    expect(neighbors(save)).toEqual(['front_trench']);
+    expect(nodeOpen(save, 'front_breach')).toBe(false);
+    save.journey.node = 'front_trench';
+    applyBattle(save, summary(save, { encounter: 'p_trench' }), { mode: 'journey', story: 'front_trench' });
+    expect(nodeOpen(save, 'front_breach')).toBe(true);
+    expect(hpOf(save, 'kelly')).toBe(30);
+    save.journey.node = 'front_breach';
+    const report = applyBattle(save, summary(save, { encounter: 'p_breach' }), { mode: 'journey', story: 'front_breach' });
+    expect(report.chapter).toBe(1);
+    expect(save.journey.chapter).toBe(1);
+    expect(hpOf(save, 'kelly')).toBe(maxHpOf(save, 'kelly'));
+    expect(report.notes).toContain('몸을 추슬렀다 — HP가 가득 찼다');
+    expect(neighbors(save)).toEqual(['corridor_edge']);
+    expect(nodeOpen(save, 'front_camp')).toBe(false);
+  });
+
+  it('장을 뒤에 덧붙이면(다음 이야기) 시험판을 끝낸 저장본이 새 장에서 그대로 이어진다', () => {
+    const save = newVeteranSave();
+    save.journey.node = 'ford_far';
+    applyBattle(save, summary(save, { encounter: 'm2_exo' }), { mode: 'journey', story: 'ford_far', node: 'ford_far' });
+    const end = endChapter();
+    expect(save.journey.chapter).toBe(end);
+    expect(chapterCardKey(end)).toBe(`end.${end}`);
+    const stored = JSON.parse(JSON.stringify(save));
+
+    WORLD.chapters.chapters.push({ name: '시험 장' });
+    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 60, y: 160, chapter: end, links: ['ford_far'] };
+    WORLD.map.nodes.ford_far.links.push('test_next');
+    try {
+      const loaded = normalize(stored);
+      expect(loaded.journey.chapter).toBe(end);
+      expect(chapterName(end)).toBe('시험 장');
+      expect(chapterCardKey(end)).toBe(`chapter.${end}`);
+      expect(nodeOpen(loaded, 'test_next')).toBe(true);
+      expect(neighbors(loaded)).toContain('test_next');
+    } finally {
+      WORLD.chapters.chapters.pop();
+      delete WORLD.map.nodes.test_next;
+      WORLD.map.nodes.ford_far.links.pop();
+    }
+  });
+
+  it('동료는 이야기 칸에 닿으면 합류한다 — 일행 평균 레벨까지 따라잡고 빈 출전 칸에 들어간다', () => {
+    const save = newSave();
+    save.journey.chapter = 2;
+    save.members.kelly.level = 5;
+    save.members.kelly.exp = GAME_DATA.levels.expTable[4];
+    expect(isJoined(save, 'bart')).toBe(false);
+    const eff = arriveEffects(save, 'scrap_basin');
+    expect(eff?.joined).toEqual(['bart']);
+    expect(save.members.bart.level).toBe(5);
+    expect(save.formation).toEqual(['kelly', 'bart']);
+    expect(arriveEffects(save, 'scrap_basin')).toBeNull();
+  });
+
+  it('의뢰: 받고 → 이기면 보고 대기 → 오벨이 출전 중이면 보수 +20%. 회유 의뢰를 죽여서 끝내면 절반', () => {
+    const save = newVeteranSave();
+    expect(acceptQuest(save, 'q_boar').ok).toBe(true);
+    applyBattle(save, summary(save, { encounter: 'q_boar' }), { mode: 'journey', quest: 'q_boar' });
+    expect(save.journey.quests.q_boar.status).toBe('ready');
+    const money = save.journey.money;
+    expect(turnIn(save, 'q_boar').ok).toBe(true);
+    expect(save.journey.money).toBe(money + 72);
+
+    acceptQuest(save, 'q_wolves');
+    const killed = summary(save, {
+      encounter: 'm2_wolves',
+      enemies: [{ defId: 'wolf_leader', level: 1, away: null, ko: true }],
+    });
+    applyBattle(save, killed, { mode: 'journey', quest: 'q_wolves' });
+    expect(save.journey.quests.q_wolves.status).toBe('half');
+  });
+
+  it('호위 의뢰에서 수레를 지키지 못하면 의뢰는 그대로 남는다', () => {
+    const save = newVeteranSave();
+    acceptQuest(save, 'q_mill');
+    const report = applyBattle(save, summary(save, { encounter: 'q_mill', outcome: 'failed' }), { mode: 'journey', quest: 'q_mill' });
+    expect(save.journey.quests.q_mill.status).toBe('active');
+    expect(report.notes.join(' ')).toContain('지키지 못했다');
+  });
+
+  it('만나지 않은 동료의 일은 보이지 않는다 — 의뢰·상점 보급품·조합법', () => {
+    const save = newSave();
+    save.journey.chapter = 3;
+    save.journey.joined.push('bart');
+    expect(questsOfTown('tarsil', save)).not.toContain('q_paper');
+    expect(acceptQuest(save, 'q_paper').ok).toBe(false);
+    expect(itemVisible(save, 'offering')).toBe(false);
+    expect(itemVisible(save, 'contract')).toBe(false);
+    expect(itemVisible(save, 'reagent')).toBe(true);
+    expect(recipesShown(save)).not.toContain('r_waterproof');
+    save.journey.joined.push('obel');
+    expect(questsOfTown('tarsil', save)).toContain('q_paper');
+    expect(itemVisible(save, 'contract')).toBe(true);
+    expect(recipesShown(save)).toContain('r_waterproof');
+  });
+
+  it('바르트가 있으면 야영 때 시약 +2·켈리 지팡이 +15를 손질한다(가득이면 그대로). 바르트를 만나기 전에는 없고, 켈리 혼자면 식량 1로 잔다', () => {
+    const save = newVeteranSave();
+    save.journey.node = 'wheat';
+    save.members.bart.resources.reagent = 3;
+    save.members.kelly.resources.staff = 40;
+    const r = camp(save, fixed(0.9));
+    expect(r.note).toContain('손질');
+    expect(resourceOf(save, 'bart', 'reagent')).toBe(5);
+    expect(resourceOf(save, 'kelly', 'staff')).toBe(55);
+
+    const alone = newSave();
+    alone.journey.node = 'old_well';
+    alone.journey.food = 3;
+    alone.members.kelly.resources.staff = 40;
+    camp(alone, fixed(0.9));
+    expect(resourceOf(alone, 'kelly', 'staff')).toBe(40);
+    // 켈리 혼자면 야영에 식량 1(한 사람 몫), 일행이면 2
+    expect(alone.journey.food).toBe(2);
+    expect(campFoodCost(save)).toBe(2);
+  });
+
+  it('전멸하고 깨어나면 식량이 적어도 3은 있다 — 굶주린 채 다시 지는 악순환을 막는다', () => {
+    const save = newSave();
+    save.journey.food = 0;
+    const report = applyBattle(save, summary(save, { outcome: 'lose' }), { mode: 'journey' });
+    expect(save.journey.food).toBe(3);
+    expect(report.notes.join(' ')).toContain('먹을 것');
+  });
+
+  it('식량이 0이면 굶주린다 — 최대 HP -20%', () => {
+    const save = newVeteranSave();
+    const max = maxHpOf(save, 'kelly');
+    save.journey.food = 0;
+    expect(maxHpOf(save, 'kelly')).toBe(Math.round(max * 0.8));
+  });
+
+  it('습격 전 회유: 우두머리가 있으면 우두머리 기준(4할 - 우두머리 2할), 먹이를 내밀면 +3할', () => {
+    const save = newVeteranSave();
+    expect(prePacifyChance(save, 'm2_wolves', false)).toBeCloseTo(0.2);
+    expect(prePacifyChance(save, 'm2_wolves', true)).toBeCloseTo(0.5);
+    expect(prePacifyChance(save, 'm1_bandits', true)).toBe(0);
+  });
+});
+
+describe('전투 정산(여정)', () => {
+  it('HP·자원·피로가 이어지고, 쓰러졌던 동료는 HP 1로 일어난다. 쓰러뜨린 짐승은 고기·가죽을 남긴다', () => {
+    const save = newVeteranSave();
+    const s = summary(save, {
+      enemies: [
+        { defId: 'wild_dog', level: 1, away: null, ko: true },
+        { defId: 'wild_dog', level: 1, away: 'pacified', ko: false },
+      ],
+    });
+    s.lines[0].hp = 0;
+    s.lines[1].fatigue = 1;
+    s.lines[0].resources = { staff: 40 };
+    const food = save.journey.food;
+    const report = applyBattle(save, s, { mode: 'journey' });
+    expect(save.members.kelly.hp).toBe(1);
+    expect(save.members.kelly.resources.staff).toBe(40);
+    expect(save.members[s.lines[1].id].fatigue).toBe(1);
+    expect(report.loot).toEqual({ money: 0, food: 1, items: { hide: 1 } });
+    expect(save.journey.food).toBe(food + 1);
+    expect(save.journey.favor).toBe(1);
+  });
+
+  it('전투 중에 레벨이 오르면 오른 최대 HP만큼 지금 HP도 오른다', () => {
+    const save = newVeteranSave();
+    const s = summary(save, { enemies: [{ defId: 'bandit_boss', level: 2, away: null, ko: true }] });
+    const report = applyBattle(save, s, { mode: 'journey' });
+    const up = report.levelUps.find((u) => u.id === s.lines[0].id)!;
+    expect(up.gains.hp).toBeGreaterThan(0);
+    expect(save.members[up.id].hp).toBe(30 + up.gains.hp);
+  });
+
+  it('경험치는 동료마다 제 레벨로 셈한다 — 적보다 레벨이 높으면 덜 받고, 대기석은 그 절반', () => {
+    const save = newVeteranSave();
+    save.formation = ['kelly', 'bart'];
+    save.members.bart.level = 6;
+    save.members.bart.exp = GAME_DATA.levels.expTable[5];
+    const dogs = [
+      { defId: 'wild_dog', level: 3, away: null, ko: true },
+      { defId: 'wild_dog', level: 3, away: null, ko: true },
+    ];
+    const s = summary(save, { enemies: dogs });
+    s.lines.push({ ...s.lines[0], id: 'nika', bench: true });
+    const report = applyBattle(save, s, { mode: 'test' });
+    const base = 2 * enemyExp(GAME_DATA.enemies.wild_dog, 3);
+    expect(report.expBy.kelly).toBe(Math.round(base * 1.2));
+    expect(report.expBy.bart).toBe(Math.round(base * 0.35));
+    expect(report.expBy.nika).toBe(Math.round(Math.round(base * 1.2) * 0.5));
+  });
+
+  it('적 레벨은 일행 레벨이 아니라 싸우는 곳(지역 레벨)으로 정한다', () => {
+    const save = newVeteranSave();
+    save.journey.node = 'ruin_path';
+    save.members.kelly.level = 12;
+    expect(battleSetup(save, { encounter: 'm1_dogs' }).opts.areaLevel).toBe(3);
+    save.journey.node = 'south_mud';
+    expect(battleSetup(save, { encounter: 'm1_dogs' }).opts.areaLevel).toBe(8);
+    expect(battleSetup(save, { encounter: 'w_dog1', fresh: true }).opts.areaLevel).toBe(2);
+  });
+
+  it('전멸하면 마지막 마을로 실려 가 돈의 1할을 잃고 HP 절반으로 깨어난다', () => {
+    const save = newVeteranSave();
+    save.journey.node = 'ruins';
+    save.journey.money = 200;
+    const report = applyBattle(save, summary(save, { outcome: 'lose' }), { mode: 'journey' });
+    expect(report.wiped).toBe(true);
+    expect(save.journey.node).toBe('roen');
+    expect(save.journey.money).toBe(180);
+    expect(hpOf(save, 'kelly')).toBe(Math.ceil(maxHpOf(save, 'kelly') / 2));
+  });
+
+  it('도둑에게 빼앗긴 돈은 잃고, 들고 달아난 식량을 알려 주며, 마을 안에서 켈리가 부순 만큼 배상금을 낸다', () => {
+    const save = newVeteranSave();
+    save.journey.money = 100;
+    const r = applyBattle(save, summary(save, { encounter: 'q_rats', moneyLost: 15, wreck: 3, carriedOff: { food: 4, items: [] } }), { mode: 'journey', node: 'tarsil_warehouse' });
+    expect(save.journey.money).toBe(100 - 15 - 3 * 6);
+    expect(r.notes).toContain('달아난 적이 식량 4를 물고 갔다 — 돌아오지 않는다');
+    save.journey.money = 100;
+    applyBattle(save, summary(save, { wreck: 3 }), { mode: 'journey', node: 'wheat' });
+    expect(save.journey.money).toBe(100);
+  });
+
+  it('이야기 전투를 이기면 배상 청구(가진 돈의 3할)를 내고 다음 장으로 넘어간다', () => {
+    const save = newVeteranSave();
+    save.journey.chapter = 4;
+    save.journey.cleared = save.journey.cleared.filter((n) => n !== 'roen_granary');
+    save.journey.seen = save.journey.seen.filter((k) => !k.includes('roen_granary'));
+    save.journey.money = 100;
+    const report = applyBattle(save, summary(save, { encounter: 'c4_collectors' }), { mode: 'journey', story: 'roen_granary', node: 'roen_granary' });
+    expect(report.chapter).toBe(5);
+    expect(save.journey.money).toBe(70);
+  });
+});
+
+describe('저장', () => {
+  it('저장 코드로 옮기면 그대로 돌아오고, 한 글자만 바뀌어도 거절한다', () => {
+    const save = newSave('시험 일행');
+    save.journey.money = 1234;
+    const code = encodeSave(save);
+    expect(normalize(decodeSave(code))).toMatchObject({ name: '시험 일행', journey: { money: 1234 } });
+    expect(decodeSave(code.slice(0, -1) + (code.endsWith('a') ? 'b' : 'a'))).toBeNull();
+  });
+
+  it('장이 없던 옛 저장본(M3까지)은 「최종장 직전까지 온 일행」으로 로엔에서 이어지고, 모두 적어도 Lv8이다', () => {
+    const old = { version: 1, members: { kelly: { exp: 70, equipped: ['kelly_speed'], lumps: 0 }, bart: { exp: 2000 } }, formation: ['kelly'] };
+    const save = normalize(old);
+    expect(save.members.kelly.level).toBe(8);
+    expect(save.members.kelly.exp).toBe(GAME_DATA.levels.expTable[7]);
+    expect(save.members.kelly.equipped).toContain('kelly_speed');
+    expect(save.members.nika.level).toBe(8);
+    expect(save.members.bart.level).toBe(GAME_DATA.levels.maxLevel);
+    expect(normalize({ version: 3, journey: { chapter: 2 }, members: { kelly: { exp: 95 } } }).members.kelly.exp).toBe(75 + 30);
+    expect(normalize({ version: 4, journey: { chapter: 2 }, members: { kelly: { exp: 95 } } }).members.kelly.exp).toBe(95);
+    expect(save.journey.node).toBe('roen');
+    expect(save.journey.chapter).toBe(6);
+    expect(save.journey.joined.length).toBe(Object.keys(GAME_DATA.characters).length);
+    expect(save.journey.cleared).toContain('roen_granary');
+    expect(save.journey.seen).toContain('prologue');
+    expect(save.formation).toEqual(['kelly']);
+  });
+
+  it('새 저장본(장이 있는 것)은 불러와도 장·합류가 그대로다', () => {
+    const save = newSave();
+    save.journey.chapter = 3;
+    save.journey.joined.push('bart');
+    const again = normalize(JSON.parse(JSON.stringify(save)));
+    expect(again.journey.chapter).toBe(3);
+    expect(again.journey.joined).toEqual(['kelly', 'bart']);
+    expect(again.journey.node).toBe('front_camp');
+  });
+});

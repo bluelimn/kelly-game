@@ -1,0 +1,25 @@
+{
+  "food": { "name": "식량", "desc": "지도에서 한 칸 갈 때마다 1씩 먹는다. 0이면 굶주린다(켈리 강화 위력 -30%, 최대 HP -20%).", "price": 6, "kind": "supply", "supply": { "resource": "food", "amount": 1 } },
+  "reagent": { "name": "시약", "desc": "바르트의 연금술 재료. 사면 바르트의 시약이 채워진다(최대 10).", "price": 3, "kind": "supply", "supply": { "member": "bart", "resource": "reagent", "amount": 1 } },
+  "offering": { "name": "예물", "desc": "린이 정령에게 치르는 구슬·조가비. 사면 린의 예물이 채워진다(최대 12).", "price": 5, "kind": "supply", "supply": { "member": "rin", "resource": "offering", "amount": 1 } },
+
+  "potion": { "name": "회복약", "desc": "전투 도구. 동료 하나의 HP를 최대 HP의 4할 채운다. 받는 쪽의 치유력이 깎인다.", "price": 8, "sell": 4, "kind": "consumable", "battle": { "effect": "heal", "power": 0.4 } },
+  "delayPill": { "name": "미룸 환", "desc": "전투 도구. 청구서 하나의 도착을 2라운드 늦춘다. 대신 크기가 1.5배(이자).", "price": 15, "sell": 7, "kind": "consumable", "battle": { "effect": "delay" } },
+  "contract": { "name": "빈 계약지", "desc": "전투 도구(오벨). 무너진 요괴와 계약한다 — 성공하면 그 요괴를 부를 수 있다.", "price": 10, "sell": 5, "kind": "consumable", "battle": { "effect": "capture", "user": "obel" } },
+  "waterproof": { "name": "방수 먹임", "desc": "비 오는 날 오벨의 계약서에 바른다. 비 오는 전투마다 하나씩 저절로 쓴다. 바르트가 조합한다.", "price": 0, "sell": 6, "kind": "consumable" },
+
+  "herb": { "name": "약초", "desc": "밀밭·늪에서 캔다. 회복약·방수 먹임의 재료.", "price": 0, "sell": 3, "kind": "material" },
+  "scrap": { "name": "고철", "desc": "폐허에서 줍는다. 시약·방수 먹임의 재료.", "price": 0, "sell": 4, "kind": "material" },
+  "hide": { "name": "가죽", "desc": "짐승을 잡으면 나온다. 팔 수 있다.", "price": 0, "sell": 6, "kind": "material" },
+  "fang": { "name": "엄니", "desc": "우두머리를 잡으면 나온다. 비싸게 팔린다.", "price": 0, "sell": 15, "kind": "material" },
+
+  "dagger": { "name": "단검", "desc": "공격 +3.", "price": 15, "sell": 7, "kind": "equipment", "slot": "weapon", "stats": { "atk": 3 }, "notFor": ["kelly"] },
+  "ironClub": { "name": "쇠 몽둥이", "desc": "공격 +6, 속도 -1.", "price": 35, "sell": 17, "kind": "equipment", "slot": "weapon", "stats": { "atk": 6, "spd": -1 }, "notFor": ["kelly"] },
+  "shortStaff": { "name": "술사의 짧은 지팡이", "desc": "술력 +4.", "price": 30, "sell": 15, "kind": "equipment", "slot": "weapon", "stats": { "mag": 4 }, "notFor": ["kelly"] },
+  "quilt": { "name": "누빔 옷", "desc": "방어 +2.", "price": 10, "sell": 5, "kind": "equipment", "slot": "armor", "stats": { "def": 2 } },
+  "leatherVest": { "name": "가죽 조끼", "desc": "방어 +4, 속도 -1.", "price": 28, "sell": 14, "kind": "equipment", "slot": "armor", "stats": { "def": 4, "spd": -1 } },
+  "rainCloak": { "name": "기름 먹인 망토", "desc": "방어 +2, HP +10.", "price": 22, "sell": 11, "kind": "equipment", "slot": "armor", "stats": { "def": 2, "hp": 10 } },
+  "boneNecklace": { "name": "뼈 목걸이", "desc": "HP +15.", "price": 20, "sell": 10, "kind": "equipment", "slot": "accessory", "stats": { "hp": 15 } },
+  "beadBracelet": { "name": "구슬 팔찌", "desc": "술력 +2.", "price": 15, "sell": 7, "kind": "equipment", "slot": "accessory", "stats": { "mag": 2 } },
+  "luckyDice": { "name": "닳은 주사위", "desc": "속도 +2.", "price": 20, "sell": 10, "kind": "equipment", "slot": "accessory", "stats": { "spd": 2 } }
+}

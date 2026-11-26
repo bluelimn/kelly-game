@@ -1,0 +1,799 @@
+import { describe, expect, it } from 'vitest';
+import { Battle, encounterOutlook, enemyExp, enemyStatsAt, expFactor, expFromEnemies } from './engine';
+import { GAME_DATA } from './data';
+import { learnedSkills, slotsAt } from './growth';
+import { mulberry32 } from './rng';
+import type { BattleEvent, Command, EncounterDef } from './types';
+import manifest from '../../../img/manifest.json';
+
+const fixed = (v: number) => () => v;
+
+function encounter(enemies: string[], party: string[]): EncounterDef {
+  return { name: '시험', desc: '', bg: '', enemies, party };
+}
+
+/** 플레이어 차례가 올 때까지 진행하고, 그동안의 이벤트를 모은다. */
+function untilPlayer(b: Battle, sink: BattleEvent[] = []): BattleEvent[] {
+  for (let guard = 0; guard < 200; guard++) {
+    const s = b.step();
+    if (s.kind === 'playerTurn' || s.kind === 'end') return sink;
+    sink.push(...s.events);
+  }
+  throw new Error('진행이 멈췄다');
+}
+
+function act(b: Battle, cmd: Command, sink: BattleEvent[] = []): BattleEvent[] {
+  untilPlayer(b, sink);
+  sink.push(...b.submit(cmd));
+  return sink;
+}
+
+/** 다른 동료는 방어만 하며 이 동료의 차례까지 진행하고, 그동안의 이벤트를 돌려준다. */
+function turnOf(b: Battle, id: string): BattleEvent[] {
+  const sink: BattleEvent[] = [];
+  for (let guard = 0; guard < 200; guard++) {
+    const s = b.step();
+    if (s.kind === 'end') throw new Error('전투가 끝났다');
+    if (s.kind === 'events') {
+      sink.push(...s.events);
+      continue;
+    }
+    if (s.actor.id === id) return sink;
+    sink.push(...b.submit({ type: 'guard' }));
+  }
+  throw new Error('차례가 오지 않는다');
+}
+
+const lv = (id: string, level: number, equipped: string[]) => ({ id, level, equipped });
+
+describe('켈리의 눈금', () => {
+  it('1~3 눈금은 「배운 적 없음」으로 막힌다', () => {
+    const b = new Battle(encounter(['wild_dog'], ['kelly']), fixed(0.5));
+    expect(b.gaugeCheck(3)).toEqual({ ok: false, reason: '배운 적 없음' });
+    expect(b.gaugeCheck(4).ok).toBe(true);
+    untilPlayer(b);
+    expect(() => b.submit({ type: 'skill', skill: 'kelly_strength', gauge: 2, target: 'e0' })).toThrow('배운 적 없음');
+  });
+});
+
+describe('버팀과 무너짐, 청구서', () => {
+  it('속도 강화로 버팀을 다 깎으면 무너져 다음 라운드를 쉬고, 그 뒤 회복한다. 청구서는 2라운드 뒤 도착한다', () => {
+    const b = new Battle(encounter(['wild_dog'], ['kelly']), fixed(0.5));
+    const r1 = act(b, { type: 'skill', skill: 'kelly_speed', gauge: 4, target: 'e0' });
+    expect(r1).toContainEqual({ t: 'broken', who: 'e0' });
+    expect(r1).toContainEqual({ t: 'billIssue', who: 'kelly', status: 'breathless', inRounds: 2 });
+    expect(b.byId('kelly').resources.staff).toBe(90);
+
+    const r2 = act(b, { type: 'guard' });
+    const rest: BattleEvent[] = [];
+    untilPlayer(b, rest);
+    const round2 = [...r2, ...rest];
+    expect(round2).toContainEqual({ t: 'skip', who: 'e0', reason: 'broken' });
+    expect(round2).toContainEqual({ t: 'breakRestore', who: 'e0' });
+    expect(round2).toContainEqual({ t: 'billArrive', who: 'kelly', status: 'breathless' });
+    expect(b.round).toBe(3);
+    expect(b.byId('e0').breakPts).toBe(GAME_DATA.enemies.wild_dog.break);
+  });
+
+  it('도착하지 않은 청구서는 전투가 끝날 때 피로로 정산된다', () => {
+    const b = new Battle(encounter(['wild_dog'], ['kelly']), fixed(0.5));
+    act(b, { type: 'skill', skill: 'kelly_speed', gauge: 4, target: 'e0' });
+    act(b, { type: 'attack', target: 'e0' });
+    expect(b.outcome).toBe('win');
+    const kelly = b.settle().find((l) => l.id === 'kelly');
+    expect(kelly?.unsettled).toEqual(['breathless']);
+    expect(kelly?.fatigue).toBe(1);
+  });
+});
+
+describe('상성', () => {
+  it('바르트는 쇠틀에 ▲(버팀을 깎는다), 짐승에 ▼(피해 70%)', () => {
+    const b = new Battle(encounter(['crossbow_cart', 'wild_dog'], ['bart']), fixed(0.5));
+    const vsIron = act(b, { type: 'attack', target: 'e0' });
+    const hitIron = vsIron.find((e) => e.t === 'damage' && e.who === 'e0');
+    expect(hitIron).toMatchObject({ aff: 'strong', breakPts: GAME_DATA.enemies.crossbow_cart.break - 1 });
+
+    const vsBeast = act(b, { type: 'attack', target: 'e1' });
+    const hitBeast = vsBeast.find((e) => e.t === 'damage' && e.who === 'e1');
+    expect(hitBeast).toMatchObject({ aff: 'weak', breakPts: GAME_DATA.enemies.wild_dog.break });
+  });
+});
+
+describe('바르트의 계량', () => {
+  it('「달아서」는 라운드 끝으로 미뤄지고 값이 없다', () => {
+    const b = new Battle(encounter(['crossbow_cart'], ['bart']), fixed(0.5));
+    untilPlayer(b);
+    const now = b.submit({ type: 'skill', skill: 'bart_corrode', measure: 'careful', target: 'e0' });
+    expect(now).toEqual([{ t: 'deferred', who: 'bart', name: '관절 녹이기' }]);
+
+    const later = untilPlayer(b);
+    const order = later.map((e) => e.t);
+    expect(order.indexOf('measure')).toBeLessThan(order.indexOf('round'));
+    expect(later).toContainEqual({ t: 'measure', who: 'bart', result: 'careful', mult: 1 });
+    expect(b.byId('bart').lumps).toBe(0);
+  });
+
+  it('「급히」가 정확하면 「달아서」보다 세게 들어간다', () => {
+    const damageOn = (measure: 'careful' | 'hasty') => {
+      const b = new Battle(encounter(['crossbow_cart'], ['bart']), fixed(0.5));
+      const ev = act(b, { type: 'skill', skill: 'bart_corrode', measure, target: 'e0' });
+      untilPlayer(b, ev);
+      const hit = ev.find((e) => e.t === 'damage' && e.who === 'e0');
+      return hit && hit.t === 'damage' ? hit.amount : 0;
+    };
+    expect(damageOn('hasty')).toBeGreaterThan(damageOn('careful'));
+  });
+
+  it('「급히」에서 저울이 기울면 위력이 떨어지고, 혹이 붙고 HP가 깎인다', () => {
+    const b = new Battle(encounter(['crossbow_cart'], ['bart']), fixed(0.75));
+    const hpBefore = b.byId('bart').hp;
+    const ev = act(b, { type: 'skill', skill: 'bart_corrode', measure: 'hasty', target: 'e0' });
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'measure', who: 'bart', result: 'surplus', mult: 0.7 }));
+    expect(b.byId('bart').lumps).toBe(1);
+    expect(b.byId('bart').hp).toBeLessThan(hpBefore);
+  });
+
+  it('혹 하나에 속도 -1, 최대 -5. 전투 전부터 있던 혹과 이번에 붙은 혹을 따로 정산한다', () => {
+    const withLumps = (lumps: number) =>
+      new Battle(encounter(['crossbow_cart'], ['bart']), fixed(0.75), GAME_DATA, [
+        { id: 'bart', level: 1, equipped: ['bart_corrode'], lumps },
+      ]);
+    const base = GAME_DATA.characters.bart.spd;
+    const b = withLumps(2);
+    expect(b.effStat(b.byId('bart'), 'spd')).toBe(base - 2);
+    const heavy = withLumps(9);
+    expect(heavy.effStat(heavy.byId('bart'), 'spd')).toBe(base - 5);
+
+    act(b, { type: 'skill', skill: 'bart_corrode', measure: 'hasty', target: 'e0' });
+    expect(b.effStat(b.byId('bart'), 'spd')).toBe(base - 3);
+    expect(b.settle()[0]).toMatchObject({ lumps: 3, lumpsGained: 1 });
+  });
+});
+
+describe('변성 보급', () => {
+  it('자기 자신이나 채울 것이 없는 동료에게는 쓸 수 없고, 값도 치르지 않는다', () => {
+    const solo = new Battle(encounter(['wild_dog'], ['bart']), fixed(0.5), GAME_DATA, [
+      { id: 'bart', level: 4, equipped: ['bart_patch'] },
+    ]);
+    expect(solo.skillCheck(solo.byId('bart'), 'bart_patch').ok).toBe(false);
+
+    const b = new Battle(encounter(['crossbow_cart'], ['kelly', 'bart']), fixed(0.5), GAME_DATA, [
+      { id: 'kelly', level: 1, equipped: ['kelly_speed'] },
+      { id: 'bart', level: 4, equipped: ['bart_patch'] },
+    ]);
+    turnOf(b, 'bart');
+    const bart = b.byId('bart');
+    expect(b.skillCheck(bart, 'bart_patch').ok).toBe(false);
+
+    const kellyC = b.byId('kelly');
+    kellyC.resources.staff = 0;
+    kellyC.cracked = true;
+    expect(b.allyTargets(bart, 'bart_patch').map((c) => c.id)).toEqual(['kelly']);
+    expect(() => b.submit({ type: 'skill', skill: 'bart_patch', target: 'bart' })).toThrow('쓸 수 없다');
+    expect(bart.resources.reagent).toBe(GAME_DATA.characters.bart.resources.reagent);
+
+    const ev = b.submit({ type: 'skill', skill: 'bart_patch', target: 'kelly' });
+    expect(ev).toContainEqual({
+      t: 'resupply',
+      who: 'bart',
+      target: 'kelly',
+      gains: [{ resource: 'staff', amount: 30, left: 30 }],
+      lumps: 1,
+    });
+    expect(kellyC.cracked).toBe(false);
+    expect(bart.resources.reagent).toBe(GAME_DATA.characters.bart.resources.reagent - 2);
+  });
+});
+
+describe('켈리의 새 술법', () => {
+  const kelly = (level: number, equipped: string[]) => [{ id: 'kelly', level, equipped }];
+
+  it('순간 결계가 엉뚱한 자리에 서면 그 적이 갇혀 차례를 건너뛴다', () => {
+    const b = new Battle(encounter(['wild_dog'], ['kelly']), fixed(0.3), GAME_DATA, kelly(4, ['kelly_barrier']));
+    const ev = act(b, { type: 'skill', skill: 'kelly_barrier', target: 'kelly' });
+    expect(ev).toContainEqual({ t: 'misplace', who: 'kelly', target: 'e0' });
+    expect(b.byId('e0').breakPts).toBe(GAME_DATA.enemies.wild_dog.break - 1);
+    expect(untilPlayer(b)).toContainEqual({ t: 'skip', who: 'e0', reason: 'status', status: 'bound' });
+  });
+
+  it('통각 차단 중에는 HP 1에서 버티며 넘친 피해를 쌓고, 끝나면 그 절반이 한꺼번에 와서 쓰러질 수 있다', () => {
+    const b = new Battle(encounter(['wild_dog'], ['kelly']), fixed(0.5), GAME_DATA, kelly(6, ['kelly_painblock']));
+    act(b, { type: 'skill', skill: 'kelly_painblock', gauge: 4 });
+    b.byId('kelly').hp = 3;
+    const later = act(b, { type: 'guard' });
+    untilPlayer(b, later);
+
+    const endures = later.flatMap((e) => (e.t === 'endure' ? [e] : []));
+    expect(endures.length).toBeGreaterThan(0);
+    const debt = endures.reduce((sum, e) => sum + e.stored, 0);
+    const maxHp = b.byId('kelly').maxHp;
+    expect(later).toContainEqual({ t: 'billArrive', who: 'kelly', status: 'aftershock' });
+    expect(later).toContainEqual({
+      t: 'billHurt',
+      who: 'kelly',
+      amount: Math.max(Math.round(maxHp * 0.1), Math.round(debt * 0.5)),
+      hp: 0,
+      debt,
+    });
+    expect(later).toContainEqual({ t: 'ko', who: 'kelly' });
+    expect(b.outcome).toBe('lose');
+  });
+
+  it('폭발은 조준이 안 되어 동료에게 갈 수도 있다', () => {
+    const b = new Battle(encounter(['wild_dog'], ['kelly']), fixed(0.75), GAME_DATA, kelly(8, ['kelly_blast']));
+    const ev = act(b, { type: 'skill', skill: 'kelly_blast' });
+    expect(ev).toContainEqual({ t: 'scatter', who: 'kelly', outcome: 'ally', target: 'kelly' });
+  });
+
+  it('레벨이 오르면 능력치가 오른 채로 전투에 나간다', () => {
+    const b = new Battle(encounter(['wild_dog'], ['kelly']), fixed(0.5), GAME_DATA, kelly(5, ['kelly_speed']));
+    expect(b.byId('kelly').maxHp).toBe(GAME_DATA.characters.kelly.hp + 4 * GAME_DATA.characters.kelly.growth.hp);
+    expect(b.byId('kelly').skills).toEqual(['kelly_speed']);
+  });
+});
+
+describe('도주', () => {
+  it('확률에 못 미치면 실패하고 차례만 쓴다. 실패할수록 다음 확률이 오른다', () => {
+    const b = new Battle(encounter(['wild_dog'], ['kelly']), fixed(0.6));
+    const before = b.fleeChance();
+    const ev = act(b, { type: 'flee' });
+    expect(ev).toContainEqual({ t: 'flee', who: 'kelly', ok: false, chance: before });
+    expect(b.outcome).toBeNull();
+    expect(b.fleeChance()).toBeGreaterThan(before);
+  });
+
+  it('확률 안에 들면 도망친다', () => {
+    const b = new Battle(encounter(['wild_dog'], ['kelly']), fixed(0.1));
+    act(b, { type: 'flee' });
+    expect(b.outcome).toBe('fled');
+  });
+
+  it('이야기 전투에서는 도주할 수 없다', () => {
+    const b = new Battle({ ...encounter(['wild_dog'], ['kelly']), noEscape: true }, fixed(0.1));
+    expect(b.fleeCheck().ok).toBe(false);
+    untilPlayer(b);
+    expect(() => b.submit({ type: 'flee' })).toThrow('도주할 수 없다');
+  });
+});
+
+describe('교대와 나눠 지기', () => {
+  it('교대: 나간 동료는 청구서를 들고 대기석으로 가고(거기서도 도착한다), 들어온 동료는 다음 라운드부터 움직인다', () => {
+    const b = new Battle(encounter(['crossbow_cart'], []), fixed(0.5), GAME_DATA, [lv('kelly', 1, ['kelly_speed'])], {
+      bench: [lv('bart', 1, ['bart_salve'])],
+    });
+    act(b, { type: 'skill', skill: 'kelly_speed', gauge: 4, target: 'e0' });
+    const r2 = act(b, { type: 'swap', out: 'kelly', in: 'bart' });
+    expect(r2).toContainEqual({ t: 'swap', out: 'kelly', in: 'bart', slot: 0 });
+    expect(b.party.map((c) => c.id)).toEqual(['bart']);
+    expect(b.bench.map((c) => c.id)).toEqual(['kelly']);
+
+    const later = untilPlayer(b);
+    expect(b.pendingActor?.id).toBe('bart');
+    expect(b.round).toBe(3);
+    expect(later).toContainEqual({ t: 'billArrive', who: 'kelly', status: 'breathless' });
+  });
+
+  it('나눠 지기: 기간형은 둘 다 절반(올림). 행동을 쓰지 않고 라운드에 한 번. 다친 동료는 거절한다', () => {
+    const b = new Battle(encounter(['crossbow_cart'], []), fixed(0.5), GAME_DATA, [
+      lv('kelly', 1, ['kelly_speed']),
+      lv('bart', 1, ['bart_salve']),
+    ]);
+    turnOf(b, 'kelly');
+    b.submit({ type: 'skill', skill: 'kelly_speed', gauge: 6, target: 'e0' });
+    turnOf(b, 'kelly');
+    const kelly = b.byId('kelly');
+    const bart = b.byId('bart');
+    const uid = kelly.bills[0].uid;
+
+    bart.hp = 10;
+    expect(b.shareBill(uid, 'bart')).toEqual([
+      { t: 'share', from: 'kelly', to: 'bart', status: 'breathless', ok: false, reason: expect.stringContaining('안 돼요') },
+    ]);
+    bart.hp = 100;
+    expect(b.shareBill(uid, 'bart')[0]).toMatchObject({ ok: true });
+    expect(kelly.bills[0]).toMatchObject({ status: 'breathless', rounds: 2, shared: true });
+    expect(bart.bills[0]).toMatchObject({ status: 'breathless', rounds: 2, arriveRound: kelly.bills[0].arriveRound });
+    expect(b.shareCheck(kelly).ok).toBe(false);
+    expect(b.pendingActor?.id).toBe('kelly');
+  });
+});
+
+describe('동료 넷의 술법', () => {
+  it('회유: 우두머리가 돌아가면 무리 전체가 따라간다. 경험치는 6할, 침식 +10', () => {
+    const b = new Battle(encounter(['wolf', 'wolf_leader', 'wolf'], []), fixed(0.01), GAME_DATA, [lv('gosh', 1, ['gosh_pacify'])]);
+    turnOf(b, 'gosh');
+    expect(b.pacifyChance(b.byId('e1'))).toBeCloseTo(0.2);
+    const ev = b.submit({ type: 'skill', skill: 'gosh_pacify', target: 'e1' });
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'pacify', target: 'e1', ok: true }));
+    expect(ev.filter((e) => e.t === 'leave')).toHaveLength(3);
+    expect(b.outcome).toBe('win');
+    const { wolf, wolf_leader } = GAME_DATA.enemies;
+    // 고슈 Lv1 → 늑대 Lv1, 우두머리 Lv2(우두머리 +1)
+    expect(b.expEarned()).toBe(Math.round(enemyExp(wolf, 1) * 0.6) * 2 + Math.round(enemyExp(wolf_leader, 2) * 0.6));
+    expect(b.byId('gosh').erosion).toBe(10);
+  });
+
+  it('니카의 저주: 적 전체를 넘어뜨리고(무장▲ 버팀 -1), 되돌아오면 니카도 넘어진다', () => {
+    const b = new Battle(encounter(['ruin_bandit', 'ruin_bandit'], []), fixed(0.1), GAME_DATA, [lv('nika', 1, ['nika_trip'])]);
+    turnOf(b, 'nika');
+    const ev = b.submit({ type: 'skill', skill: 'nika_trip' });
+    expect(ev.filter((e) => e.t === 'statusOn' && e.status === 'tripped' && e.who !== 'nika')).toHaveLength(2);
+    expect(ev).toContainEqual({ t: 'backfire', who: 'nika', status: 'tripped' });
+    expect(b.byId('e0').breakPts).toBe(GAME_DATA.enemies.ruin_bandit.break - 1);
+  });
+
+  it('오벨의 요괴: 한 전투에 하나, 지난 전투에 부른 요괴는 못 부른다', () => {
+    const b = new Battle(encounter(['wisp'], []), fixed(0.5), GAME_DATA, [lv('obel', 1, ['obel_seogi', 'obel_eye'])], {
+      lastSummon: 'eye',
+    });
+    turnOf(b, 'obel');
+    const obel = b.byId('obel');
+    expect(b.skillCheck(obel, 'obel_eye').reason).toContain('연달아');
+    b.submit({ type: 'skill', skill: 'obel_seogi', target: 'e0' });
+    expect(b.summonUsed).toBe('seogi');
+    expect(b.byId('e0').statuses).toContainEqual(expect.objectContaining({ id: 'grabbed', value: 2 }));
+    turnOf(b, 'obel');
+    expect(b.skillCheck(obel, 'obel_seogi').reason).toContain('하나만');
+  });
+
+  it('굴림: 동료가 모두 엎드리고, 다음 라운드 시작에 적 전체를 친다', () => {
+    const b = new Battle(encounter(['wild_dog', 'wild_dog'], []), fixed(0.5), GAME_DATA, [
+      lv('obel', 6, ['obel_gulim']),
+      lv('kelly', 1, ['kelly_speed']),
+    ]);
+    turnOf(b, 'obel');
+    const ev = b.submit({ type: 'skill', skill: 'obel_gulim' });
+    expect(ev.flatMap((e) => (e.t === 'statusOn' && e.status === 'prone' ? [e.who] : []))).toEqual(['obel', 'kelly']);
+    const later = untilPlayer(b);
+    expect(later).toContainEqual({ t: 'skip', who: 'kelly', reason: 'status', status: 'prone' });
+    expect(later).toContainEqual({ t: 'strike', who: 'obel', label: '굴림이 바위를 굴린다' });
+    expect(later.filter((e) => e.t === 'damage' && e.from === 'obel')).toHaveLength(2);
+  });
+
+  it('뚝새: 행동하는 적(술사는 두 배)과 술법을 쓰는 동료를 쫀다. 켈리는 원래 조용하다', () => {
+    const b = new Battle(encounter(['battle_mage'], []), fixed(0.5), GAME_DATA, [
+      lv('kelly', 2, ['kelly_harden']),
+      lv('obel', 8, ['obel_ttuksae']),
+      lv('nika', 1, ['nika_stumble']),
+    ]);
+    turnOf(b, 'obel');
+    b.submit({ type: 'skill', skill: 'obel_ttuksae' });
+    const k = [...turnOf(b, 'kelly'), ...b.submit({ type: 'skill', skill: 'kelly_harden', gauge: 4 })];
+    expect(k.some((e) => e.t === 'peck' && e.who === 'kelly')).toBe(false);
+    expect(turnOf(b, 'nika')).toContainEqual(expect.objectContaining({ t: 'peck', who: 'e0' }));
+    expect(b.submit({ type: 'skill', skill: 'nika_stumble', target: 'e0' })).toContainEqual(
+      expect.objectContaining({ t: 'peck', who: 'nika' }),
+    );
+  });
+
+  it('린: 사람을 겨누지 않고, 전장에 없는 원소는 빌릴 수 없다. 김·안개는 술사의 버팀만 -2', () => {
+    const enemies = ['ruin_bandit', 'battle_mage'];
+    const wet = new Battle({ ...encounter(enemies, []), elements: ['water'] }, fixed(0.5), GAME_DATA, [lv('rin', 1, ['rin_divert', 'rin_mist'])]);
+    turnOf(wet, 'rin');
+    const rin = wet.byId('rin');
+    expect(wet.attackCheck(rin).ok).toBe(false);
+    expect(wet.skillCheck(rin, 'rin_mist').reason).toContain('불');
+    expect(wet.skillCheck(rin, 'rin_divert').ok).toBe(true);
+
+    const steam = new Battle({ ...encounter(enemies, []), elements: ['water', 'fire'] }, fixed(0.5), GAME_DATA, [
+      lv('rin', 1, ['rin_mist']),
+    ]);
+    turnOf(steam, 'rin');
+    const ev = steam.submit({ type: 'skill', skill: 'rin_mist' });
+    expect(ev.filter((e) => e.t === 'chip')).toEqual([{ t: 'chip', who: 'e1', breakPts: GAME_DATA.enemies.battle_mage.break - 2 }]);
+  });
+
+  it('고슈: 침식이 100이 되면 야성 — 다음 차례는 조작할 수 없다. 80 이상이면 늑대가 1R 늦게 풀린다', () => {
+    const b = new Battle(encounter(['crossbow_cart'], []), fixed(0.5), GAME_DATA, [
+      { ...lv('gosh', 1, ['gosh_wolf']), erosion: 80 },
+    ]);
+    turnOf(b, 'gosh');
+    const ev = b.submit({ type: 'skill', skill: 'gosh_wolf' });
+    expect(ev).toContainEqual({ t: 'feral', who: 'gosh' });
+    expect(b.findStatus(b.byId('gosh'), 'wolfForm')?.rounds).toBe(4);
+    expect(untilPlayer(b)).toContainEqual(expect.objectContaining({ t: 'act', who: 'gosh', name: expect.stringContaining('야성') }));
+  });
+});
+
+describe('린의 버프와 니카의 확률', () => {
+  const kellyAttack = (b: Battle) => {
+    turnOf(b, 'kelly');
+    const ev = b.submit({ type: 'attack', target: 'e0' });
+    return ev.find((e): e is Extract<BattleEvent, { t: 'damage' }> => e.t === 'damage' && e.from === 'kelly')!;
+  };
+
+  it('린의 인사는 값 없이 출전 동료 전체에 기세, 흙님께 부탁하면(어디나 흙) 예물 1·무릎 저림 청구로 전체 받침', () => {
+    const b = new Battle(encounter(['ruin_bandit'], []), fixed(0.5), GAME_DATA, [
+      lv('kelly', 1, ['kelly_strength']),
+      lv('rin', 1, ['rin_greet', 'rin_prop']),
+    ]);
+    turnOf(b, 'rin');
+    const greet = b.submit({ type: 'skill', skill: 'rin_greet' });
+    expect(greet.filter((e) => e.t === 'statusOn' && e.status === 'kindled').map((e) => (e as { who: string }).who).sort()).toEqual(['kelly', 'rin']);
+    expect(greet.some((e) => e.t === 'cost' || e.t === 'billIssue')).toBe(false);
+
+    turnOf(b, 'rin');
+    expect(b.skillCheck(b.byId('rin'), 'rin_prop').ok).toBe(true);
+    const prop = b.submit({ type: 'skill', skill: 'rin_prop' });
+    expect(prop.filter((e) => e.t === 'statusOn' && e.status === 'propped')).toHaveLength(2);
+    expect(b.byId('rin').resources.offering).toBe(11);
+    expect(prop).toContainEqual(expect.objectContaining({ t: 'billIssue', who: 'rin', status: 'kneeNumb' }));
+  });
+
+  it('물 한 모금: 최대 HP의 3할을 채우고 나쁜 상태를 하나 씻는다', () => {
+    const b = new Battle({ ...encounter(['ruin_bandit'], []), elements: ['water'] }, fixed(0.5), GAME_DATA, [
+      lv('kelly', 1, ['kelly_strength']),
+      lv('rin', 6, ['rin_sip']),
+    ]);
+    turnOf(b, 'rin');
+    const kelly = b.byId('kelly');
+    kelly.hp = 40;
+    kelly.statuses.push({ id: 'jinxed', rounds: 3 });
+    const ev = b.submit({ type: 'skill', skill: 'rin_sip', target: 'kelly' });
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'heal', who: 'kelly', amount: Math.round(kelly.maxHp * 0.3) }));
+    expect(ev).toContainEqual({ t: 'statusOff', who: 'kelly', status: 'jinxed' });
+  });
+
+  it('헛디뎌라: 넘어뜨리며 피해를 주고, 넘어진 적은 일어날 때까지 받는 피해가 3할 는다', () => {
+    const party = (nika: string[]) => [lv('nika', 1, nika), lv('kelly', 1, ['kelly_strength'])];
+    const tripped = new Battle(encounter(['battle_mage'], []), fixed(0.5), GAME_DATA, party(['nika_stumble']));
+    turnOf(tripped, 'nika');
+    const ev = tripped.submit({ type: 'skill', skill: 'nika_stumble', target: 'e0' });
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'damage', who: 'e0', from: 'nika' }));
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'statusOn', who: 'e0', status: 'tripped' }));
+    const hitTripped = kellyAttack(tripped);
+
+    const plain = new Battle(encounter(['battle_mage'], []), fixed(0.5), GAME_DATA, party(['nika_stumble']));
+    const hitPlain = kellyAttack(plain);
+    // 피해는 반올림되므로 1 이내로 본다
+    expect(Math.abs(hitTripped.amount - hitPlain.amount * 1.3)).toBeLessThanOrEqual(1);
+  });
+
+  it('운 몰아주기: 확률 안에 들면 대박 — 피해 두 배, 버팀 1 더', () => {
+    const party = [lv('nika', 1, ['nika_luck']), lv('kelly', 1, ['kelly_strength'])];
+    const lucky = new Battle(encounter(['battle_mage'], []), fixed(0.1), GAME_DATA, party);
+    turnOf(lucky, 'nika');
+    lucky.submit({ type: 'skill', skill: 'nika_luck', target: 'kelly' });
+    const big = kellyAttack(lucky);
+    expect(big.lucky).toBe(true);
+    expect(big.breakPts).toBe(GAME_DATA.enemies.battle_mage.break - 1);
+
+    const normal = kellyAttack(new Battle(encounter(['battle_mage'], []), fixed(0.1), GAME_DATA, party));
+    expect(normal.lucky).toBeUndefined();
+    expect(Math.abs(big.amount - normal.amount * 2)).toBeLessThanOrEqual(1);
+  });
+
+  it('빗나갈 확률: 적의 공격이 확률로 빗나가고, 1할로 니카만 넘어진다', () => {
+    const party = [lv('nika', 5, ['nika_evade']), lv('kelly', 1, ['kelly_strength'])];
+    const b = new Battle(encounter(['wild_dog'], []), fixed(0.2), GAME_DATA, party);
+    turnOf(b, 'nika');
+    const cast = b.submit({ type: 'skill', skill: 'nika_evade' });
+    expect(cast.filter((e) => e.t === 'statusOn' && e.status === 'evasive')).toHaveLength(2);
+    expect(cast.some((e) => e.t === 'backfire')).toBe(false);
+    expect(untilPlayer(b)).toContainEqual(expect.objectContaining({ t: 'miss', from: 'e0', evaded: true }));
+
+    const unlucky = new Battle(encounter(['wild_dog'], []), fixed(0.05), GAME_DATA, party);
+    turnOf(unlucky, 'nika');
+    expect(unlucky.submit({ type: 'skill', skill: 'nika_evade' })).toContainEqual({ t: 'backfire', who: 'nika', status: 'tripped', luck: true });
+    expect(unlucky.findStatus(unlucky.byId('nika'), 'evasive')).toBeDefined();
+    expect(unlucky.findStatus(unlucky.byId('nika'), 'tripped')?.value).toBe(1);
+  });
+
+  it('판돈 올리기는 확률 버프의 확률·기간도 두 배로 만든다', () => {
+    const b = new Battle(encounter(['crossbow_cart'], []), fixed(0.5), GAME_DATA, [
+      lv('nika', 10, ['nika_raise', 'nika_luck']),
+      lv('kelly', 1, ['kelly_strength']),
+    ]);
+    turnOf(b, 'nika');
+    b.submit({ type: 'skill', skill: 'nika_raise' });
+    turnOf(b, 'nika');
+    b.submit({ type: 'skill', skill: 'nika_luck', target: 'kelly' });
+    expect(b.findStatus(b.byId('kelly'), 'lucky')).toMatchObject({ value: 0.6, rounds: 6 });
+    expect(b.findStatus(b.byId('nika'), 'raised')).toBeUndefined();
+  });
+});
+
+describe('적의 레벨과 행동', () => {
+  it('적 레벨은 지역 레벨로 정해지고(우두머리 +1, 외골격은 최소 Lv8), 레벨만큼 능력치·경험치가 오른다. 동료 레벨과는 상관없다', () => {
+    const b = new Battle(encounter(['wild_dog', 'dog_leader'], []), fixed(0.5), GAME_DATA, [lv('kelly', 11, []), lv('bart', 9, [])], { areaLevel: 5 });
+    const dog = GAME_DATA.enemies.wild_dog;
+    expect(b.byId('e0').level).toBe(5);
+    expect(b.byId('e1').level).toBe(6);
+    expect(b.byId('e0').maxHp).toBe(enemyStatsAt(dog, 5).hp);
+    expect(enemyExp(dog, 5)).toBe(Math.round(dog.exp * 1.8));
+    const boss = { ...encounter(['exoskeleton'], []), levelOffset: 2 };
+    expect(encounterOutlook(boss, 1).levels).toEqual([8]);
+    expect(encounterOutlook(boss, 10).levels).toEqual([12]);
+  });
+
+  it('경험치는 동료 레벨이 적보다 높을수록 크게 줄고(+1 ×0.8 … +5 ×0.1), 낮으면 조금 는다(최대 +30%)', () => {
+    expect([0, 1, 2, 3, 4, 5, 8].map((d) => expFactor(5 + d, 5))).toEqual([1, 0.8, 0.55, 0.35, 0.2, 0.1, 0.1]);
+    expect(expFactor(3, 5)).toBeCloseTo(1.2);
+    expect(expFactor(1, 9)).toBeCloseTo(1.3);
+    const fought = [{ defId: 'wild_dog', level: 3, away: null, ko: true }];
+    expect(expFromEnemies(fought, 8)).toBe(Math.round(enemyExp(GAME_DATA.enemies.wild_dog, 3) * 0.1));
+  });
+
+  it('준비형 기술: 조준하면 다음 차례에 관통 사격(머리 위에 예고). 무너뜨리면 끊긴다', () => {
+    const make = () => new Battle(encounter(['crossbow_cart'], []), fixed(0.9), GAME_DATA, [lv('kelly', 1, []), lv('bart', 1, [])]);
+    const b = make();
+    turnOf(b, 'kelly');
+    b.submit({ type: 'guard' });
+    expect(turnOf(b, 'kelly')).toContainEqual({ t: 'charge', who: 'e0', name: '관통 사격', desc: expect.any(String) });
+    expect(b.byId('e0').charged?.name).toBe('관통 사격');
+    b.submit({ type: 'guard' });
+    expect(turnOf(b, 'kelly')).toContainEqual(
+      expect.objectContaining({ t: 'act', who: 'e0', name: '관통 사격', special: expect.objectContaining({ kind: 'skill' }) }),
+    );
+
+    const c = make();
+    turnOf(c, 'kelly');
+    c.submit({ type: 'guard' });
+    turnOf(c, 'kelly');
+    c.submit({ type: 'guard' });
+    c.byId('e0').breakPts = 1;
+    turnOf(c, 'bart');
+    expect(c.submit({ type: 'attack', target: 'e0' })).toContainEqual({ t: 'chargeLost', who: 'e0', name: '관통 사격', reason: '무너져서' });
+  });
+
+  it('소리 흩기: 적은 2라운드 동안 「기술」을 못 쓰고, 쓰려던 기술도 일반 공격으로 바뀐다', () => {
+    const b = new Battle({ ...encounter(['dog_leader', 'wild_dog'], []), elements: ['wind'] }, fixed(0.9), GAME_DATA, [
+      lv('rin', 8, ['rin_hush']),
+    ]);
+    turnOf(b, 'rin');
+    expect(b.byId('e0').intent?.skill).toBe(true);
+    b.submit({ type: 'skill', skill: 'rin_hush' });
+    const after = untilPlayer(b);
+    const acts = after.flatMap((e) => (e.t === 'act' && e.who.startsWith('e') ? [e] : []));
+    expect(acts.length).toBeGreaterThan(0);
+    expect(acts.some((e) => e.special?.kind === 'skill')).toBe(false);
+  });
+
+  it('HP가 낮으면 방어한다(무엇을 하는지 알린다)', () => {
+    const b = new Battle(encounter(['wild_dog'], []), fixed(0.99), GAME_DATA, [lv('kelly', 1, [])]);
+    b.byId('e0').hp = 5;
+    const ev = turnOf(b, 'kelly');
+    b.submit({ type: 'guard' });
+    const rest = untilPlayer(b, ev);
+    expect(rest).toContainEqual({ t: 'guard', who: 'e0' });
+    expect(rest).toContainEqual(expect.objectContaining({ t: 'act', who: 'e0', special: expect.objectContaining({ kind: 'guard' }) }));
+  });
+
+  it('외골격: 연료가 떨어지면 철관이 되어 움직이지 못한다', () => {
+    const b = new Battle(encounter(['exoskeleton'], []), fixed(0.5), GAME_DATA, [lv('kelly', 1, [])]);
+    b.byId('e0').fuel = 1;
+    const ev = turnOf(b, 'kelly');
+    b.submit({ type: 'guard' });
+    untilPlayer(b, ev);
+    expect(ev).toContainEqual({ t: 'outOfFuel', who: 'e0' });
+    expect(b.findStatus(b.byId('e0'), 'ironCoffin')).toBeDefined();
+  });
+});
+
+describe('여정에서 들고 오는 것', () => {
+  it('지금 HP·자원·피로·장비를 그대로 가지고 싸운다', () => {
+    const b = new Battle(encounter(['wild_dog'], []), fixed(0.5), GAME_DATA, [
+      { ...lv('kelly', 1, ['kelly_speed']), hp: 30, resources: { staff: 0 }, fatigue: 2, bonus: { atk: 3 } },
+    ]);
+    const k = b.byId('kelly');
+    expect(k.maxHp).toBe(Math.round(GAME_DATA.characters.kelly.hp * 0.8));
+    expect(k.hp).toBe(30);
+    expect(k.cracked).toBe(true);
+    expect(k.base.atk).toBe(GAME_DATA.characters.kelly.atk + 3);
+  });
+
+  it('굶주리면 켈리의 강화는 쓸 수 있지만 위력이 0.7배이고, 최대 HP가 2할 준다', () => {
+    const hit = (starving: boolean) => {
+      const b = new Battle(encounter(['crossbow_cart'], []), fixed(0.5), GAME_DATA, [lv('kelly', 1, ['kelly_strength'])], { starving });
+      const ev = act(b, { type: 'skill', skill: 'kelly_strength', gauge: 4, target: 'e0' });
+      return { b, dmg: ev.filter((e) => e.t === 'damage' && e.who === 'e0').reduce((s, e) => s + (e as { amount: number }).amount, 0) };
+    };
+    const full = hit(false);
+    const hungry = hit(true);
+    expect(hungry.b.byId('kelly').maxHp).toBe(Math.round(GAME_DATA.characters.kelly.hp * 0.8));
+    expect(hungry.b.skillCheck(hungry.b.byId('kelly'), 'kelly_strength').ok).toBe(true);
+    expect(hungry.dmg).toBeLessThan(full.dmg);
+    expect(hungry.dmg).toBeGreaterThan(full.dmg * 0.5);
+  });
+
+  it('비가 오면 불이 꺼지고 물이 생기며, 방수 먹임이 없으면 요괴를 못 부른다', () => {
+    const wet = new Battle({ ...encounter(['wisp'], []), elements: ['fire'] }, fixed(0.5), GAME_DATA, [lv('obel', 1, ['obel_seogi'])], {
+      weather: 'rain',
+    });
+    expect(wet.elements).toEqual(expect.arrayContaining(['water']));
+    expect(wet.elements).not.toContain('fire');
+    expect(wet.skillCheck(wet.byId('obel'), 'obel_seogi').reason).toContain('젖었다');
+    const dry = new Battle(encounter(['wisp'], []), fixed(0.5), GAME_DATA, [lv('obel', 1, ['obel_seogi'])], {
+      weather: 'rain',
+      contractsDry: true,
+    });
+    expect(dry.skillCheck(dry.byId('obel'), 'obel_seogi').ok).toBe(true);
+  });
+
+  it('도구: 회복약은 치료하고 치유력을 깎는다. 미룸 환은 청구서를 2R 늦추고 1.5배로 키운다', () => {
+    const b = new Battle(encounter(['crossbow_cart'], []), fixed(0.5), GAME_DATA, [lv('kelly', 1, ['kelly_speed'])], {
+      items: { potion: 1, delayPill: 1 },
+    });
+    act(b, { type: 'skill', skill: 'kelly_speed', gauge: 4, target: 'e0' });
+    const k = b.byId('kelly');
+    k.hp = 60;
+    const bill = k.bills[0];
+    const arrive = bill.arriveRound;
+    const ev = act(b, { type: 'item', item: 'delayPill', target: 'kelly', bill: bill.uid });
+    expect(ev).toContainEqual({ t: 'delayBill', who: 'kelly', status: 'breathless', arriveRound: arrive + 2 });
+    expect(bill.rounds).toBe(3);
+    const heal = act(b, { type: 'item', item: 'potion', target: 'kelly' });
+    expect(heal).toContainEqual(expect.objectContaining({ t: 'heal', who: 'kelly', amount: Math.round(k.maxHp * 0.4) }));
+    expect(b.findStatus(k, 'healCut')).toBeDefined();
+    expect(b.items.potion).toBe(0);
+  });
+
+  it('계약: 무너진 요괴에게 빈 계약지(오벨) — 성공하면 그 요괴의 술법을 얻는다', () => {
+    const b = new Battle(encounter(['wisp', 'wisp'], []), fixed(0.1), GAME_DATA, [lv('obel', 1, ['obel_eye'])], {
+      items: { contract: 1 },
+    });
+    turnOf(b, 'obel');
+    const obel = b.byId('obel');
+    expect(b.itemCheck(obel, 'contract').ok).toBe(false);
+    b.byId('e0').brokenUntil = b.round + 1;
+    const ev = b.submit({ type: 'item', item: 'contract', target: 'e0' });
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'capture', target: 'e0', ok: true, skill: 'obel_wisp' }));
+    expect(b.captured).toEqual(['obel_wisp']);
+    expect(b.byId('e0').away).toBe('captured');
+  });
+});
+
+describe('훔치는 적·동행·지키는 전투', () => {
+  it('폭파(바르트를 만나기 전 켈리): 적 전체를 치고, 켈리는 반동으로 차례를 두 번 건너뛴다', () => {
+    const b = new Battle(encounter(['wild_dog', 'wild_dog'], ['kelly']), fixed(0.5), GAME_DATA, [lv('kelly', 1, ['kelly_breach'])]);
+    const ev = act(b, { type: 'skill', skill: 'kelly_breach' });
+    expect(ev.filter((e) => e.t === 'damage' && e.who !== 'kelly').map((e) => (e as { who: string }).who)).toEqual(['e0', 'e1']);
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'statusOn', who: 'kelly', status: 'recoil' }));
+    const after = untilPlayer(b);
+    expect(after.filter((e) => e.t === 'skip' && e.who === 'kelly')).toHaveLength(2);
+    expect(b.byId('kelly').statuses.some((s) => s.id === 'recoil')).toBe(false);
+  });
+
+  it('들쥐는 식량을 훔치고, 달아나기 전에 쓰러뜨리면 돌려받는다. 달아나면 잃는다', () => {
+    const b = new Battle(encounter(['rat'], ['kelly']), fixed(0.99), GAME_DATA, undefined, { food: 3 });
+    expect(untilPlayer(b)).toContainEqual(expect.objectContaining({ t: 'steal', what: 'food', amount: 1 }));
+    expect(b.food).toBe(2);
+    b.byId('e0').hp = 1;
+    expect(b.submit({ type: 'attack', target: 'e0' })).toContainEqual(expect.objectContaining({ t: 'recover', food: 1 }));
+    expect(b.food).toBe(3);
+
+    const c = new Battle(encounter(['rat'], ['kelly']), fixed(0.99), GAME_DATA, undefined, { food: 3 });
+    untilPlayer(c);
+    c.byId('e0').hp = c.byId('e0').maxHp;
+    c.submit({ type: 'guard' });
+    untilPlayer(c);
+    expect(c.byId('e0').away).toBe('fled');
+    expect(c.outcome).toBe('win');
+    expect(c.food).toBe(2);
+    expect(c.carriedOff).toEqual({ food: 1, items: [] });
+  });
+
+  it('추심대가 빼앗은 돈은 달아나면 잃는 돈(moneyLost)으로 남는다', () => {
+    const b = new Battle(encounter(['collector'], ['kelly']), fixed(0.99), GAME_DATA, undefined, { money: 100 });
+    act(b, { type: 'guard' });
+    untilPlayer(b);
+    expect(b.moneyLost).toBe(15);
+    b.byId('e0').hp = 1;
+    b.submit({ type: 'attack', target: 'e0' });
+    expect(b.moneyLost).toBe(0);
+  });
+
+  it('종이좀은 빈 계약지가 없으면 오벨의 계약서를 갉아 요괴를 못 부르게 한다', () => {
+    const b = new Battle(encounter(['paperworm'], ['obel']), fixed(0.99), GAME_DATA, [lv('obel', 1, ['obel_seogi'])], { items: {} });
+    const ev = untilPlayer(b);
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'steal', what: 'gnaw' }));
+    expect(b.skillCheck(b.byId('obel'), 'obel_seogi').ok).toBe(false);
+  });
+
+  it('동행(가브릴)은 조작하지 않아도 싸우고, 저장·정산에 들지 않는다', () => {
+    const enc = GAME_DATA.encounters.p_trench;
+    const b = new Battle(enc, fixed(0.5), GAME_DATA, [lv('kelly', 1, [])]);
+    expect(b.allies.map((c) => c.name)).toEqual(['가브릴']);
+    const ev: BattleEvent[] = [];
+    for (let i = 0; i < 6; i++) act(b, { type: 'guard' }, ev);
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'act', who: 'ally_gavril' }));
+    expect(b.settle().map((l) => l.id)).toEqual(['kelly']);
+  });
+
+  it('수레를 정한 라운드만큼 지키면 남은 적은 물러가고 이긴다. 수레가 부서지면 실패', () => {
+    const enc = GAME_DATA.encounters.q_mill;
+    const b = new Battle(enc, fixed(0.5), GAME_DATA, [lv('kelly', 12, []), lv('bart', 12, []), lv('gosh', 12, []), lv('rin', 12, [])]);
+    b.escort!.maxHp = b.escort!.hp = 9999;
+    const ev: BattleEvent[] = [];
+    while (!b.outcome) {
+      const s = b.step();
+      if (s.kind === 'events') ev.push(...s.events);
+      else if (s.kind === 'playerTurn') ev.push(...b.submit({ type: 'guard' }));
+    }
+    expect(ev).toContainEqual({ t: 'holdOut', rounds: 4 });
+    expect(b.outcome).toBe('win');
+
+    // 적이 수레를 노릴 확률(focus 4할)보다 작은 값만 나오게 하면 늘 수레를 친다.
+    const f = new Battle(enc, fixed(0.1), GAME_DATA, [lv('kelly', 1, [])]);
+    f.escort!.hp = 1;
+    while (!f.outcome) {
+      const s = f.step();
+      if (s.kind === 'playerTurn') f.submit({ type: 'guard' });
+    }
+    expect(f.outcome).toBe('failed');
+  });
+});
+
+describe('완주', () => {
+  it('데이터가 부르는 그림 키(적·배경·동행·수레·동료·요괴·변신)는 모두 img/manifest.json 에 있다', () => {
+    const keys = new Set(Object.keys(manifest.images));
+    const need = [
+      ...Object.values(GAME_DATA.enemies).map((e) => e.sprite),
+      ...Object.values(GAME_DATA.encounters).flatMap((e) => [e.bg, e.guest?.sprite, e.escort?.sprite]),
+      ...Object.values(GAME_DATA.characters).map((c) => c.sprite),
+      ...Object.values(GAME_DATA.skills).flatMap((s) => (s.summon ? [`summon.${s.summon}`] : [])),
+      ...Object.values(GAME_DATA.statuses).flatMap((s) => (s.form ? [s.form] : [])),
+    ].filter((k): k is string => !!k);
+    expect(need.filter((k) => !keys.has(k))).toEqual([]);
+  });
+  it('모든 전투가 무작위 편성·명령(교대·나눠 지기 포함)으로 끝까지 진행되고 멈추지 않는다', () => {
+    const roster = Object.keys(GAME_DATA.characters);
+    for (const [id, enc] of Object.entries(GAME_DATA.encounters)) {
+      for (let seed = 1; seed <= 25; seed++) {
+        const pickRng = mulberry32(seed * 97);
+        const setupOf = (pid: string) => {
+          const def = GAME_DATA.characters[pid];
+          const level = 1 + ((seed + pid.length) % GAME_DATA.levels.maxLevel);
+          const learned = learnedSkills(def, level).sort(() => pickRng() - 0.5);
+          return { id: pid, level, equipped: learned.slice(0, slotsAt(def, level)) };
+        };
+        const order = [...roster].sort(() => pickRng() - 0.5);
+        const size = 1 + Math.floor(pickRng() * 4);
+        const b = new Battle(enc, mulberry32(seed), GAME_DATA, order.slice(0, size).map(setupOf), {
+          bench: order.slice(size).map(setupOf),
+          lastSummon: seed % 3 === 0 ? 'seogi' : null,
+        });
+        let steps = 0;
+        while (!b.outcome) {
+          if (++steps > 3000) throw new Error(`${id} seed ${seed}: 끝나지 않는다`);
+          const s = b.step();
+          if (s.kind !== 'playerTurn') continue;
+          const actor = s.actor;
+          if (b.shareCheck(actor).ok && pickRng() < 0.2) {
+            const mates = b.livingMembers().filter((c) => c !== actor);
+            b.shareBill(b.shareableBills(actor)[0].uid, mates[Math.floor(pickRng() * mates.length)].id);
+          }
+          const usable = actor.skills.filter((k) => b.skillCheck(actor, k).ok);
+          const r = pickRng();
+          if (b.swapCheck().ok && r < 0.06) {
+            const ins = b.livingBench();
+            b.submit({ type: 'swap', out: actor.id, in: ins[Math.floor(pickRng() * ins.length)].id });
+          } else if (usable.length && r < 0.65) {
+            const skill = usable[Math.floor(pickRng() * usable.length)];
+            const sk = GAME_DATA.skills[skill];
+            const pool =
+              sk.target === 'enemy'
+                ? b.enemyTargets(actor, skill)
+                : sk.target === 'ally' || sk.target === 'otherAlly'
+                  ? b.allyTargets(actor, skill)
+                  : [];
+            b.submit({
+              type: 'skill',
+              skill,
+              gauge: sk.gauge ? 4 + Math.floor(pickRng() * 3) : undefined,
+              measure: sk.measure ? (pickRng() < 0.5 ? 'careful' : 'hasty') : undefined,
+              target: pool.length ? pool[Math.floor(pickRng() * pool.length)].id : undefined,
+            });
+          } else if (b.attackCheck(actor).ok) {
+            const foes = b.enemyTargets(actor, 'attack');
+            b.submit({ type: 'attack', target: foes[Math.floor(pickRng() * foes.length)].id });
+          } else {
+            b.submit({ type: 'guard' });
+          }
+        }
+        expect(enc.escort ? ['win', 'lose', 'failed'] : ['win', 'lose']).toContain(b.outcome);
+        for (const c of [...b.members, ...b.enemies]) expect(c.hp).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+});

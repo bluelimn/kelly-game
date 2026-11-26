@@ -1,0 +1,104 @@
+"""이벤트 컷: 원작 삽화(../물리법사켈리/img/N.png)를 대화 장면 뒤에 까는 480×270 도트 그림으로 바꾼다.
+
+컷은 화면 전체를 덮고, 아래 78픽셀(y 192~)은 대화창이 가린다 — 인물·사물이 위쪽 7할 안에 들어오게 자른다.
+자르는 법: 원본에서 16:9 상자를 잡는다. zoom = 상자 너비 / 원본 너비(1이면 가로 전체),
+fx·fy = 상자를 놓을 자리(0 = 왼쪽·위 끝, 1 = 오른쪽·아래 끝).
+대사 데이터(data/story.json)에서는 ["@cut", "cut.<이름>"] 한 줄로 부른다. 새 컷은 CUTS 에 한 줄 + manifest 에 키 하나.
+"""
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pixel import IMG, NOVEL_IMG, save  # noqa: E402
+
+SIZE = (480, 270)
+BOX_TOP = 192
+
+CUTS = [
+    # 프롤로그 — 저울 위에 선 켈리(1장 「저울 위에서」), 가브릴의 칼집 일곱 줄(2장), 오발의 폭광(4장 「손」)
+    {'name': 'scale', 'src': 1, 'zoom': 1.0, 'fy': 0.02},
+    {'name': 'grooves', 'src': 2, 'zoom': 1.0, 'fy': 0.2},
+    {'name': 'blast', 'src': 4, 'zoom': 1.0, 'fy': 0.68},
+    # 1장 먹는 법(6장 물가의 열매) · 2장 폐허(9장) · 바르트의 화로(10장)
+    {'name': 'berries', 'src': 6, 'zoom': 1.0, 'fy': 0.0},
+    {'name': 'ruins', 'src': 9, 'zoom': 1.0, 'fy': 0.25},
+    {'name': 'hearth', 'src': 10, 'zoom': 1.0, 'fy': 0.3},
+    # 3장 타르실 — 빵(13장), 접은 로브(24장), 도박장(18장), 지팡이(15장 「때리는 편이 싸다」), 저울과 서류(19장)
+    {'name': 'bread', 'src': 13, 'zoom': 1.0, 'fy': 0.22},
+    {'name': 'robe', 'src': 24, 'zoom': 1.0, 'fy': 0.4},
+    {'name': 'casino', 'src': 18, 'zoom': 1.0, 'fy': 0.25},
+    {'name': 'staff', 'src': 15, 'zoom': 1.0, 'fy': 0.3},
+    {'name': 'desk', 'src': 19, 'zoom': 1.0, 'fy': 0.2},
+    # 4장 로엔 — 밀밭(22장), 조가비 예물(23장), 숯으로 쓴 한 글자(26장)
+    {'name': 'wheat', 'src': 22, 'zoom': 1.0, 'fy': 0.3},
+    {'name': 'offering', 'src': 23, 'zoom': 1.0, 'fy': 0.7},
+    {'name': 'charcoal', 'src': 26, 'zoom': 1.0, 'fy': 0.75},
+    # 5장 젖은 길(27장 진창), 늪에 빠진 일행(35장 「사십 분」)
+    {'name': 'mud', 'src': 27, 'zoom': 1.0, 'fy': 0.15},
+    {'name': 'swamp', 'src': 35, 'zoom': 0.8, 'fy': 1.0},
+    # 최종장 — 피란 행렬(28장), 불길 속 외골격(47장)
+    {'name': 'refugees', 'src': 28, 'zoom': 1.0, 'fy': 0.3},
+    {'name': 'exo', 'src': 47, 'zoom': 1.0, 'fy': 0.2},
+    # 에필로그 — 난민이 옷을 건넨다(33장), 촛불 아래 다른 남색(12장 — 회수 명령), 안개 속 흰 옷의 사내(52장)
+    {'name': 'clothes', 'src': 33, 'zoom': 1.0, 'fy': 0.2},
+    {'name': 'candle', 'src': 12, 'zoom': 1.0, 'fy': 0.3},
+    {'name': 'mist', 'src': 52, 'zoom': 1.0, 'fy': 0.67},
+]
+
+
+def crop_box(src_size, spec):
+    sw, sh = src_size
+    w = sw * spec.get('zoom', 1.0)
+    h = w * SIZE[1] / SIZE[0]
+    if h > sh:
+        h = sh
+        w = h * SIZE[0] / SIZE[1]
+    x = (sw - w) * spec.get('fx', 0.5)
+    y = (sh - h) * spec.get('fy', 0.5)
+    return (round(x), round(y), round(x + w), round(y + h))
+
+
+def convert(spec):
+    src = Image.open(NOVEL_IMG / f"{spec['src']}.png").convert('RGB')
+    im = src.crop(crop_box(src.size, spec)).resize(SIZE, Image.LANCZOS)
+    im = im.filter(ImageFilter.UnsharpMask(radius=1, percent=60, threshold=2))
+    im = ImageEnhance.Contrast(im).enhance(spec.get('contrast', 1.05))
+    # 팔레트(P) 그대로 저장하면 RGB 저장의 3분의 1쯤 크기다.
+    return im.quantize(colors=spec.get('colors', 48), method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+
+
+def build():
+    if not NOVEL_IMG.exists():
+        print(f'  (건너뜀) 원작 이미지 폴더 없음: {NOVEL_IMG}')
+        return
+    for spec in CUTS:
+        save(convert(spec), IMG / 'cut' / f"{spec['name']}.png")
+
+
+def preview(out):
+    """모든 컷을 한 장에 — 대화창이 가리는 아래 띠를 어둡게 표시한다."""
+    cols = 4
+    tw, th = SIZE[0] // 2, SIZE[1] // 2
+    rows = (len(CUTS) + cols - 1) // cols
+    sheet = Image.new('RGB', (cols * tw, rows * (th + 12)), (16, 16, 20))
+    d = ImageDraw.Draw(sheet)
+    for i, spec in enumerate(CUTS):
+        im = convert(spec)
+        shade = Image.new('RGBA', SIZE, (0, 0, 0, 0))
+        ImageDraw.Draw(shade).rectangle((0, BOX_TOP, SIZE[0], SIZE[1]), fill=(0, 0, 40, 150))
+        im = Image.alpha_composite(im.convert('RGBA'), shade).convert('RGB').resize((tw, th), Image.NEAREST)
+        x, y = (i % cols) * tw, (i // cols) * (th + 12)
+        sheet.paste(im, (x, y + 12))
+        d.text((x + 3, y), f"{spec['name']} ({spec['src']})", fill=(255, 220, 0))
+    sheet.save(out)
+    print(out, sheet.size)
+
+
+if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
+    if len(sys.argv) > 1 and sys.argv[1] == 'preview':
+        preview(sys.argv[2])
+    else:
+        build()

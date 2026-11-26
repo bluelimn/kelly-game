@@ -1,0 +1,258 @@
+{
+  "wild_dog": {
+    "name": "들개", "short": "들개", "kind": "beast", "hungry": true,
+    "exp": 8, "hp": 38, "atk": 14, "def": 3, "spd": 14, "break": 2,
+    "sprite": "enemy.wild_dog",
+    "loot": { "food": 1, "items": { "hide": 1 } },
+    "actions": [
+      { "name": "물기", "power": 1.0, "weight": 3 },
+      { "name": "달려들기", "skill": true, "desc": "몸을 날려 크게 문다", "power": 1.4, "weight": 1 },
+      { "name": "웅크리기", "type": "guard", "desc": "꼬리를 말고 웅크린다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.35 } }
+    ]
+  },
+  "dog_leader": {
+    "name": "들개 우두머리", "short": "우두머리", "kind": "beast", "leader": true, "levelBonus": 1,
+    "exp": 16, "hp": 70, "atk": 15, "def": 5, "spd": 13, "break": 3,
+    "sprite": "enemy.dog_leader",
+    "loot": { "food": 1, "items": { "hide": 1, "fang": 1 } },
+    "actions": [
+      { "name": "물기", "power": 1.0, "weight": 3 },
+      { "name": "울부짖기", "skill": true, "type": "buffAllies", "status": "howl", "rounds": 2, "desc": "무리를 부추긴다 — 적 전체 공격 +20%(2R)", "weight": 2 },
+      { "name": "목덜미 물기", "skill": true, "power": 1.2, "target": "weakest", "desc": "가장 약한 동료의 목덜미를 노린다", "weight": 1 },
+      { "name": "으르렁거리기", "type": "guard", "desc": "물러서서 으르렁거린다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.3 } }
+    ]
+  },
+  "ruin_bandit": {
+    "name": "폐허 도적", "short": "도적", "kind": "armed",
+    "exp": 12, "hp": 55, "atk": 14, "def": 6, "spd": 10, "break": 3,
+    "sprite": "enemy.ruin_bandit",
+    "loot": { "money": 12 },
+    "actions": [
+      { "name": "몽둥이", "power": 1.0, "weight": 3 },
+      { "name": "돌팔매", "power": 0.8, "weight": 1 },
+      { "name": "모래 뿌리기", "skill": true, "type": "debuff", "status": "blinded", "rounds": 2, "desc": "눈에 모래를 뿌린다 — 공격이 3할 빗나간다(2R)", "weight": 1 },
+      { "name": "몸 사리기", "type": "guard", "desc": "담 뒤로 몸을 사린다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.4 } }
+    ]
+  },
+  "bandit_boss": {
+    "name": "외눈 두목", "short": "두목", "kind": "armed", "levelBonus": 1,
+    "exp": 32, "hp": 130, "atk": 17, "def": 8, "spd": 9, "break": 5,
+    "sprite": "enemy.bandit_boss",
+    "loot": { "money": 60 },
+    "actions": [
+      { "name": "내려치기", "power": 1.3, "weight": 2 },
+      { "name": "쓸어치기", "skill": true, "power": 0.8, "target": "all", "desc": "몽둥이를 크게 휘둘러 동료 전체를 친다", "weight": 1, "when": { "partyAtLeast": 2 } },
+      { "name": "부하 독려", "skill": true, "type": "buffAllies", "status": "rallied", "rounds": 2, "desc": "「물러서면 죽는다!」 — 적 전체 공격 +20%(2R)", "weight": 1, "when": { "alliesAtLeast": 2 } },
+      { "name": "버티기", "type": "guard", "desc": "몽둥이를 세우고 버틴다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.35 } }
+    ]
+  },
+  "crossbow_cart": {
+    "name": "쇠뇌 수레", "short": "수레", "kind": "iron",
+    "exp": 26, "hp": 90, "atk": 18, "def": 14, "spd": 6, "break": 4,
+    "sprite": "enemy.crossbow_cart",
+    "loot": { "money": 20, "items": { "scrap": 2 } },
+    "actions": [
+      { "name": "쇠뇌", "power": 1.4, "weight": 2 },
+      {
+        "name": "조준", "skill": true, "type": "charge", "desc": "쇠뇌를 감아 조준한다", "weight": 1,
+        "then": { "name": "관통 사격", "skill": true, "power": 2.2, "target": "weakest", "desc": "가장 약한 동료를 꿰뚫는다" }
+      }
+    ]
+  },
+  "wolf": {
+    "name": "굶은 늑대", "short": "늑대", "kind": "beast", "hungry": true,
+    "exp": 14, "hp": 58, "atk": 17, "def": 4, "spd": 15, "break": 3,
+    "sprite": "enemy.wolf",
+    "loot": { "food": 2, "items": { "hide": 1 } },
+    "actions": [
+      { "name": "물기", "power": 1.0, "weight": 3 },
+      { "name": "물고 늘어지기", "skill": true, "power": 1.35, "desc": "놓지 않고 물어뜯는다", "weight": 1 },
+      { "name": "포위", "skill": true, "power": 1.1, "target": "weakest", "desc": "무리가 약한 쪽으로 몰려든다", "weight": 1, "when": { "alliesAtLeast": 3 } },
+      { "name": "몸 낮추기", "type": "guard", "desc": "귀를 젖히고 몸을 낮춘다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.3 } }
+    ]
+  },
+  "wolf_leader": {
+    "name": "늑대 우두머리", "short": "늑대장", "kind": "beast", "leader": true, "levelBonus": 1,
+    "exp": 34, "hp": 110, "atk": 19, "def": 6, "spd": 14, "break": 5,
+    "sprite": "enemy.wolf_leader",
+    "loot": { "food": 2, "items": { "hide": 1, "fang": 1 } },
+    "actions": [
+      { "name": "물기", "power": 1.1, "weight": 3 },
+      { "name": "울부짖기", "skill": true, "type": "buffAllies", "status": "howl", "rounds": 2, "desc": "무리를 부추긴다 — 적 전체 공격 +20%(2R)", "weight": 2 },
+      { "name": "덮치기", "skill": true, "power": 1.5, "target": "weakest", "desc": "가장 약한 동료를 덮친다", "weight": 1 },
+      { "name": "몸 낮추기", "type": "guard", "desc": "귀를 젖히고 몸을 낮춘다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.3 } }
+    ]
+  },
+  "marauder": {
+    "name": "약탈대 탈영병", "short": "탈영병", "kind": "armed",
+    "exp": 18, "hp": 68, "atk": 17, "def": 8, "spd": 11, "break": 4,
+    "sprite": "enemy.marauder",
+    "loot": { "money": 18 },
+    "actions": [
+      { "name": "베기", "power": 1.0, "weight": 3 },
+      { "name": "방패 밀치기", "skill": true, "power": 0.9, "type": "attack", "desc": "방패로 밀어붙인다", "weight": 1 },
+      { "name": "방패 세우기", "type": "guard", "desc": "방패를 세운다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.5 } }
+    ]
+  },
+  "battle_mage": {
+    "name": "탈영 포격형 마법사", "short": "포격수", "kind": "caster",
+    "exp": 30, "hp": 72, "atk": 22, "def": 5, "spd": 11, "break": 4,
+    "sprite": "enemy.battle_mage",
+    "loot": { "money": 30 },
+    "actions": [
+      { "name": "포격", "power": 1.6, "weight": 2 },
+      { "name": "불꽃 흩뿌리기", "skill": true, "power": 0.7, "target": "all", "desc": "불꽃을 흩뿌려 동료 전체를 태운다", "weight": 1 },
+      {
+        "name": "대포격 준비", "skill": true, "type": "charge", "desc": "두 손에 열을 모은다", "weight": 1, "when": { "roundFrom": 2 },
+        "then": { "name": "대포격", "skill": true, "power": 1.4, "target": "all", "desc": "모은 열을 한꺼번에 쏟아 동료 전체를 친다" }
+      }
+    ]
+  },
+  "wisp": {
+    "name": "홀림불", "short": "홀림불", "kind": "yokai",
+    "exp": 15, "hp": 44, "atk": 13, "def": 3, "spd": 16, "break": 3,
+    "sprite": "enemy.wisp",
+    "capture": "obel_wisp",
+    "actions": [
+      { "name": "홀리기", "skill": true, "type": "debuff", "status": "dazzled", "rounds": 2, "desc": "푸른 불빛으로 홀린다 — 공격이 5할 빗나간다(2R)", "weight": 2 },
+      { "name": "불씨", "power": 0.9, "weight": 2 },
+      { "name": "깜박이기", "type": "guard", "desc": "깜박이며 흐려진다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.4 } }
+    ]
+  },
+  "exoskeleton": {
+    "name": "자플랜 외골격", "short": "외골격", "kind": "iron", "boss": true, "minLevel": 8, "fuel": 12,
+    "exp": 110, "hp": 300, "atk": 26, "def": 16, "spd": 8, "break": 7,
+    "sprite": "enemy.exoskeleton",
+    "loot": { "money": 100, "items": { "scrap": 5 } },
+    "actions": [
+      { "name": "강철 주먹", "power": 1.3, "weight": 3 },
+      { "name": "증기 분사", "skill": true, "power": 0.8, "target": "all", "desc": "뜨거운 증기를 뿜어 동료 전체를 친다", "weight": 2, "when": { "partyAtLeast": 2 } },
+      { "name": "출력 상승", "skill": true, "type": "selfBuff", "status": "overdrive", "rounds": 99, "desc": "보일러 압력을 올린다 — 공격 +15%(최대 3단)", "weight": 2 },
+      {
+        "name": "돌진 준비", "skill": true, "type": "charge", "desc": "다리를 굽혀 돌진을 준비한다", "weight": 1, "when": { "roundFrom": 2 },
+        "then": { "name": "철갑 돌진", "skill": true, "power": 2.4, "target": "weakest", "desc": "가장 약한 동료에게 돌진한다" }
+      },
+      { "name": "철판 닫기", "type": "guard", "desc": "앞판을 닫는다 — 다음 차례까지 받는 피해 절반", "weight": 3, "when": { "hpBelow": 0.4 } }
+    ]
+  },
+
+  "zaflan_infantry": {
+    "name": "자플랜 보병", "short": "보병", "kind": "armed",
+    "exp": 11, "hp": 50, "atk": 13, "def": 7, "spd": 9, "break": 3,
+    "sprite": "enemy.zaflan_infantry",
+    "loot": { "money": 8 },
+    "actions": [
+      { "name": "창 찌르기", "power": 1.0, "weight": 3 },
+      { "name": "대열 찌르기", "skill": true, "power": 0.8, "target": "all", "desc": "창끝을 나란히 세워 한꺼번에 찌른다", "weight": 1, "when": { "alliesAtLeast": 2 } },
+      { "name": "방패 세우기", "type": "guard", "desc": "방패를 세운다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.4 } }
+    ]
+  },
+  "zaflan_crossbow": {
+    "name": "자플랜 쇠뇌병", "short": "쇠뇌병", "kind": "armed",
+    "exp": 13, "hp": 42, "atk": 16, "def": 5, "spd": 8, "break": 3,
+    "sprite": "enemy.zaflan_crossbow",
+    "loot": { "money": 10 },
+    "actions": [
+      { "name": "쇠뇌", "power": 1.1, "weight": 2 },
+      {
+        "name": "조준", "skill": true, "type": "charge", "desc": "쇠뇌를 감아 조준한다", "weight": 1,
+        "then": { "name": "관통 사격", "skill": true, "power": 2.0, "target": "weakest", "desc": "가장 약한 쪽을 꿰뚫는다" }
+      },
+      { "name": "참호에 숨기", "type": "guard", "desc": "참호 턱에 몸을 숨긴다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.35 } }
+    ]
+  },
+  "casino_guard": {
+    "name": "도박장 문지기", "short": "문지기", "kind": "armed",
+    "exp": 14, "hp": 60, "atk": 15, "def": 7, "spd": 10, "break": 3,
+    "sprite": "enemy.casino_guard",
+    "loot": { "money": 15 },
+    "actions": [
+      { "name": "곤봉", "power": 1.0, "weight": 3 },
+      { "name": "고함", "skill": true, "type": "buffAllies", "status": "rallied", "rounds": 2, "desc": "「판을 깬 놈은 못 나간다!」 — 적 전체 공격 +20%(2R)", "weight": 1, "when": { "alliesAtLeast": 2 } },
+      { "name": "멱살 잡기", "skill": true, "power": 1.3, "target": "weakest", "desc": "가장 약한 쪽의 멱살을 잡아 벽에 민다", "weight": 1 },
+      { "name": "탁자 세우기", "type": "guard", "desc": "도박 탁자를 세워 막는다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.35 } }
+    ]
+  },
+  "collector": {
+    "name": "추심대원", "short": "추심대", "kind": "armed",
+    "exp": 14, "hp": 62, "atk": 16, "def": 6, "spd": 11, "break": 3,
+    "sprite": "enemy.collector",
+    "loot": { "money": 10 },
+    "actions": [
+      { "name": "몽둥이", "power": 1.0, "weight": 2 },
+      { "name": "차압", "skill": true, "type": "steal", "steal": "money", "amount": 15, "desc": "「차압이오.」 지갑을 낚아챈다 — 쓰러뜨리면 돌려받는다", "weight": 2, "when": { "hasLoot": false } },
+      { "name": "들고 튀기", "skill": true, "type": "escape", "desc": "빼앗은 돈을 들고 달아난다 — 돈은 돌아오지 않는다", "weight": 3, "when": { "hasLoot": true, "hpBelow": 0.5 } },
+      { "name": "장부로 막기", "type": "guard", "desc": "두꺼운 장부를 세운다 — 다음 차례까지 받는 피해 절반", "weight": 1, "when": { "hpBelow": 0.4 } }
+    ]
+  },
+  "collector_chief": {
+    "name": "추심대장", "short": "추심대장", "kind": "armed", "levelBonus": 1,
+    "exp": 45, "hp": 180, "atk": 21, "def": 9, "spd": 9, "break": 7,
+    "sprite": "enemy.collector_chief",
+    "loot": { "money": 50 },
+    "actions": [
+      { "name": "내려치기", "power": 1.2, "weight": 2 },
+      { "name": "배상 청구", "skill": true, "type": "steal", "steal": "money", "amount": 40, "desc": "「부순 값은 받아 가야겠소.」 돈을 크게 빼앗는다 — 쓰러뜨리면 돌려받는다", "weight": 1 },
+      { "name": "부하 독려", "skill": true, "type": "buffAllies", "status": "rallied", "rounds": 2, "desc": "「한 푼도 남기지 마라!」 — 적 전체 공격 +20%(2R)", "weight": 1, "when": { "alliesAtLeast": 2 } },
+      { "name": "장부로 막기", "type": "guard", "desc": "두꺼운 장부를 세운다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.35 } }
+    ]
+  },
+  "boar": {
+    "name": "멧돼지", "short": "멧돼지", "kind": "beast",
+    "exp": 16, "hp": 70, "atk": 18, "def": 6, "spd": 9, "break": 3,
+    "sprite": "enemy.boar",
+    "loot": { "food": 2, "items": { "hide": 1 } },
+    "actions": [
+      { "name": "들이받기", "power": 1.0, "weight": 3 },
+      {
+        "name": "앞발 긁기", "skill": true, "type": "charge", "desc": "앞발로 땅을 긁는다 — 다음 차례에 돌진", "weight": 1,
+        "then": { "name": "돌진", "skill": true, "power": 1.8, "desc": "머리를 낮추고 온몸으로 들이받는다" }
+      },
+      { "name": "웅크리기", "type": "guard", "desc": "털을 세우고 웅크린다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.3 } }
+    ]
+  },
+  "crow": {
+    "name": "까마귀", "short": "까마귀", "kind": "beast", "hungry": true,
+    "exp": 6, "hp": 24, "atk": 10, "def": 2, "spd": 18, "break": 2,
+    "sprite": "enemy.crow",
+    "startStatus": [{ "status": "nimble", "value": 0.3 }],
+    "actions": [
+      { "name": "쪼기", "power": 0.9, "weight": 2 },
+      { "name": "낚아채기", "skill": true, "type": "steal", "steal": "item", "desc": "가방에서 반짝이는 것을 낚아챈다 — 쓰러뜨리면 돌려받는다", "weight": 3, "when": { "hasLoot": false } },
+      { "name": "날아가기", "type": "escape", "desc": "훔친 것을 물고 날아간다 — 물건은 돌아오지 않는다", "weight": 2, "when": { "hasLoot": true } }
+    ]
+  },
+  "rat": {
+    "name": "들쥐", "short": "들쥐", "kind": "beast", "hungry": true,
+    "exp": 5, "hp": 18, "atk": 8, "def": 2, "spd": 15, "break": 1,
+    "sprite": "enemy.rat",
+    "actions": [
+      { "name": "갉기", "power": 0.8, "weight": 2 },
+      { "name": "식량 훔치기", "skill": true, "type": "steal", "steal": "food", "amount": 1, "desc": "식량 자루를 물어뜯어 하나 물고 간다 — 쓰러뜨리면 돌려받는다", "weight": 3, "when": { "hasLoot": false } },
+      { "name": "구멍으로", "type": "escape", "desc": "식량을 물고 구멍으로 사라진다 — 식량은 돌아오지 않는다", "weight": 2, "when": { "hasLoot": true } }
+    ]
+  },
+  "paperworm": {
+    "name": "종이좀", "short": "종이좀", "kind": "yokai",
+    "exp": 8, "hp": 30, "atk": 9, "def": 3, "spd": 12, "break": 2,
+    "sprite": "enemy.paperworm",
+    "capture": "obel_paper",
+    "actions": [
+      { "name": "갉기", "power": 0.8, "weight": 2 },
+      { "name": "계약지 먹기", "skill": true, "type": "steal", "steal": "contract", "desc": "빈 계약지를 먹는다 — 없으면 요괴 계약서를 갉아 2라운드 동안 요괴를 못 부르게 한다", "weight": 2 },
+      { "name": "종이 틈에 숨기", "type": "guard", "desc": "서류 틈으로 파고든다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.4 } }
+    ]
+  },
+  "isak_halmi": {
+    "name": "이삭 할미", "short": "이삭할미", "kind": "yokai",
+    "exp": 18, "hp": 80, "atk": 15, "def": 4, "spd": 16, "break": 4,
+    "sprite": "enemy.isak_halmi",
+    "startStatus": [{ "status": "nimble", "value": 0.5 }],
+    "actions": [
+      { "name": "이삭 뿌리기", "skill": true, "type": "debuff", "status": "blinded", "rounds": 2, "desc": "까끄라기를 눈에 뿌린다 — 공격이 3할 빗나간다(2R)", "weight": 2 },
+      { "name": "할퀴기", "power": 1.0, "weight": 2 },
+      { "name": "쥐 부르기", "skill": true, "type": "buffAllies", "status": "rallied", "rounds": 2, "desc": "「먹어라, 먹어라.」 쥐들이 신이 난다 — 적 전체 공격 +20%(2R)", "weight": 1, "when": { "alliesAtLeast": 2 } },
+      { "name": "겨 속에 숨기", "type": "guard", "desc": "왕겨 더미에 숨는다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.4 } }
+    ]
+  }
+}

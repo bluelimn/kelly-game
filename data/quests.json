@@ -1,0 +1,94 @@
+{
+  "q_scrap": {
+    "town": "tarsil",
+    "name": "폐허 고철 납품",
+    "desc": "대장간이 고철 셋을 산다. 고철 분지·폐허 길·쇠뇌 수레 터에서 주울 수 있다.",
+    "type": "deliver",
+    "items": { "scrap": 3 },
+    "reward": { "money": 50 }
+  },
+  "q_rats": {
+    "town": "tarsil",
+    "name": "곡물 거리 들쥐",
+    "desc": "곡물 거리 창고에 들쥐 떼. 식량을 물고 달아나기 전에 잡아 주시오. 달아난 쥐가 문 식량은 못 찾는다.",
+    "type": "defeat",
+    "node": "tarsil_warehouse",
+    "encounter": "q_rats",
+    "reward": { "money": 45, "food": 3 }
+  },
+  "q_cart": {
+    "town": "tarsil",
+    "name": "현상금: 쇠뇌 수레 강도",
+    "desc": "자플랜이 버린 쇠뇌 수레를 끌고 다니는 도적. 쇠뇌 수레 터에 있다.",
+    "type": "defeat",
+    "node": "cart_site",
+    "encounter": "m1_cart",
+    "reward": { "money": 120 }
+  },
+  "q_paper": {
+    "town": "tarsil",
+    "name": "지하 서고의 종이좀",
+    "desc": "평의회 장부를 갉는 종이좀을 치워 주시오. 오벨이라면 빈 계약지로 계약할 수 있을지도 — 대신 계약지를 먹힌다.",
+    "type": "defeat",
+    "node": "tarsil_cellar",
+    "encounter": "q_paper",
+    "joined": "obel",
+    "reward": { "money": 70, "items": { "contract": 1 } }
+  },
+  "q_boar": {
+    "town": "roen",
+    "name": "밀밭 멧돼지 쌍",
+    "desc": "밀밭을 갈아엎는 멧돼지 한 쌍. 잡으면 고기는 가져가도 좋소.",
+    "type": "defeat",
+    "node": "wheat",
+    "encounter": "q_boar",
+    "reward": { "money": 60, "food": 2 }
+  },
+  "q_mill": {
+    "town": "roen",
+    "name": "밀가루 수레 호위",
+    "desc": "타르실로 가는 밀가루 수레를 큰길에서 지켜 주시오. 수레가 부서지면 보수는 없소.",
+    "type": "defeat",
+    "node": "high_road",
+    "encounter": "q_mill",
+    "reward": { "money": 70, "food": 4 }
+  },
+  "q_spirit": {
+    "town": "roen",
+    "name": "밀밭 바람에게 인사",
+    "desc": "밀밭에 바람이 멎어 이삭이 마른다. 정령에게 말을 걸 줄 아는 사람이 밀밭에 가 주시오. (린이 출전해 있어야 한다 — 전투 없음)",
+    "type": "talk",
+    "node": "wheat",
+    "needs": "rin",
+    "joined": "rin",
+    "reward": { "money": 30, "food": 5 }
+  },
+  "q_wolves": {
+    "town": "sylvain",
+    "name": "늑대 무리를 돌려보내 주시오",
+    "desc": "숲지기의 부탁. 숲 야영지의 늑대 무리를 죽이지 말고 돌려보내 달라. 죽이면 보수는 절반.",
+    "type": "pacify",
+    "node": "forest",
+    "encounter": "m2_wolves",
+    "joined": "gosh",
+    "reward": { "money": 150 }
+  },
+  "q_wisps": {
+    "town": "sylvain",
+    "name": "늪의 홀림불",
+    "desc": "실베인 늪에 사람을 홀리는 푸른 불. 오벨이라면 계약할 수 있을지도 모른다.",
+    "type": "defeat",
+    "node": "swamp",
+    "encounter": "m2_wisps",
+    "joined": "obel",
+    "reward": { "money": 100 }
+  },
+  "q_herb": {
+    "town": "sylvain",
+    "name": "약초 납품",
+    "desc": "약방이 약초 셋을 찾는다. 밀밭이나 늪에서 캘 수 있다.",
+    "type": "deliver",
+    "items": { "herb": 3 },
+    "reward": { "money": 30, "items": { "potion": 1 } }
+  }
+}

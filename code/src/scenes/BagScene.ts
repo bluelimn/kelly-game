@@ -1,0 +1,178 @@
+import * as Phaser from 'phaser';
+import { GAME_DATA } from '../battle/data';
+import { COLORS } from '../config';
+import { equipGear, formatMoney, useOutside } from '../game/journey';
+import { hpOf, joinedIds, loadSave, maxHpOf, storeSave, type SaveData } from '../game/progress';
+import { addButton } from '../ui/button';
+import { josa } from '../ui/josa';
+import { drawJourneyBar } from '../ui/journey';
+import { addPanel } from '../ui/panel';
+import { addText } from '../ui/text';
+import { fitCamera } from '../viewport';
+
+const KIND_NAMES = { consumable: '소모품', material: '재료', supply: '보급', equipment: '장비' } as const;
+const STAT_NAMES: Record<string, string> = { hp: 'HP', atk: '공격', def: '방어', mag: '술력', spd: '속도' };
+const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
+
+/** 가방: 가진 물건과 설명. 회복약은 동료에게 먹이고, 장비는 여기서 바로 입힌다. */
+export class BagScene extends Phaser.Scene {
+  private back: { scene: string; data?: object } = { scene: 'Map' };
+  private save!: SaveData;
+  private selected: string | null = null;
+  private layer!: Phaser.GameObjects.Container;
+  private note = '';
+
+  constructor() {
+    super('Bag');
+  }
+
+  init(data: { back?: { scene: string; data?: object } }): void {
+    this.back = data?.back ?? { scene: 'Map' };
+    this.selected = null;
+    this.note = '';
+  }
+
+  create(): void {
+    fitCamera(this);
+    this.cameras.main.setBackgroundColor(COLORS.bg);
+    this.cameras.main.fadeIn(200, 0, 0, 0);
+    addText(this, 12, 4, '가방', { color: COLORS.accent, bold: true });
+    this.layer = this.add.container(0, 0);
+    this.redraw();
+    addButton(this, 50, 258, '돌아가기', () => this.scene.start(this.back.scene, this.back.data), { width: 80, height: 18 });
+  }
+
+  private redraw(): void {
+    this.layer.removeAll(true);
+    this.save = loadSave();
+    const L = this.layer;
+    drawJourneyBar(this, this.save, L);
+    const items = Object.entries(this.save.journey.items).filter(([, n]) => n > 0);
+    if (this.selected && !items.some(([id]) => id === this.selected)) this.selected = null;
+    this.selected ??= items[0]?.[0] ?? null;
+
+    L.add(addPanel(this, 8, 22, 200, 226, 0.9));
+    if (!items.length) L.add(addText(this, 16, 30, '비어 있다', { size: 'small', color: COLORS.dim }));
+    items.slice(0, 12).forEach(([id, n], i) => {
+      const def = GAME_DATA.items[id];
+      L.add(
+        addButton(this, 108, 34 + i * 17, def.name, () => ((this.selected = id), (this.note = ''), this.redraw()), {
+          width: 192,
+          height: 15,
+          size: 'small',
+          align: 'left',
+          right: `×${n}`,
+          highlight: id === this.selected,
+        }),
+      );
+    });
+
+    L.add(addPanel(this, 214, 22, 258, 226, 0.9));
+    if (this.selected) this.detail(this.selected);
+    if (this.note) L.add(addText(this, 222, 232, this.note, { size: 'small', color: COLORS.accent }).setWordWrapWidth(244, true));
+  }
+
+  private detail(id: string): void {
+    const L = this.layer;
+    const def = GAME_DATA.items[id];
+    L.add(addText(this, 222, 28, def.name, { color: COLORS.accent }));
+    L.add(addText(this, 464, 31, `${KIND_NAMES[def.kind]}${def.sell ? ` · 팔면 ${formatMoney(def.sell)}` : ''}`, { size: 'small', color: COLORS.dim, originX: 1 }));
+    L.add(addText(this, 222, 46, def.desc, { size: 'small', color: COLORS.silver }).setWordWrapWidth(244, true));
+
+    if (def.slot) {
+      this.drawEquipTargets(id);
+      return;
+    }
+    if (def.battle?.effect !== 'heal') {
+      const where = def.battle ? '전투의 「도구」에서 쓴다' : def.kind === 'material' ? '조합대·의뢰 납품에 쓰거나 시장에 판다' : '';
+      if (where) L.add(addText(this, 222, 90, where, { size: 'small', color: COLORS.dim }));
+      return;
+    }
+    L.add(addText(this, 222, 90, '누구에게 먹일까?', { size: 'small', color: COLORS.dim }));
+    joinedIds(this.save).forEach((m, i) => {
+      const hp = hpOf(this.save, m);
+      const max = maxHpOf(this.save, m);
+      L.add(
+        addButton(this, 343, 110 + i * 18, GAME_DATA.characters[m].name, () => this.use(id, m), {
+          width: 240,
+          height: 16,
+          size: 'small',
+          align: 'left',
+          right: `HP ${hp}/${max}`,
+          disabled: hp >= max,
+          onDisabledTap: () => this.use(id, m),
+        }),
+      );
+    });
+  }
+
+  private use(id: string, member: string): void {
+    const r = useOutside(this.save, id, member);
+    if (r.ok) storeSave(this.save);
+    this.note = r.ok ? `${GAME_DATA.characters[member].name}의 상처를 돌봤다 — HP ${hpOf(this.save, member)}/${maxHpOf(this.save, member)}` : (r.reason ?? '');
+    this.redraw();
+  }
+
+  /** 장비: 동료마다 지금 그 칸에 낀 것과, 바꾸면 달라지는 능력치를 보여 주고 누르면 바로 입힌다. */
+  private drawEquipTargets(id: string): void {
+    const L = this.layer;
+    const def = GAME_DATA.items[id];
+    const slot = def.slot!;
+    L.add(addText(this, 222, 90, '누구에게 줄까? — 지금 낀 것 · 바뀌는 능력치', { size: 'small', color: COLORS.dim }));
+    joinedIds(this.save).forEach((m, i) => {
+      const name = GAME_DATA.characters[m].name;
+      const cur = this.save.members[m].gear[slot];
+      const kellyStaff = m === 'kelly' && slot === 'weapon';
+      let right: string;
+      let disabled = false;
+      if (def.notFor?.includes(m)) {
+        right = kellyStaff ? '무기는 지팡이뿐' : '쓸 수 없다';
+        disabled = true;
+      } else if (cur === id) {
+        right = '이미 끼고 있다';
+        disabled = true;
+      } else {
+        right = this.statChange(cur, id) || '능력치 그대로';
+      }
+      const now = kellyStaff ? '지팡이' : cur ? GAME_DATA.items[cur].name : '없음';
+      L.add(
+        addButton(this, 343, 110 + i * 18, `${name} · ${now}`, () => this.equip(id, m), {
+          width: 248,
+          height: 16,
+          size: 'small',
+          align: 'left',
+          right,
+          disabled,
+          onDisabledTap: () => this.equip(id, m),
+        }),
+      );
+    });
+    L.add(addText(this, 222, 218, '벗기기는 「동료 · 술법」 → 장비 탭', { size: 'small', color: COLORS.dim }));
+  }
+
+  /** 「공격 +3→+6 속도 -1」: 지금 낀 것에서 새것으로 바꿀 때 달라지는 능력치 */
+  private statChange(from: string | undefined, to: string): string {
+    const a = (from && GAME_DATA.items[from].stats) || {};
+    const b = GAME_DATA.items[to].stats ?? {};
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])] as Array<keyof typeof b>;
+    return keys
+      .filter((k) => (a[k] ?? 0) !== (b[k] ?? 0))
+      .map((k) => `${STAT_NAMES[k]} ${a[k] ? `${signed(a[k]!)}→` : ''}${b[k] ? signed(b[k]!) : '0'}`)
+      .join(' ');
+  }
+
+  private equip(id: string, member: string): void {
+    const def = GAME_DATA.items[id];
+    const old = this.save.members[member].gear[def.slot!];
+    const r = equipGear(this.save, member, id);
+    if (r.ok) {
+      storeSave(this.save);
+      const name = GAME_DATA.characters[member].name;
+      const verb = { weapon: '들었다', armor: '입었다', accessory: '착용했다' }[def.slot!];
+      this.note = `${josa(name, '이')} ${josa(def.name, '을')} ${verb}${old ? ` — ${josa(GAME_DATA.items[old].name, '은')} 가방으로` : ''}`;
+    } else {
+      this.note = r.reason ?? '';
+    }
+    this.redraw();
+  }
+}
