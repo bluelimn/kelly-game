@@ -4,6 +4,7 @@
     "hp": 120, "atk": 14, "def": 8, "mag": 4, "spd": 12,
     "growth": { "hp": 12, "atk": 2, "def": 1, "mag": 0.5, "spd": 0.8 },
     "strongVs": [], "weakVs": [], "detonates": true, "quiet": true,
+    "gearRefusal": "켈리의 무기는 지팡이뿐이다",
     "sprite": "party.kelly.battle",
     "learn": {
       "kelly_speed": 1,
@@ -38,6 +39,7 @@
     "hp": 70, "atk": 7, "def": 5, "mag": 13, "spd": 14,
     "growth": { "hp": 7, "atk": 0.6, "def": 0.6, "mag": 1.8, "spd": 1 },
     "strongVs": ["armed"], "weakVs": ["iron"], "oddsReader": true,
+    "gearRefusal": "니카에게는 너무 무겁다",
     "sprite": "party.nika.battle",
     "learn": {
       "nika_trip": 1,
@@ -55,6 +57,7 @@
     "hp": 80, "atk": 6, "def": 6, "mag": 15, "spd": 9,
     "growth": { "hp": 8, "atk": 0.5, "def": 0.8, "mag": 2, "spd": 0.6 },
     "strongVs": ["yokai"], "weakVs": ["iron"],
+    "gearRefusal": "오벨: 「대리인은 흉기를 지니지 않습니다.」",
     "sprite": "party.obel.battle",
     "learn": {
       "obel_seogi": 1,
@@ -72,6 +75,7 @@
     "hp": 75, "atk": 6, "def": 6, "mag": 13, "spd": 13,
     "growth": { "hp": 7.5, "atk": 0.5, "def": 0.7, "mag": 1.8, "spd": 1 },
     "strongVs": ["caster"], "weakVs": [], "noHumans": true,
+    "gearRefusal": "린은 사람을 겨누는 연장(날붙이·몽둥이)을 들지 않는다",
     "sprite": "party.rin.battle",
     "learn": {
       "rin_greet": 1,
@@ -92,6 +96,7 @@
     "hp": 130, "atk": 12, "def": 9, "mag": 10, "spd": 10,
     "growth": { "hp": 13, "atk": 1.6, "def": 1, "mag": 1, "spd": 0.7 },
     "strongVs": ["beast"], "weakVs": [], "erodes": true,
+    "gearRefusal": "꽉 끼는 옷은 고슈가 변신할 때 찢어진다",
     "sprite": "party.gosh.battle",
     "learn": {
       "gosh_pacify": 1,

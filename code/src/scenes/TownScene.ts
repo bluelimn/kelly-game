@@ -31,6 +31,7 @@ import { playBgm, playSfx } from '../audio';
 import { addButton } from '../ui/button';
 import { playLines } from '../ui/dialogue';
 import { josa } from '../ui/josa';
+import { bannedText, fitText, statText } from '../ui/gear';
 import { drawJourneyBar, drawJourneyNav } from '../ui/journey';
 import { addPanel } from '../ui/panel';
 import { addText } from '../ui/text';
@@ -463,11 +464,12 @@ export class TownScene extends Phaser.Scene {
     if (right) this.layer.add(addText(this, 466, 43, right, { size: 'small', color: COLORS.dim, originX: 1 }));
   }
 
-  private row(i: number, label: string, right: string, onTap: () => void, opts: { disabled?: boolean; y0?: number } = {}): void {
+  private row(i: number, label: string, right: string, onTap: () => void, opts: { disabled?: boolean; y0?: number; step?: number } = {}): void {
+    const step = opts.step ?? 17;
     this.layer.add(
-      addButton(this, 290, (opts.y0 ?? 66) + i * 17, label, onTap, {
+      addButton(this, 290, (opts.y0 ?? 66) + i * step, label, onTap, {
         width: 352,
-        height: 15,
+        height: step - 2,
         size: 'small',
         align: 'left',
         right,
@@ -524,16 +526,17 @@ export class TownScene extends Phaser.Scene {
     const town = WORLD.towns[this.townId];
     this.title(this.facilityName('smith'), '장착: 가방 또는 「동료 · 술법」 → 장비');
     const repair = town.smithRepair !== false;
+    // 줄이 10개를 넘으면 촘촘히(아래 알림 줄과 겹치지 않게)
+    const rows = (town.smith ?? []).length + (repair ? 1 : 0);
+    const fit = rows > 10 ? { y0: 61, step: 15 } : {};
     if (repair) {
       const staff = resourceOf(this.save, 'kelly', 'staff');
-      this.row(0, `지팡이 수리 — 지금 ${staff}/100${staff === 0 ? ' (금이 갔다)' : ''}`, formatMoney(ECONOMY.staffRepair), () => this.done(repairStaff(this.save), '지팡이를 고쳤다 — 금도 메웠다'));
+      this.row(0, `지팡이 수리 — 지금 ${staff}/100${staff === 0 ? ' (금이 갔다)' : ''}`, formatMoney(ECONOMY.staffRepair), () => this.done(repairStaff(this.save), '지팡이를 고쳤다 — 금도 메웠다'), fit);
     }
     (town.smith ?? []).forEach((id, i) => {
       const def = GAME_DATA.items[id];
-      const stats = Object.entries(def.stats ?? {})
-        .map(([k, v]) => `${({ hp: 'HP', atk: '공격', def: '방어', mag: '술력', spd: '속도' } as Record<string, string>)[k]}${v > 0 ? '+' : ''}${v}`)
-        .join(' ');
-      this.row(i + (repair ? 1 : 0), `[${SLOT_NAMES[def.slot!]}] ${def.name} — ${stats}${def.notFor?.includes('kelly') ? ' (켈리 제외)' : ''}`, formatMoney(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다 — 가방에서 바로 입힐 수 있다`));
+      const extra = [fitText(id), bannedText(id) && `(${bannedText(id)})`].filter((s) => s).join(' ');
+      this.row(i + (repair ? 1 : 0), `[${SLOT_NAMES[def.slot!]}] ${def.name} — ${statText(def.stats)}${extra ? ` ${extra}` : ''}`, formatMoney(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다 — 가방에서 바로 입힐 수 있다`), fit);
     });
   }
 

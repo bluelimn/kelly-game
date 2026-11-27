@@ -13,6 +13,7 @@ import {
   gearBonus,
   hpOf,
   isJoined,
+  itemStatsFor,
   joinedIds,
   knownSkills,
   loadSave,
@@ -29,6 +30,7 @@ import {
 import { addButton } from '../ui/button';
 import { openDialog } from '../ui/dom';
 import { josa } from '../ui/josa';
+import { fitsMember } from '../ui/gear';
 import { addPanel } from '../ui/panel';
 import { addText } from '../ui/text';
 import { fitCamera } from '../viewport';
@@ -227,32 +229,34 @@ export class PartyScene extends Phaser.Scene {
     (Object.keys(SLOT_NAMES) as GearSlot[]).forEach((slot, i) => {
       const item = m.gear[slot];
       const kellyStaff = id === 'kelly' && slot === 'weapon';
-      const label = `${SLOT_NAMES[slot]}: ${kellyStaff ? '지팡이(바꿀 수 없다)' : item ? GAME_DATA.items[item].name : '—'}`;
+      const label = `${SLOT_NAMES[slot]}: ${kellyStaff ? '지팡이(바꿀 수 없다)' : item ? `${fitsMember(item, id) ? '★' : ''}${GAME_DATA.items[item].name}` : '—'}`;
       L.add(
         addButton(this, 323, 60 + i * 18, label, () => this.gear(unequipGear(this.save, id, slot), `${item ? josa(GAME_DATA.items[item].name, '을') : ''} 벗겨 가방에 넣었다`), {
           width: 288,
           height: 16,
           size: 'small',
           align: 'left',
-          right: item ? `${statLine(GAME_DATA.items[item].stats)} · 벗기기` : '',
+          right: item ? `${statLine(itemStatsFor(item, id))} · 벗기기` : '',
           disabled: !item,
         }),
       );
     });
 
     const owned = Object.entries(this.save.journey.items).filter(([it, n]) => n > 0 && GAME_DATA.items[it]?.slot);
-    L.add(addText(this, 182, 116, owned.length ? '가방의 장비 — 누르면 입힌다' : '가방에 장비가 없다 — 마을 대장간에서 산다', { size: 'small', color: COLORS.dim }));
+    L.add(addText(this, 182, 116, owned.length ? '가방의 장비 — 누르면 입힌다 · ★ 잘 맞는 동료' : '가방에 장비가 없다 — 마을 대장간에서 산다', { size: 'small', color: COLORS.dim }));
     owned.slice(0, 5).forEach(([it, n], i) => {
       const def = GAME_DATA.items[it];
       const blocked = def.notFor?.includes(id);
+      const fit = fitsMember(it, id);
       L.add(
-        addButton(this, 323, 136 + i * 18, `[${SLOT_NAMES[def.slot!]}] ${def.name} ×${n}`, () => this.gear(equipGear(this.save, id, it), `${josa(def.name, '을')} 입혔다`), {
+        addButton(this, 323, 136 + i * 18, `${fit ? '★' : ''}[${SLOT_NAMES[def.slot!]}] ${def.name} ×${n}`, () => this.gear(equipGear(this.save, id, it), `${josa(def.name, '을')} 입혔다`), {
           width: 288,
           height: 16,
           size: 'small',
           align: 'left',
-          right: statLine(def.stats),
+          right: blocked ? '쓸 수 없다' : statLine(itemStatsFor(it, id)),
           disabled: blocked,
+          highlight: fit && !blocked,
           onDisabledTap: () => this.gear(equipGear(this.save, id, it)),
         }),
       );

@@ -206,6 +206,8 @@ export interface CharacterDef {
   oddsReader?: boolean;
   /** 침식 게이지가 있다(고슈) */
   erodes?: boolean;
+  /** 못 쓰는 장비(아이템의 notFor)를 끼려 할 때의 까닭 */
+  gearRefusal?: string;
   sprite: string;
   /** 술법 → 익히는 레벨 */
   learn: Record<string, number>;
@@ -281,8 +283,10 @@ export interface ItemDef {
   supply?: { member?: string; resource: string; amount: number };
   slot?: 'weapon' | 'armor' | 'accessory';
   stats?: Partial<Record<'hp' | Stat, number>>;
-  /** 이 동료는 장착할 수 없다 */
+  /** 이 동료는 장착할 수 없다(이유는 동료 정의의 gearRefusal) */
   notFor?: string[];
+  /** 잘 맞는 동료: 그 동료가 끼면 stats 에 더해 붙는 능력치(★) */
+  fits?: Record<string, Partial<Record<'hp' | Stat, number>>>;
 }
 
 export interface EnemyAction {

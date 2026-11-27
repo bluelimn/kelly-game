@@ -413,6 +413,13 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
     const exp = Math.max(minExp, oldCurve ? rescaleExp(raw, data) : raw);
     const level = Math.min(data.levels.maxLevel, Math.max(1, levelForExp(exp, data)));
     const target = save.members[id];
+    // 지금은 이 동료가 못 쓰는 장비(규칙이 바뀌었을 때)는 가방으로 돌려놓는다.
+    const gear: Partial<Record<GearSlot, string>> = {};
+    for (const [slot, item] of Object.entries(m.gear ?? {})) {
+      if (typeof item !== 'string' || data.items[item]?.slot !== slot) continue;
+      if (data.items[item].notFor?.includes(id)) save.journey.items[item] = (save.journey.items[item] ?? 0) + 1;
+      else gear[slot as GearSlot] = item;
+    }
     Object.assign(target, {
       level,
       exp,
@@ -424,9 +431,7 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
         Object.entries(m.resources ?? {}).filter(([k, v]) => k in def.resources && typeof v === 'number').map(([k, v]) => [k, Math.min(def.resources[k], Math.max(0, v))]),
       ),
       fatigue: Math.min(BODY.maxFatigue, Math.max(0, Math.floor(num(m.fatigue)))),
-      gear: Object.fromEntries(
-        Object.entries(m.gear ?? {}).filter(([slot, item]) => typeof item === 'string' && data.items[item]?.slot === slot),
-      ),
+      gear,
     });
     const known = knownSkills(save, id, data);
     const equipped = (Array.isArray(m.equipped) ? m.equipped : [])
@@ -460,11 +465,22 @@ export function storeSave(save: SaveData): void {
 
 // ───────── 몸 ─────────
 
+/** 이 동료가 끼면 이 장비가 더해 주는 능력치 — 잘 맞는 동료(★)면 그 몫까지 */
+export function itemStatsFor(itemId: string, memberId: string, data: GameData = GAME_DATA): Partial<Record<'hp' | Stat, number>> {
+  const def = data.items[itemId];
+  const out: Partial<Record<'hp' | Stat, number>> = { ...(def?.stats ?? {}) };
+  for (const [k, v] of Object.entries(def?.fits?.[memberId] ?? {})) {
+    const key = k as 'hp' | Stat;
+    out[key] = (out[key] ?? 0) + v;
+  }
+  return out;
+}
+
 /** 장비가 더해 주는 능력치 */
 export function gearBonus(save: SaveData, id: string, data: GameData = GAME_DATA): Partial<Record<'hp' | Stat, number>> {
   const sum: Partial<Record<'hp' | Stat, number>> = {};
   for (const item of Object.values(save.members[id].gear)) {
-    for (const [k, v] of Object.entries(data.items[item!]?.stats ?? {})) {
+    for (const [k, v] of Object.entries(itemStatsFor(item!, id, data))) {
       const key = k as 'hp' | Stat;
       sum[key] = (sum[key] ?? 0) + v;
     }

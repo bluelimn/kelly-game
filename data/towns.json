@@ -8,7 +8,7 @@
     "innPrice": 30,
     "facilities": ["shop", "smith", "clinic", "inn", "board", "gamble", "craft"],
     "shop": ["food", "potion", "delayPill", "contract", "reagent", "offering"],
-    "smith": ["dagger", "ironClub", "shortStaff", "quilt", "leatherVest", "rainCloak", "boneNecklace", "beadBracelet", "luckyDice"]
+    "smith": ["dagger", "ironClub", "shortStaff", "quilt", "leatherVest", "rainCloak", "boneNecklace", "beadBracelet", "luckyDice", "sealRing"]
   },
   "roen": {
     "name": "로엔 마을",
@@ -20,7 +20,7 @@
     "prices": { "food": 4 },
     "facilities": ["shop", "smith", "clinic", "inn", "board", "craft"],
     "shop": ["food", "potion", "reagent", "offering", "contract"],
-    "smith": ["sickle", "workCoat", "wheatKnot"]
+    "smith": ["sickle", "workCoat", "wheatKnot", "brassWeight"]
   },
   "sylvain": {
     "name": "실베인 마을",

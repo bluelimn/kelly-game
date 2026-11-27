@@ -24,7 +24,7 @@ import {
   turnIn,
   type BattleSummary,
 } from './journey';
-import { battleSetup, hpOf, isJoined, maxHpOf, newSave, newVeteranSave, normalize, resourceOf } from './progress';
+import { battleSetup, gearBonus, hpOf, isJoined, maxHpOf, newSave, newVeteranSave, normalize, resourceOf } from './progress';
 import { enemyExp } from '../battle/engine';
 import { arriveEffects, chapterCardKey, chapterName, nodeOpen } from './chapter';
 import { endChapter, WORLD } from './world';
@@ -101,6 +101,23 @@ describe('돈과 상점', () => {
     const max = maxHpOf(save, 'kelly');
     expect(equipGear(save, 'kelly', 'boneNecklace').ok).toBe(true);
     expect(maxHpOf(save, 'kelly')).toBe(max + 15);
+  });
+
+  it('장비 제한과 잘 맞는 동료: 린은 날붙이를 못 들고(까닭을 말한다), 구슬 팔찌는 린이 끼면 술력이 더 붙는다. 옛 저장본의 못 쓰는 장비는 가방으로 돌아간다', () => {
+    const save = newVeteranSave();
+    save.journey.items.dagger = 1;
+    save.journey.items.beadBracelet = 2;
+    expect(equipGear(save, 'rin', 'dagger').reason).toContain('사람을 겨누는');
+    expect(equipGear(save, 'rin', 'beadBracelet').ok).toBe(true);
+    expect(equipGear(save, 'nika', 'beadBracelet').ok).toBe(true);
+    expect(gearBonus(save, 'rin').mag).toBe(2 + 3);
+    expect(gearBonus(save, 'nika').mag).toBe(2);
+
+    const old = JSON.parse(JSON.stringify(save));
+    old.members.gosh.gear = { armor: 'leatherVest' };
+    const loaded = normalize(old);
+    expect(loaded.members.gosh.gear).toEqual({});
+    expect(loaded.journey.items.leatherVest).toBe(1);
   });
 
   it('여관은 전원 회복·피로·침식 0, 야영은 식량 2로 HP +25%. 의원에서 혹을 떼면 시약으로 돌아온다', () => {

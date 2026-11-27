@@ -13,20 +13,22 @@
   "hide": { "name": "가죽", "desc": "짐승을 잡으면 나온다. 팔 수 있다.", "price": 0, "sell": 6, "kind": "material" },
   "fang": { "name": "엄니", "desc": "우두머리를 잡으면 나온다. 비싸게 팔린다.", "price": 0, "sell": 15, "kind": "material" },
 
-  "dagger": { "name": "단검", "desc": "공격 +3.", "price": 15, "sell": 7, "kind": "equipment", "slot": "weapon", "stats": { "atk": 3 }, "notFor": ["kelly"] },
-  "ironClub": { "name": "쇠 몽둥이", "desc": "공격 +6, 속도 -1.", "price": 35, "sell": 17, "kind": "equipment", "slot": "weapon", "stats": { "atk": 6, "spd": -1 }, "notFor": ["kelly"] },
+  "dagger": { "name": "단검", "desc": "공격 +3.", "price": 15, "sell": 7, "kind": "equipment", "slot": "weapon", "stats": { "atk": 3 }, "notFor": ["kelly", "rin", "obel"] },
+  "ironClub": { "name": "쇠 몽둥이", "desc": "공격 +6, 속도 -1.", "price": 35, "sell": 17, "kind": "equipment", "slot": "weapon", "stats": { "atk": 6, "spd": -1 }, "notFor": ["kelly", "rin", "obel", "nika"] },
   "shortStaff": { "name": "술사의 짧은 지팡이", "desc": "술력 +4.", "price": 30, "sell": 15, "kind": "equipment", "slot": "weapon", "stats": { "mag": 4 }, "notFor": ["kelly"] },
   "quilt": { "name": "누빔 옷", "desc": "방어 +2.", "price": 10, "sell": 5, "kind": "equipment", "slot": "armor", "stats": { "def": 2 } },
-  "leatherVest": { "name": "가죽 조끼", "desc": "방어 +4, 속도 -1.", "price": 28, "sell": 14, "kind": "equipment", "slot": "armor", "stats": { "def": 4, "spd": -1 } },
+  "leatherVest": { "name": "가죽 조끼", "desc": "방어 +4, 속도 -1.", "price": 28, "sell": 14, "kind": "equipment", "slot": "armor", "stats": { "def": 4, "spd": -1 }, "notFor": ["nika", "gosh"] },
   "rainCloak": { "name": "기름 먹인 망토", "desc": "방어 +2, HP +10.", "price": 22, "sell": 11, "kind": "equipment", "slot": "armor", "stats": { "def": 2, "hp": 10 } },
-  "boneNecklace": { "name": "뼈 목걸이", "desc": "HP +15.", "price": 20, "sell": 10, "kind": "equipment", "slot": "accessory", "stats": { "hp": 15 } },
-  "beadBracelet": { "name": "구슬 팔찌", "desc": "술력 +2.", "price": 15, "sell": 7, "kind": "equipment", "slot": "accessory", "stats": { "mag": 2 } },
-  "luckyDice": { "name": "닳은 주사위", "desc": "속도 +2.", "price": 20, "sell": 10, "kind": "equipment", "slot": "accessory", "stats": { "spd": 2 } },
+  "boneNecklace": { "name": "뼈 목걸이", "desc": "HP +15. 드루이드의 뼈 끈 — 고슈가 끼면 HP +15 더.", "price": 20, "sell": 10, "kind": "equipment", "slot": "accessory", "stats": { "hp": 15 }, "fits": { "gosh": { "hp": 15 } } },
+  "beadBracelet": { "name": "구슬 팔찌", "desc": "술력 +2. 예물 구슬 — 린이 끼면 술력 +3 더.", "price": 15, "sell": 7, "kind": "equipment", "slot": "accessory", "stats": { "mag": 2 }, "fits": { "rin": { "mag": 3 } } },
+  "luckyDice": { "name": "닳은 주사위", "desc": "속도 +2. 판을 아는 손 — 니카가 끼면 속도 +3 더.", "price": 20, "sell": 10, "kind": "equipment", "slot": "accessory", "stats": { "spd": 2 }, "fits": { "nika": { "spd": 3 } } },
 
-  "sickle": { "name": "밀 낫", "desc": "공격 +9. 로엔 대장간.", "price": 55, "sell": 27, "kind": "equipment", "slot": "weapon", "stats": { "atk": 9 }, "notFor": ["kelly"] },
-  "workCoat": { "name": "두꺼운 작업복", "desc": "방어 +6, HP +10. 로엔 대장간.", "price": 50, "sell": 25, "kind": "equipment", "slot": "armor", "stats": { "def": 6, "hp": 10 } },
-  "wheatKnot": { "name": "이삭 매듭", "desc": "HP +30. 로엔 대장간.", "price": 40, "sell": 20, "kind": "equipment", "slot": "accessory", "stats": { "hp": 30 } },
+  "sickle": { "name": "밀 낫", "desc": "공격 +9. 로엔 대장간.", "price": 55, "sell": 27, "kind": "equipment", "slot": "weapon", "stats": { "atk": 9 }, "notFor": ["kelly", "rin", "obel"] },
+  "workCoat": { "name": "두꺼운 작업복", "desc": "방어 +6, HP +10. 로엔 대장간.", "price": 50, "sell": 25, "kind": "equipment", "slot": "armor", "stats": { "def": 6, "hp": 10 }, "notFor": ["nika", "gosh"] },
+  "wheatKnot": { "name": "이삭 매듭", "desc": "HP +30. 로엔 대장간. 로엔 빵 힘 — 켈리가 끼면 공격 +2 더.", "price": 40, "sell": 20, "kind": "equipment", "slot": "accessory", "stats": { "hp": 30 }, "fits": { "kelly": { "atk": 2 } } },
   "alderStaff": { "name": "늪오리나무 지팡이", "desc": "술력 +8. 실베인 숲 공방.", "price": 70, "sell": 35, "kind": "equipment", "slot": "weapon", "stats": { "mag": 8 }, "notFor": ["kelly"] },
   "sedgeCape": { "name": "사초 도롱이", "desc": "방어 +5, HP +20. 실베인 숲 공방.", "price": 60, "sell": 30, "kind": "equipment", "slot": "armor", "stats": { "def": 5, "hp": 20 } },
-  "egretPlume": { "name": "백로 깃 장식", "desc": "술력 +3, 속도 +2. 실베인 숲 공방.", "price": 55, "sell": 27, "kind": "equipment", "slot": "accessory", "stats": { "mag": 3, "spd": 2 } }
+  "egretPlume": { "name": "백로 깃 장식", "desc": "술력 +3, 속도 +2. 실베인 숲 공방. 백로가 되어 본 고슈가 끼면 공격 +3 더.", "price": 55, "sell": 27, "kind": "equipment", "slot": "accessory", "stats": { "mag": 3, "spd": 2 }, "fits": { "gosh": { "atk": 3 } } },
+  "sealRing": { "name": "인장 반지", "desc": "술력 +2. 타르실 대장간. 계약서 인장 — 오벨이 끼면 술력 +3 더.", "price": 20, "sell": 10, "kind": "equipment", "slot": "accessory", "stats": { "mag": 2 }, "fits": { "obel": { "mag": 3 } } },
+  "brassWeight": { "name": "놋쇠 저울추", "desc": "방어 +3. 로엔 대장간. 계량이 정확해진다 — 바르트가 끼면 술력 +3 더.", "price": 40, "sell": 20, "kind": "equipment", "slot": "accessory", "stats": { "def": 3 }, "fits": { "bart": { "mag": 3 } } }
 }

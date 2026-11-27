@@ -181,9 +181,7 @@ export function equipGear(save: SaveData, memberId: string, itemId: string): Res
   const def = GAME_DATA.items[itemId];
   if (!def?.slot) return fail('장비가 아니다');
   if ((save.journey.items[itemId] ?? 0) <= 0) return fail('가방에 없다');
-  if (def.notFor?.includes(memberId)) {
-    return fail(memberId === 'kelly' && def.slot === 'weapon' ? '켈리의 무기는 지팡이뿐이다' : '이 동료는 쓸 수 없다');
-  }
+  if (def.notFor?.includes(memberId)) return fail(GAME_DATA.characters[memberId]?.gearRefusal ?? '이 동료는 쓸 수 없다');
   const m = save.members[memberId];
   const old = m.gear[def.slot];
   if (old) save.journey.items[old] = (save.journey.items[old] ?? 0) + 1;

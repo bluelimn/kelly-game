@@ -2,8 +2,9 @@ import * as Phaser from 'phaser';
 import { GAME_DATA } from '../battle/data';
 import { COLORS } from '../config';
 import { equipGear, formatMoney, useOutside } from '../game/journey';
-import { hpOf, joinedIds, loadSave, maxHpOf, storeSave, type SaveData } from '../game/progress';
+import { hpOf, itemStatsFor, joinedIds, loadSave, maxHpOf, storeSave, type SaveData } from '../game/progress';
 import { addButton } from '../ui/button';
+import { fitsMember } from '../ui/gear';
 import { josa } from '../ui/josa';
 import { drawJourneyBar } from '../ui/journey';
 import { addPanel } from '../ui/panel';
@@ -123,6 +124,7 @@ export class BagScene extends Phaser.Scene {
       const name = GAME_DATA.characters[m].name;
       const cur = this.save.members[m].gear[slot];
       const kellyStaff = m === 'kelly' && slot === 'weapon';
+      const fit = fitsMember(id, m);
       let right: string;
       let disabled = false;
       if (def.notFor?.includes(m)) {
@@ -132,29 +134,31 @@ export class BagScene extends Phaser.Scene {
         right = '이미 끼고 있다';
         disabled = true;
       } else {
-        right = this.statChange(cur, id) || '능력치 그대로';
+        right = this.statChange(cur, id, m) || '능력치 그대로';
       }
       const now = kellyStaff ? '지팡이' : cur ? GAME_DATA.items[cur].name : '없음';
       L.add(
-        addButton(this, 343, 110 + i * 18, `${name} · ${now}`, () => this.equip(id, m), {
+        addButton(this, 343, 110 + i * 18, `${fit ? '★' : ''}${name} · ${now}`, () => this.equip(id, m), {
           width: 248,
           height: 16,
           size: 'small',
           align: 'left',
           right,
           disabled,
+          highlight: fit && !disabled,
           onDisabledTap: () => this.equip(id, m),
         }),
       );
     });
-    L.add(addText(this, 222, 218, '벗기기는 「동료 · 술법」 → 장비 탭', { size: 'small', color: COLORS.dim }));
+    L.add(addText(this, 222, 212, '★ 잘 맞는 동료 — 끼면 효과가 더 붙는다', { size: 'tiny', color: COLORS.dim }));
+    L.add(addText(this, 222, 222, '벗기기는 「동료 · 술법」 → 장비 탭', { size: 'tiny', color: COLORS.dim }));
   }
 
-  /** 「공격 +3→+6 속도 -1」: 지금 낀 것에서 새것으로 바꿀 때 달라지는 능력치 */
-  private statChange(from: string | undefined, to: string): string {
-    const a = (from && GAME_DATA.items[from].stats) || {};
-    const b = GAME_DATA.items[to].stats ?? {};
-    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])] as Array<keyof typeof b>;
+  /** 「공격 +3→+6 속도 -1」: 이 동료가 지금 낀 것에서 새것으로 바꿀 때 달라지는 능력치(잘 맞는 동료면 ★ 몫까지) */
+  private statChange(from: string | undefined, to: string, member: string): string {
+    const a: Partial<Record<string, number>> = from ? itemStatsFor(from, member) : {};
+    const b: Partial<Record<string, number>> = itemStatsFor(to, member);
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
     return keys
       .filter((k) => (a[k] ?? 0) !== (b[k] ?? 0))
       .map((k) => `${STAT_NAMES[k]} ${a[k] ? `${signed(a[k]!)}→` : ''}${b[k] ? signed(b[k]!) : '0'}`)
