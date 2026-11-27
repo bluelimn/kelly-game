@@ -524,6 +524,17 @@ export function memberSprite(save: SaveData, id: string): string {
   return wearsFreeClothes(save, id) ? 'party.kelly_free.battle' : GAME_DATA.characters[id].sprite;
 }
 
+/** 마을 거리에서 걷는 그림(전투 그림과 같은 옷, tools/gen_anims.py walk_sheets) */
+export function walkSprite(save: SaveData, id: string): string {
+  return memberSprite(save, id).replace(/\.battle$/, '.walk');
+}
+
+/** 마을 거리를 함께 걷는 일행: 켈리가 앞장서고 출전 동료가 뒤따른다(넷까지). */
+export function townWalkers(save: SaveData): string[] {
+  const front = save.formation.slice(0, MAX_FRONT).filter((id) => id !== 'kelly' && isJoined(save, id));
+  return ['kelly', ...front].slice(0, MAX_FRONT);
+}
+
 /**
  * 이 전투의 지역 레벨: 여정이면 지금 서 있는 칸(습격은 가던 칸), 전투 시험이면 그 전투가 처음 나오는 곳.
  */

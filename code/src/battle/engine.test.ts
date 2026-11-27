@@ -313,6 +313,23 @@ describe('동료 넷의 술법', () => {
     expect(b.byId('gosh').erosion).toBe(10);
   });
 
+  it('길들이기: 회유 확률이 5할 미만이면 미니게임 결과를 따르고, 5할 이상이면 결과를 무시하고 계산대로 정한다', () => {
+    const low = new Battle(encounter(['wolf', 'wolf'], []), fixed(0.01), GAME_DATA, [lv('gosh', 1, ['gosh_pacify'])]);
+    turnOf(low, 'gosh');
+    expect(low.pacifyChance(low.byId('e0'))).toBeLessThan(0.5);
+    expect(low.submit({ type: 'skill', skill: 'gosh_pacify', target: 'e0', tamed: false })).toContainEqual(
+      expect.objectContaining({ t: 'pacify', ok: false, tamed: true }),
+    );
+
+    const high = new Battle(encounter(['wolf'], []), fixed(0.99), GAME_DATA, [lv('gosh', 1, ['gosh_pacify'])]);
+    turnOf(high, 'gosh');
+    high.byId('e0').hp = 1;
+    expect(high.pacifyChance(high.byId('e0'))).toBeGreaterThanOrEqual(0.5);
+    const ev = high.submit({ type: 'skill', skill: 'gosh_pacify', target: 'e0', tamed: true });
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'pacify', ok: false }));
+    expect(ev.find((e) => e.t === 'pacify')).not.toHaveProperty('tamed');
+  });
+
   it('니카의 저주: 적 전체를 넘어뜨리고(무장▲ 버팀 -1), 되돌아오면 니카도 넘어진다', () => {
     const b = new Battle(encounter(['ruin_bandit', 'ruin_bandit'], []), fixed(0.1), GAME_DATA, [lv('nika', 1, ['nika_trip'])]);
     turnOf(b, 'nika');

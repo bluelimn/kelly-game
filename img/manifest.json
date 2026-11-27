@@ -91,7 +91,17 @@
     "portrait.gosh": { "file": "portrait/gosh.png", "frameWidth": 48, "frameHeight": 48 },
     "portrait.gavril": { "file": "portrait/gavril.png", "frameWidth": 48, "frameHeight": 48 },
     "portrait.kelly_free": { "file": "portrait/kelly_free.png", "frameWidth": 48, "frameHeight": 48 },
-    "party.kelly_free.battle": { "file": "party/kelly_free_battle.png", "frameWidth": 32, "frameHeight": 32 }
+    "party.kelly_free.battle": { "file": "party/kelly_free_battle.png", "frameWidth": 32, "frameHeight": 32 },
+    "street.tarsil": { "file": "town/street_tarsil.png" },
+    "street.roen": { "file": "town/street_roen.png" },
+    "street.sylvain": { "file": "town/street_sylvain.png" },
+    "party.kelly.walk": { "file": "party/kelly_walk.png", "frameWidth": 32, "frameHeight": 32 },
+    "party.kelly_free.walk": { "file": "party/kelly_free_walk.png", "frameWidth": 32, "frameHeight": 32 },
+    "party.bart.walk": { "file": "party/bart_walk.png", "frameWidth": 32, "frameHeight": 32 },
+    "party.nika.walk": { "file": "party/nika_walk.png", "frameWidth": 32, "frameHeight": 32 },
+    "party.obel.walk": { "file": "party/obel_walk.png", "frameWidth": 32, "frameHeight": 32 },
+    "party.rin.walk": { "file": "party/rin_walk.png", "frameWidth": 32, "frameHeight": 32 },
+    "party.gosh.walk": { "file": "party/gosh_walk.png", "frameWidth": 32, "frameHeight": 32 }
   },
   "anims": {
     "party.kelly.idle": { "texture": "party.kelly.stand", "frames": [0, 1], "frameRate": 2, "repeat": -1 },
@@ -135,6 +145,13 @@
     "escort.refugee_cart.idle": { "texture": "escort.refugee_cart", "frames": [0, 1], "frameRate": 2, "repeat": -1 },
     "escort.mill_cart.idle": { "texture": "escort.mill_cart", "frames": [0, 1], "frameRate": 2, "repeat": -1 },
     "summon.paperworm.idle": { "texture": "summon.paperworm", "frames": [0, 1], "frameRate": 3, "repeat": -1 },
-    "summon.wisp.idle": { "texture": "summon.wisp", "frames": [0, 1], "frameRate": 3, "repeat": -1 }
+    "summon.wisp.idle": { "texture": "summon.wisp", "frames": [0, 1], "frameRate": 3, "repeat": -1 },
+    "party.kelly.walk.cycle": { "texture": "party.kelly.walk", "frames": [0, 1, 2, 3], "frameRate": 8, "repeat": -1 },
+    "party.kelly_free.walk.cycle": { "texture": "party.kelly_free.walk", "frames": [0, 1, 2, 3], "frameRate": 8, "repeat": -1 },
+    "party.bart.walk.cycle": { "texture": "party.bart.walk", "frames": [0, 1, 2, 3], "frameRate": 8, "repeat": -1 },
+    "party.nika.walk.cycle": { "texture": "party.nika.walk", "frames": [0, 1, 2, 3], "frameRate": 8, "repeat": -1 },
+    "party.obel.walk.cycle": { "texture": "party.obel.walk", "frames": [0, 1, 2, 3], "frameRate": 8, "repeat": -1 },
+    "party.rin.walk.cycle": { "texture": "party.rin.walk", "frames": [0, 1, 2, 3], "frameRate": 8, "repeat": -1 },
+    "party.gosh.walk.cycle": { "texture": "party.gosh.walk", "frames": [0, 1, 2, 3], "frameRate": 8, "repeat": -1 }
   }
 }

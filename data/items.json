@@ -21,5 +21,12 @@
   "rainCloak": { "name": "기름 먹인 망토", "desc": "방어 +2, HP +10.", "price": 22, "sell": 11, "kind": "equipment", "slot": "armor", "stats": { "def": 2, "hp": 10 } },
   "boneNecklace": { "name": "뼈 목걸이", "desc": "HP +15.", "price": 20, "sell": 10, "kind": "equipment", "slot": "accessory", "stats": { "hp": 15 } },
   "beadBracelet": { "name": "구슬 팔찌", "desc": "술력 +2.", "price": 15, "sell": 7, "kind": "equipment", "slot": "accessory", "stats": { "mag": 2 } },
-  "luckyDice": { "name": "닳은 주사위", "desc": "속도 +2.", "price": 20, "sell": 10, "kind": "equipment", "slot": "accessory", "stats": { "spd": 2 } }
+  "luckyDice": { "name": "닳은 주사위", "desc": "속도 +2.", "price": 20, "sell": 10, "kind": "equipment", "slot": "accessory", "stats": { "spd": 2 } },
+
+  "sickle": { "name": "밀 낫", "desc": "공격 +9. 로엔 대장간.", "price": 55, "sell": 27, "kind": "equipment", "slot": "weapon", "stats": { "atk": 9 }, "notFor": ["kelly"] },
+  "workCoat": { "name": "두꺼운 작업복", "desc": "방어 +6, HP +10. 로엔 대장간.", "price": 50, "sell": 25, "kind": "equipment", "slot": "armor", "stats": { "def": 6, "hp": 10 } },
+  "wheatKnot": { "name": "이삭 매듭", "desc": "HP +30. 로엔 대장간.", "price": 40, "sell": 20, "kind": "equipment", "slot": "accessory", "stats": { "hp": 30 } },
+  "alderStaff": { "name": "늪오리나무 지팡이", "desc": "술력 +8. 실베인 숲 공방.", "price": 70, "sell": 35, "kind": "equipment", "slot": "weapon", "stats": { "mag": 8 }, "notFor": ["kelly"] },
+  "sedgeCape": { "name": "사초 도롱이", "desc": "방어 +5, HP +20. 실베인 숲 공방.", "price": 60, "sell": 30, "kind": "equipment", "slot": "armor", "stats": { "def": 5, "hp": 20 } },
+  "egretPlume": { "name": "백로 깃 장식", "desc": "술력 +3, 속도 +2. 실베인 숲 공방.", "price": 55, "sell": 27, "kind": "equipment", "slot": "accessory", "stats": { "mag": 3, "spd": 2 } }
 }

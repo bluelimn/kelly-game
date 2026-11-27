@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GAME_DATA } from '../battle/data';
 import { josa } from '../ui/josa';
 import manifest from '../../../img/manifest.json';
-import { memberSprite, newSave, newVeteranSave, normalize, partySetup } from './progress';
+import { memberSprite, newSave, newVeteranSave, normalize, partySetup, walkSprite } from './progress';
 import { CUT, CUT_NONE, EXPRESSIONS, parseSpeaker, portraitKey, speakerName, STORY, takeBanter, takeScene, type StoryData } from './story';
 import { WORLD, endChapter } from './world';
 
@@ -42,9 +42,10 @@ describe('여정 이야기', () => {
     expect(portraitKey('문지기')).toBeNull();
     const save = newSave();
     expect(takeScene(save, 't', { scenes: { t: [['bart:smile', '…'], ['kelly', '…']] }, banter: [] })).toEqual([['kelly', '…']]);
-    // 모든 동료에게 초상화가 있다
+    // 모든 동료에게 초상화와 마을 거리에서 걷는 그림이 있다
     const images = (manifest as { images: Record<string, unknown> }).images;
     for (const id of Object.keys(GAME_DATA.characters)) expect(images[`portrait.${id}`], id).toBeDefined();
+    for (const id of Object.keys(GAME_DATA.characters)) expect(images[walkSprite(save, id)], id).toBeDefined();
   });
 
   it('여울 건너편을 이긴 뒤 켈리는 난민이 정해 준 옷(짝이 안 맞는 옷)으로 그려진다', () => {
@@ -57,7 +58,8 @@ describe('여정 이야기', () => {
     expect(partySetup(save, ['kelly', 'bart']).map((p) => p.sprite)).toEqual(['party.kelly_free.battle', undefined]);
     expect(portraitKey('kelly', save)).toBe('portrait.kelly_free');
     expect(portraitKey('bart', save)).toBe('portrait.bart');
-    for (const key of ['party.kelly_free.battle', 'portrait.kelly_free']) expect(images[key], key).toBeDefined();
+    expect(walkSprite(save, 'kelly')).toBe('party.kelly_free.walk');
+    for (const key of ['party.kelly_free.battle', 'portrait.kelly_free', 'party.kelly_free.walk']) expect(images[key], key).toBeDefined();
   });
 
   it('잡담: 조건에 맞는 것 중 안 본 것부터 고르고, 다 보면 다시 돈다. 만나지 않은 동료가 말하는 잡담은 나오지 않는다', () => {

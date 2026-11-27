@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { playBgm, playSfx } from '../audio';
-import { averageLevel } from '../battle/engine';
+import { averageLevel, canTame } from '../battle/engine';
 import { GAME_DATA } from '../battle/data';
 import { COLORS, GAME_WIDTH } from '../config';
 import { arriveEffects, beforeEffects, chapterCardKey, chapterName, lockReason, nodeOpen, revealed, type EffectNotes } from '../game/chapter';
@@ -34,6 +34,7 @@ import { josa } from '../ui/josa';
 import { drawJourneyBar, drawJourneyNav } from '../ui/journey';
 import { addPanel } from '../ui/panel';
 import { addText } from '../ui/text';
+import { askTame } from '../ui/tame';
 import { fitCamera } from '../viewport';
 
 const NODE_COLORS: Record<MapNode['type'], number> = {
@@ -719,21 +720,38 @@ export class MapScene extends Phaser.Scene {
   }
 
   private async pacify(encounter: string, bait: boolean): Promise<void> {
-    const r = prePacify(this.save, encounter, bait, Math.random);
+    const chance = prePacifyChance(this.save, encounter, bait);
+    let tamed: boolean | undefined;
+    if (canTame(chance) && goshScents(this.save) && (!bait || this.save.journey.food > 0)) {
+      const enc = GAME_DATA.encounters[encounter];
+      const lead = enc.enemies.map((id) => GAME_DATA.enemies[id]).find((e) => e.leader) ?? GAME_DATA.enemies[enc.enemies[0]];
+      this.busy = true;
+      this.drawPanel();
+      tamed = await askTame(this, {
+        chance,
+        odds: inFront(this.save, 'nika') ? `${Math.round(chance * 10)}할` : chance >= 0.3 ? '반반' : '낮음',
+        beastName: lead.name,
+        texture: lead.sprite,
+      });
+      this.busy = false;
+    }
+    const r = prePacify(this.save, encounter, bait, Math.random, tamed);
     if (!r.ok) {
       this.say(r.reason ?? '', true);
+      this.drawPanel();
       return;
     }
     storeSave(this.save);
+    const how = tamed !== undefined ? '길들이기' : '회유';
     if (r.success) {
       playSfx('pacify');
       const ups = r.levelUps?.length ? ` · 레벨업 ${r.levelUps.length}명` : '';
-      await this.finishRoad(`회유 성공 — 무리가 돌아갔다. 경험치 ${r.exp}${ups}`);
+      await this.finishRoad(`${how} 성공 — 무리가 돌아갔다. 경험치 ${r.exp}${ups}`);
       return;
     }
     this.pending = null;
     this.busy = true;
-    this.say('회유 실패 — 덤벼든다!', true);
+    this.say(`${how} 실패 — 덤벼든다!`, true);
     this.time.delayedCall(800, () => this.scene.start('Battle', { encounter, ctx: { mode: 'journey' } }));
   }
 

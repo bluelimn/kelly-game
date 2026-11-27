@@ -510,7 +510,11 @@ export type Command =
   | { type: 'swap'; out: string; in: string }
   /** 도구: 회복약(동료), 미룸 환(동료의 청구서 bill), 빈 계약지(무너진 요괴) */
   | { type: 'item'; item: string; target: string; bill?: number }
-  | { type: 'skill'; skill: string; gauge?: number; measure?: MeasureMode; target?: string };
+  /**
+   * tamed: 회유 확률이 5할 미만일 때 길들이기 미니게임의 결과(성공·실패). 주지 않으면(운에 맡기기) 확률대로 굴린다.
+   * 5할 이상이면 무시하고 확률대로 정한다.
+   */
+  | { type: 'skill'; skill: string; gauge?: number; measure?: MeasureMode; target?: string; tamed?: boolean };
 
 export type BattleEvent =
   | { t: 'round'; round: number }
@@ -572,7 +576,8 @@ export type BattleEvent =
   | { t: 'fieldOn'; field: string; until: number }
   | { t: 'fieldOff'; field: string }
   | { t: 'peck'; who: string; amount: number; hp: number }
-  | { t: 'pacify'; who: string; target: string; chance: number; ok: boolean }
+  /** tamed: 확률 대신 길들이기 미니게임으로 정해졌다 */
+  | { t: 'pacify'; who: string; target: string; chance: number; ok: boolean; tamed?: boolean }
   | { t: 'leave'; who: string; reason: 'pacified' | 'fled' | 'captured' }
   | { t: 'steal'; who: string; what: 'item' | 'food' | 'money' | 'contract' | 'gnaw'; item?: string; amount: number }
   | { t: 'recover'; who: string; food: number; money: number; items: string[] }

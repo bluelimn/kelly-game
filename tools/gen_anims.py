@@ -150,6 +150,51 @@ def extend(path, fw, fh, face):
     return True
 
 
+# 마을 거리에서 걷는 동료(전투 시트 대기 그림에서 만든다). 짐승 모습·손님은 걷지 않는다.
+NO_WALK = ('gavril', 'gosh_wolf')
+
+
+def stride(f, s):
+    """다리(그림 아래 6줄)를 가운데에서 갈라 앞뒤로 s 칸씩 벌린다(s < 0 이면 엇갈린다)."""
+    box = f.getbbox()
+    out = f.copy()
+    if not box:
+        return out
+    cx = (box[0] + box[2]) // 2
+    legs_top = box[3] - 6
+    out.paste((0, 0, 0, 0), (0, legs_top, f.width, f.height))
+    for y in range(legs_top, f.height):
+        left = f.crop((0, y, cx, y + 1))
+        right = f.crop((cx, y, f.width, y + 1))
+        out.paste(left, (-s, y), left)
+        out.paste(right, (cx + s, y), right)
+    return out
+
+
+def bob(f, dy):
+    """몸(다리 위)만 dy 칸 들어 올린다."""
+    box = f.getbbox()
+    if not box:
+        return f.copy()
+    legs_top = box[3] - 6
+    out = Image.new('RGBA', f.size, (0, 0, 0, 0))
+    body = f.crop((0, 0, f.width, legs_top))
+    legs = f.crop((0, legs_top, f.width, f.height))
+    out.paste(legs, (0, legs_top), legs)
+    out.paste(body, (0, -dy), body)
+    return out
+
+
+def walk_sheets():
+    """걷기 4칸: 디딤(다리 벌림) · 지나감(몸 1칸 위) · 반대 디딤 · 지나감. party/<id>_walk.png — 왼쪽을 본다."""
+    for src in sorted((IMG / 'party').glob('*_battle.png')):
+        name = src.stem[: -len('_battle')]
+        if name in NO_WALK:
+            continue
+        base = frames_of(src, 32, 32)[0]
+        save(strip([stride(base, 1), bob(base, 1), stride(base, -1), bob(base, 1)]), IMG / 'party' / f'{name}_walk.png')
+
+
 def targets():
     manifest = json.loads((IMG / 'manifest.json').read_text(encoding='utf-8'))
     for key, entry in manifest['images'].items():
@@ -166,6 +211,7 @@ def build():
     for path, fw, fh, face in targets():
         if path.exists():
             extend(path, fw, fh, face)
+    walk_sheets()
 
 
 def preview(out, scale=3):

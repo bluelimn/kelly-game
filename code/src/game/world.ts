@@ -16,6 +16,15 @@ export interface TownDef {
   facilities: Facility[];
   shop: string[];
   smith?: string[];
+  /** 대장간 대신 쓰는 이름(실베인 「숲 공방」) */
+  smithName?: string;
+  /** false 면 지팡이를 고치지 않는다(쇠를 다루지 않는 곳) */
+  smithRepair?: boolean;
+  /**
+   * 걷는 마을: 거리 그림·폭, 대문(여기로 가면 지도로 나간다)과 시설마다 문 자리(x).
+   * tools/gen_towns.py 가 같은 자리에 건물을 그리므로, 자리를 바꾸면 그림도 다시 만든다.
+   */
+  street: { bg: string; width: number; gate: number; doors: Partial<Record<Facility, number>> };
   /** 이 마을만의 값(로엔 식량 4돈 등) */
   prices?: Record<string, number>;
 }

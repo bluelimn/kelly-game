@@ -1,5 +1,5 @@
 import { GAME_DATA } from '../battle/data';
-import { BODY, enemyLevelFor, PACIFY, type FoughtEnemy } from '../battle/engine';
+import { BODY, canTame, enemyLevelFor, PACIFY, type FoughtEnemy } from '../battle/engine';
 import type { Outcome, SettlementLine } from '../battle/types';
 import {
   expShares,
@@ -602,6 +602,8 @@ export function prePacify(
   encounterId: string,
   bait: boolean,
   rng: Rng,
+  /** 확률이 5할 미만일 때 길들이기 미니게임의 결과. 주지 않으면 확률대로. */
+  tamed?: boolean,
 ): Result & { success?: boolean; levelUps?: LevelUp[]; exp?: number } {
   if (!goshScents(save)) return fail('고슈가 출전해야 한다');
   const chance = prePacifyChance(save, encounterId, bait);
@@ -611,7 +613,8 @@ export function prePacify(
     save.journey.food -= 1;
   }
   save.members.gosh.erosion = Math.min(100, save.members.gosh.erosion + 10);
-  if (rng() >= chance) return { ok: true, success: false };
+  const decided = canTame(chance) ? tamed : undefined;
+  if (!(decided ?? rng() < chance)) return { ok: true, success: false };
   const enc = GAME_DATA.encounters[encounterId];
   // 돌려보낸 무리는 이 칸의 지역 레벨이었다 — 동료마다 레벨 차에 맞춰 경험치 6할을 받는다.
   const area = nodeLevel(save.journey.node);

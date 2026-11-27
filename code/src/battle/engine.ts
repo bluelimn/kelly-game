@@ -69,7 +69,14 @@ export const PACIFY = {
   max: 0.95,
   /** 회유한 짐승의 경험치 비율 */
   expRatio: 0.6,
+  /** 확률이 이보다 낮으면 길들이기 미니게임(숨 맞추기)으로 정할 수 있다. 이상이면 계산대로. */
+  tameBelow: 0.5,
 } as const;
+
+/** 이 회유 확률이면 길들이기 미니게임을 할 수 있는가 */
+export function canTame(chance: number): boolean {
+  return chance > 0 && chance < PACIFY.tameBelow;
+}
 
 /** 나눠 지기: 총량 80% — HP형은 각자 40%, 기간형은 둘 다 절반(올림), 차례 건너뛰기형은 둘 다 「휘청」. */
 export const SHARE = { hpRatio: 0.4, refuseHpRatio: 0.25, refuseBills: 2, skipStatus: 'reeling' } as const;
@@ -252,6 +259,8 @@ export class Battle {
   private readonly favor: number;
   private readonly fields = new Map<string, { until: number; power: number; from: string }>();
   private strikes: Array<{ round: number; from: string; def: StrikeDef; value: number }> = [];
+  /** 지금 처리 중인 명령의 길들이기 결과(회유에만 쓴다) */
+  private tameInput: boolean | undefined;
 
   constructor(
     readonly encounter: EncounterDef,
@@ -730,7 +739,9 @@ export class Battle {
           this.deferred.push({ actor: actor.id, cmd });
           ev.push({ t: 'deferred', who: actor.id, name: sk.name });
         } else {
+          this.tameInput = cmd.tamed;
           this.useSkill(actor, cmd.skill, cmd.gauge, cmd.target, ev, cmd.measure ?? 'hasty');
+          this.tameInput = undefined;
         }
         break;
       }
@@ -1218,12 +1229,13 @@ export class Battle {
     ev.push({ t: 'resupply', who: actor.id, target: target.id, gains, lumps: actor.lumps });
   }
 
-  /** 회유: 짐승과 교감해 돌려보낸다. 우두머리가 돌아가면 무리 전체가 따라간다. */
+  /** 회유: 짐승과 교감해 돌려보낸다. 우두머리가 돌아가면 무리 전체가 따라간다. 5할 미만이면 길들이기 결과가 있으면 그대로 따른다. */
   private pacify(actor: Combatant, target: Combatant, ev: BattleEvent[]): void {
     const chance = this.pacifyChance(target);
-    const ok = this.rng() < chance;
+    const tamed = canTame(chance) ? this.tameInput : undefined;
+    const ok = tamed ?? this.rng() < chance;
     this.removeStatus(target, 'baited', ev);
-    ev.push({ t: 'pacify', who: actor.id, target: target.id, chance, ok });
+    ev.push({ t: 'pacify', who: actor.id, target: target.id, chance, ok, ...(tamed !== undefined ? { tamed: true } : {}) });
     if (!ok) return;
     const pack = target.leader ? this.living('enemy').filter((e) => e.kind === target.kind) : [target];
     for (const e of pack) this.leave(e, 'pacified', ev);

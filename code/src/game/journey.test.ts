@@ -13,6 +13,7 @@ import {
   itemVisible,
   moveTo,
   neighbors,
+  prePacify,
   prePacifyChance,
   questsOfTown,
   recipesShown,
@@ -27,6 +28,7 @@ import { battleSetup, hpOf, isJoined, maxHpOf, newSave, newVeteranSave, normaliz
 import { enemyExp } from '../battle/engine';
 import { arriveEffects, chapterCardKey, chapterName, nodeOpen } from './chapter';
 import { endChapter, WORLD } from './world';
+import manifest from '../../../img/manifest.json';
 
 const fixed = (v: number) => () => v;
 
@@ -68,6 +70,27 @@ describe('돈과 상점', () => {
     buy(save, 'dagger', 'tarsil');
     expect(save.journey.money).toBe(before - 8 - Math.round(15 * 0.9));
     expect(sell(save, 'dagger').ok).toBe(true);
+  });
+
+  it('마을 시설과 물건 목록이 맞물린다: 대장간(공방)이 있는 마을은 장비만 팔고, 파는 물건은 모두 있다', () => {
+    for (const [id, t] of Object.entries(WORLD.towns)) {
+      for (const item of [...t.shop, ...(t.smith ?? [])]) expect(GAME_DATA.items[item], `${id}: ${item}`).toBeDefined();
+      expect(t.facilities.includes('smith'), id).toBe((t.smith ?? []).length > 0);
+      for (const item of t.smith ?? []) expect(GAME_DATA.items[item].slot, `${id}: ${item}`).toBeDefined();
+    }
+  });
+
+  it('걷는 마을: 시설마다 문 자리가 하나씩 거리 안에 있고, 건물(폭 약 100)이 겹치지 않으며, 거리 그림이 있다', () => {
+    const images = (manifest as { images: Record<string, unknown> }).images;
+    for (const [id, t] of Object.entries(WORLD.towns)) {
+      const { doors, width, gate, bg } = t.street;
+      expect(Object.keys(doors).sort(), id).toEqual([...t.facilities].sort());
+      const xs = [gate, ...Object.values(doors)].sort((a, b) => a - b);
+      expect(xs[0], id).toBeGreaterThan(0);
+      expect(xs[xs.length - 1], id).toBeLessThan(width);
+      for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1], `${id} ${xs[i]}`).toBeGreaterThanOrEqual(110);
+      expect(images[bg], bg).toBeDefined();
+    }
   });
 
   it('장비: 켈리는 무기를 들 수 없고, 갑옷 HP는 최대 HP에 더해진다', () => {
@@ -296,6 +319,14 @@ describe('지도와 의뢰', () => {
     expect(prePacifyChance(save, 'm2_wolves', false)).toBeCloseTo(0.2);
     expect(prePacifyChance(save, 'm2_wolves', true)).toBeCloseTo(0.5);
     expect(prePacifyChance(save, 'm1_bandits', true)).toBe(0);
+  });
+
+  it('습격 전 길들이기: 5할 미만이면 미니게임 결과대로(먹이를 내밀어 5할이 되면 계산대로)', () => {
+    const save = newVeteranSave();
+    save.formation = ['gosh', 'kelly'];
+    expect(prePacify(save, 'm2_wolves', false, fixed(0.99), true)).toMatchObject({ ok: true, success: true });
+    expect(prePacify(save, 'm2_wolves', false, fixed(0), false)).toMatchObject({ ok: true, success: false });
+    expect(prePacify(save, 'm2_wolves', true, fixed(0.99), true)).toMatchObject({ ok: true, success: false });
   });
 });
 

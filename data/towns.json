@@ -3,6 +3,7 @@
     "name": "타르실",
     "desc": "상인 평의회의 도시. 줄을 서야 뭐든 산다. 도박장과 대장간이 있다.",
     "bg": "town.tarsil",
+    "street": { "bg": "street.tarsil", "width": 1000, "gate": 34, "doors": { "shop": 150, "smith": 268, "clinic": 386, "inn": 508, "board": 632, "gamble": 756, "craft": 880 } },
     "node": "tarsil",
     "innPrice": 30,
     "facilities": ["shop", "smith", "clinic", "inn", "board", "gamble", "craft"],
@@ -11,21 +12,27 @@
   },
   "roen": {
     "name": "로엔 마을",
-    "desc": "밀밭 사이 작은 마을. 방앗간 덕에 식량이 싸다. 밭일·방앗간 일 의뢰가 붙는다.",
+    "desc": "밀밭 사이 작은 마을. 방앗간 덕에 식량이 싸다. 농기구 대장간이 낫·작업복을 판다.",
     "bg": "town.roen",
+    "street": { "bg": "street.roen", "width": 880, "gate": 34, "doors": { "shop": 150, "craft": 262, "smith": 376, "clinic": 492, "board": 606, "inn": 726 } },
     "node": "roen",
     "innPrice": 25,
     "prices": { "food": 4 },
-    "facilities": ["shop", "clinic", "inn", "board", "craft"],
-    "shop": ["food", "potion", "reagent", "offering", "contract"]
+    "facilities": ["shop", "smith", "clinic", "inn", "board", "craft"],
+    "shop": ["food", "potion", "reagent", "offering", "contract"],
+    "smith": ["sickle", "workCoat", "wheatKnot"]
   },
   "sylvain": {
     "name": "실베인 마을",
-    "desc": "늪가의 숲 마을. 숲지기와 약방이 있다. 숲의 호의가 4단계면 숲 사람 값(10% 싸게)으로 판다.",
+    "desc": "늪가의 숲 마을. 숲 공방과 약방이 있다. 숲의 호의가 4단계면 숲 사람 값(10% 싸게)으로 판다.",
     "bg": "town.sylvain",
+    "street": { "bg": "street.sylvain", "width": 880, "gate": 34, "doors": { "board": 150, "shop": 264, "clinic": 380, "smith": 494, "craft": 608, "inn": 728 } },
     "node": "sylvain",
     "innPrice": 20,
-    "facilities": ["shop", "clinic", "inn", "board", "craft"],
-    "shop": ["food", "potion", "offering", "reagent", "contract"]
+    "facilities": ["shop", "smith", "clinic", "inn", "board", "craft"],
+    "shop": ["food", "potion", "offering", "reagent", "contract"],
+    "smith": ["alderStaff", "sedgeCape", "egretPlume"],
+    "smithName": "숲 공방",
+    "smithRepair": false
   }
 }

@@ -206,7 +206,7 @@
     "effect": {
       "type": "scheduled",
       "prep": { "who": "allies", "status": "prone", "value": 1 },
-      "strike": { "delay": 1, "label": "굴림이 바위를 굴린다", "stat": "mag", "power": 2.2, "targets": "enemies" }
+      "strike": { "delay": 1, "label": "굴림이 바위를 굴린다", "stat": "mag", "power": 1.7, "targets": "enemies" }
     },
     "bill": { "status": "drained", "delay": 1, "rounds": 2 }
   },

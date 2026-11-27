@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { GAME_DATA } from '../../battle/data';
-import { Battle, ELEMENT_NAMES, GAUGE_LEVELS, LUMP, MEASURE, scaleValue } from '../../battle/engine';
+import { Battle, canTame, ELEMENT_NAMES, GAUGE_LEVELS, LUMP, MEASURE, scaleValue } from '../../battle/engine';
 import { mulberry32 } from '../../battle/rng';
 import type { BattleEvent, Combatant, Command, Kind, MeasureMode, Outcome, SkillDef } from '../../battle/types';
 import { COLORS, GAME_WIDTH } from '../../config';
@@ -11,6 +11,7 @@ import { addButton } from '../../ui/button';
 import { addPanel } from '../../ui/panel';
 import { addText, type TextSize } from '../../ui/text';
 import { josa } from '../../ui/josa';
+import { askTame } from '../../ui/tame';
 import { fitCamera } from '../../viewport';
 import { drawOrderBar, drawPartyPanel } from './hud';
 import { enemySlots, ESCORT_SLOT, GUEST_EXTRA_SLOT, MENU_W, MENU_X, MSG_H, MSG_Y, PANEL_H, PANEL_Y, PARTY_SLOTS } from './layout';
@@ -640,8 +641,9 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'pacify': {
         const odds = this.battle.oddsVisible ? tenths(e.chance) : roughOdds(e.chance);
+        const how = e.tamed ? '길들이기' : `회유 (${odds})`;
         this.popup(e.target, e.ok ? '돌아간다' : '등을 돌리지 않는다', e.ok ? COLORS.good : COLORS.dim, 'small');
-        this.say(`${this.name(e.who)}: 회유 (${odds}) — ${e.ok ? '통했다' : '통하지 않았다'}`);
+        this.say(`${this.name(e.who)}: ${how} — ${e.ok ? '통했다' : '통하지 않았다'}`);
         await this.wait(800);
         return;
       }
@@ -1192,13 +1194,31 @@ export class BattleScene extends Phaser.Scene {
 
   private commit(draft: Draft, target: string): void {
     if (draft.type === 'attack') return void this.submit({ type: 'attack', target });
-    if (draft.type === 'skill') return void this.submit({ ...draft, target });
+    if (draft.type === 'skill') {
+      if (GAME_DATA.skills[draft.skill].effect.type === 'pacify') return void this.pacifyWithTaming(draft, target);
+      return void this.submit({ ...draft, target });
+    }
     if (GAME_DATA.items[draft.item].battle?.effect === 'delay') {
       const bills = this.battle.byId(target).bills;
       if (bills.length > 1) return this.push({ kind: 'itemBill', item: draft.item, target });
       return void this.submit({ type: 'item', item: draft.item, target, bill: bills[0].uid });
     }
     void this.submit({ type: 'item', item: draft.item, target });
+  }
+
+  /** 회유 확률이 5할 미만이면 길들이기(숨 맞추기)를 할지 묻는다. 5할 이상이면 계산대로. */
+  private async pacifyWithTaming(draft: SkillDraft, target: string): Promise<void> {
+    const c = this.battle.byId(target);
+    const chance = this.battle.pacifyChance(c);
+    if (!canTame(chance)) return this.submit({ ...draft, target });
+    this.clearMenu();
+    const tamed = await askTame(this, {
+      chance,
+      odds: this.battle.oddsVisible ? tenths(chance) : roughOdds(chance),
+      beastName: c.name,
+      texture: this.views.get(target)?.sprite.texture.key,
+    });
+    await this.submit({ ...draft, target, ...(tamed !== undefined ? { tamed } : {}) });
   }
 
   private push(state: MenuState): void {

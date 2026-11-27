@@ -23,7 +23,7 @@ import {
   turnIn,
   type Result,
 } from '../game/journey';
-import { hpOf, inFront, isJoined, joinedIds, loadSave, maxHpOf, MAX_FRONT, resourceOf, storeSave, type SaveData } from '../game/progress';
+import { hpOf, inFront, isJoined, joinedIds, loadSave, maxHpOf, MAX_FRONT, memberSprite, resourceOf, storeSave, townWalkers, walkSprite, type SaveData } from '../game/progress';
 import { WORLD, type Facility } from '../game/world';
 import { takeScene } from '../game/story';
 import { arriveEffects } from '../game/chapter';
@@ -48,6 +48,33 @@ const FACILITY_NAMES: Record<Facility, string> = {
 
 const SLOT_NAMES = { weapon: '무기', armor: '옷', accessory: '장신구' } as const;
 
+/** 간판에 쓰는 짧은 이름 */
+const SIGN_NAMES: Record<Facility, string> = {
+  shop: '잡화점',
+  smith: '대장간',
+  clinic: '의원',
+  inn: '여관',
+  board: '의뢰소',
+  gamble: '도박장',
+  craft: '조합대',
+};
+const SIGN_COLOR = '#f2e4c4';
+
+/**
+ * 거리 그림의 자리(tools/gen_towns.py 와 맞춘다): 간판 가운데 signY·대문 간판 gateSignY, 일행 발 feetY.
+ * 누르는 곳: top~bottom(위 띠·아래 단추 사이), 가게 문 앞 near 안이면 그 가게로 들어간다. 걷는 빠르기 speed(초당 픽셀), 줄 간격 spacing.
+ */
+const STREET = { signY: 152, gateSignY: 112, doorZoneY: 146, feetY: 232, top: 32, bottom: 240, near: 34, speed: 130, spacing: 20 } as const;
+
+type Mode = 'street' | 'facility' | 'quick' | 'leaving';
+interface Walker {
+  id: string;
+  sprite: Phaser.GameObjects.Sprite;
+  x: number;
+  idle: string;
+  walk: string;
+}
+
 /** 0.486 → 「4할 8푼 6리」 (니카는 리까지 센다) */
 function halPunRi(p: number): string {
   const n = Math.round(p * 1000);
@@ -56,28 +83,54 @@ function halPunRi(p: number): string {
 }
 
 /**
- * 마을: 배경 한 장 + 시설 단추. 시설을 고르면 오른쪽 판에 상점·여관·의뢰소 등이 뜬다.
- * 들어올 때 자동 저장된다.
+ * 마을: 옆에서 보는 거리를 켈리 일행이 걸어 다닌다(그림: tools/gen_towns.py, 자리: data/towns.json street).
+ * 누른 곳으로 걷고, 가게 문 앞에 닿으면 들어가 오른쪽 판에 상점·여관·의뢰소 등이 뜬다. 왼쪽 끝 대문으로 가면 지도로 나간다.
+ * 「바로 가기」로 걷지 않고 시설을 고를 수도 있다. 들어올 때 자동 저장된다.
  */
 export class TownScene extends Phaser.Scene {
   private townId = '';
   private save!: SaveData;
+  private mode: Mode = 'street';
   private facility: Facility = 'shop';
   private layer!: Phaser.GameObjects.Container;
   private note = '';
   private shopTab: 'buy' | 'sell' = 'buy';
   private bet = 10;
   private dice: [number, number, number] | null = null;
+  /** 아래 공통 단추가 돌아올 자리(지금 상태로 계속 고쳐 쓴다) */
+  private back = { scene: 'Town', data: {} as Record<string, unknown> };
+
+  // ── 거리 ──
+  private streetRoot!: Phaser.GameObjects.Container;
+  private walkers: Walker[] = [];
+  private signs = new Map<Facility, Phaser.GameObjects.Text>();
+  private leaderX = 0;
+  private targetX = 0;
+  private facing = 1;
+  /** 앞장선 켈리가 지나온 자리(1픽셀마다 하나, 최근 것이 앞) — 뒤따르는 동료가 이 길을 밟는다 */
+  private trail: number[] = [];
+  private pendingEnter: Facility | 'gate' | null = null;
+  private scroll = 0;
+  private talking = false;
+  private startX: number | undefined;
+  private keys?: { left: Phaser.Input.Keyboard.Key; right: Phaser.Input.Keyboard.Key; enter: Phaser.Input.Keyboard.Key[]; esc: Phaser.Input.Keyboard.Key };
 
   constructor() {
     super('Town');
   }
 
-  init(data: { town: string; facility?: Facility }): void {
+  init(data: { town: string; facility?: Facility; x?: number }): void {
     this.townId = data.town;
+    this.mode = data.facility ? 'facility' : 'street';
     this.facility = data.facility ?? WORLD.towns[data.town].facilities[0];
+    this.startX = data.x;
     this.note = '';
     this.dice = null;
+    this.walkers = [];
+    this.signs = new Map();
+    this.pendingEnter = null;
+    this.talking = false;
+    this.facing = 1;
   }
 
   create(): void {
@@ -89,54 +142,262 @@ export class TownScene extends Phaser.Scene {
     storeSave(this.save);
     this.cameras.main.fadeIn(200, 0, 0, 0);
     playBgm('town');
-    this.add.image(0, 0, town.bg).setOrigin(0).setAlpha(0.55);
-    this.add.rectangle(0, 0, GAME_WIDTH, 270, 0x0d0f1a, 0.35).setOrigin(0);
+
+    this.buildStreet();
+    const st = town.street;
+    const start = this.mode === 'facility' ? this.doorX(this.facility) : (this.startX ?? st.gate + 44);
+    this.leaderX = start;
+    this.buildWalkers();
+    this.scroll = this.scrollFor(this.leaderX);
+    this.streetRoot.x = -Math.round(this.scroll);
+
+    this.add.rectangle(0, 0, GAME_WIDTH, 32, 0x0d0f1a, 0.7).setOrigin(0);
     addText(this, 10, 4, town.name, { color: COLORS.accent, bold: true });
-    this.layer = this.add.container(0, 0);
+    addText(this, 10, 19, town.desc, { size: 'small', color: COLORS.silver });
+    this.layer = this.add.container(0, 0).setDepth(5);
+    this.updateBack();
     this.redraw();
-    drawJourneyNav(this, { scene: 'Town', data: { town: this.townId, facility: this.facility } });
+    drawJourneyNav(this, this.back);
+
+    const kb = this.input.keyboard;
+    if (kb) {
+      const K = Phaser.Input.Keyboard.KeyCodes;
+      this.keys = {
+        left: kb.addKey(K.LEFT),
+        right: kb.addKey(K.RIGHT),
+        enter: [kb.addKey(K.UP), kb.addKey(K.SPACE), kb.addKey(K.ENTER)],
+        esc: kb.addKey(K.ESC),
+      };
+    }
     void this.openingScenes();
   }
 
-  /** 처음 들어오면 도착 장면(합류 등 이야기 효과를 먼저 적용), 이어서 지금 열린 시설의 첫 대사. */
+  /** 처음 들어오면 도착 장면(합류 등 이야기 효과를 먼저 적용), 시설 안에서 시작하면 그 시설의 첫 대사. */
   private async openingScenes(): Promise<void> {
     const nodeId = WORLD.towns[this.townId].node;
     const eff = arriveEffects(this.save, nodeId);
     if (eff) storeSave(this.save);
     await this.play(`arrive.${nodeId}`);
     if (eff?.notes.length) {
-      if (eff.joined.length) playSfx('levelup');
+      if (eff.joined.length) {
+        playSfx('levelup');
+        this.buildWalkers();
+      }
       this.note = eff.notes.join(' · ');
       this.redraw();
     }
-    await this.play(`facility.${this.townId}.${this.facility}`);
+    if (this.mode === 'facility') await this.play(`facility.${this.townId}.${this.facility}`);
   }
 
   private async play(key: string): Promise<void> {
     const lines = takeScene(this.save, key);
     if (!lines) return;
     storeSave(this.save);
+    this.talking = true;
     await playLines(this, lines, this.save);
+    this.talking = false;
   }
+
+  // ───────── 거리 ─────────
+
+  private doorX(f: Facility): number {
+    return WORLD.towns[this.townId].street.doors[f] ?? WORLD.towns[this.townId].street.gate;
+  }
+
+  private scrollFor(x: number): number {
+    const w = WORLD.towns[this.townId].street.width;
+    return Phaser.Math.Clamp(x - GAME_WIDTH / 2, 0, Math.max(0, w - GAME_WIDTH));
+  }
+
+  private buildStreet(): void {
+    const town = WORLD.towns[this.townId];
+    const st = town.street;
+    this.streetRoot = this.add.container(0, 0);
+    const R = this.streetRoot;
+    R.add(this.add.image(0, 0, st.bg).setOrigin(0));
+    // 빈 땅을 누르면 그 자리로 걷는다(가게·대문 근처면 들어간다)
+    const ground = this.add.zone(0, STREET.top, st.width, STREET.bottom - STREET.top).setOrigin(0).setInteractive();
+    ground.on('pointerup', (p: Phaser.Input.Pointer) => this.tapStreet(p.worldX + this.scroll));
+    R.add(ground);
+    for (const f of town.facilities) {
+      const x = this.doorX(f);
+      const zone = this.add.zone(x, STREET.doorZoneY, 96, 112).setInteractive({ useHandCursor: true });
+      zone.on('pointerup', () => this.walkTo(x, f));
+      const label = addText(this, x, STREET.signY, this.signName(f), { size: 'small', bold: true, color: SIGN_COLOR, originX: 0.5, originY: 0.5 });
+      this.signs.set(f, label);
+      R.add([zone, label]);
+    }
+    const gate = this.add.zone(st.gate, STREET.doorZoneY, 64, 112).setInteractive({ useHandCursor: true });
+    gate.on('pointerup', () => this.walkTo(st.gate, 'gate'));
+    R.add([gate, addText(this, st.gate, STREET.gateSignY, '◀ 지도로', { size: 'small', bold: true, color: SIGN_COLOR, originX: 0.5, originY: 0.5 })]);
+  }
+
+  private buildWalkers(): void {
+    for (const w of this.walkers) w.sprite.destroy();
+    this.walkers = townWalkers(this.save).map((id) => {
+      const sprite = this.add.sprite(this.leaderX, STREET.feetY, walkSprite(this.save, id), 0).setOrigin(0.5, 1);
+      this.streetRoot.add(sprite);
+      return { id, sprite, x: this.leaderX, idle: `${memberSprite(this.save, id)}.idle`, walk: `${walkSprite(this.save, id)}.cycle` };
+    });
+    this.placeParty(this.leaderX, this.facing);
+  }
+
+  /** 일행을 x 에 바로 세운다(뒤따르는 동료는 바라보는 반대쪽으로 줄을 선다). */
+  private placeParty(x: number, facing: number): void {
+    const w = WORLD.towns[this.townId].street.width;
+    this.leaderX = this.targetX = Phaser.Math.Clamp(x, 8, w - 8);
+    this.facing = facing;
+    this.pendingEnter = null;
+    const len = STREET.spacing * Math.max(1, this.walkers.length) + 1;
+    this.trail = Array.from({ length: len }, (_, k) => Phaser.Math.Clamp(this.leaderX - k * facing, 4, w - 4));
+    this.walkers.forEach((wk, i) => {
+      wk.x = this.trail[Math.min(this.trail.length - 1, i * STREET.spacing)];
+      wk.sprite.setX(Math.round(wk.x)).setFlipX(facing > 0);
+      if (this.anims.exists(wk.idle)) wk.sprite.play(wk.idle, true);
+    });
+  }
+
+  private tapStreet(x: number): void {
+    const st = WORLD.towns[this.townId].street;
+    if (Math.abs(x - st.gate) < STREET.near) return this.walkTo(st.gate, 'gate');
+    const near = this.nearestDoor(x);
+    if (near) return this.walkTo(this.doorX(near), near);
+    this.walkTo(x, null);
+  }
+
+  private nearestDoor(x: number): Facility | null {
+    let best: Facility | null = null;
+    let dist: number = STREET.near;
+    for (const f of WORLD.towns[this.townId].facilities) {
+      const d = Math.abs(this.doorX(f) - x);
+      if (d < dist) {
+        best = f;
+        dist = d;
+      }
+    }
+    return best;
+  }
+
+  private walkTo(x: number, enter: Facility | 'gate' | null): void {
+    if (this.mode !== 'street' || this.talking) return;
+    const w = WORLD.towns[this.townId].street.width;
+    this.targetX = Phaser.Math.Clamp(x, 8, w - 8);
+    this.pendingEnter = enter;
+  }
+
+  private enter(to: Facility | 'gate'): void {
+    if (to === 'gate') {
+      this.leave();
+      return;
+    }
+    this.open(to);
+  }
+
+  private leave(): void {
+    this.mode = 'leaving';
+    this.cameras.main.fadeOut(200, 0, 0, 0);
+    this.time.delayedCall(220, () => this.scene.start('Map'));
+  }
+
+  update(_time: number, delta: number): void {
+    if (!this.walkers.length) return;
+    const st = WORLD.towns[this.townId].street;
+    // 눌림은 매 프레임 읽어 버린다(대화 중에 누른 Space 가 나중에 들어가기로 남지 않게)
+    const pressed = this.keys ? this.keys.enter.map((k) => Phaser.Input.Keyboard.JustDown(k)).some((v) => v) : false;
+    const escaped = this.keys ? Phaser.Input.Keyboard.JustDown(this.keys.esc) : false;
+    if (this.mode === 'street' && !this.talking && this.keys) {
+      if (this.keys.left.isDown) this.walkTo(this.leaderX - 24, null);
+      else if (this.keys.right.isDown) this.walkTo(this.leaderX + 24, null);
+      if (pressed) {
+        if (Math.abs(this.leaderX - st.gate) < STREET.near) this.walkTo(st.gate, 'gate');
+        else {
+          const near = this.nearestDoor(this.leaderX);
+          if (near) this.walkTo(this.doorX(near), near);
+        }
+      }
+    } else if ((this.mode === 'facility' || this.mode === 'quick') && !this.talking && escaped) {
+      this.toStreet();
+    }
+
+    // 앞장선 켈리
+    const step = (STREET.speed * delta) / 1000;
+    const before = this.leaderX;
+    const gap = this.targetX - this.leaderX;
+    if (Math.abs(gap) <= step) this.leaderX = this.targetX;
+    else this.leaderX += Math.sign(gap) * step;
+    if (this.leaderX !== before) this.facing = Math.sign(this.leaderX - before);
+    while (Math.abs(this.leaderX - this.trail[0]) >= 1) this.trail.unshift(this.trail[0] + Math.sign(this.leaderX - this.trail[0]));
+    this.trail.length = Math.min(this.trail.length, STREET.spacing * this.walkers.length + 1);
+
+    // 뒤따르는 동료는 켈리가 밟은 길을 그대로 밟는다
+    this.walkers.forEach((wk, i) => {
+      const x = i === 0 ? this.leaderX : this.trail[Math.min(this.trail.length - 1, i * STREET.spacing)];
+      const moved = Math.abs(x - wk.x) > 0.01;
+      if (moved) wk.sprite.setFlipX(x > wk.x);
+      wk.x = x;
+      wk.sprite.setX(Math.round(x));
+      const anim = moved && this.anims.exists(wk.walk) ? wk.walk : wk.idle;
+      if (this.anims.exists(anim)) wk.sprite.play(anim, true);
+    });
+
+    // 도착하면 들어간다
+    if (this.leaderX === this.targetX && this.pendingEnter && this.mode === 'street') {
+      const to = this.pendingEnter;
+      this.pendingEnter = null;
+      this.enter(to);
+    }
+
+    // 문 앞이면 간판이 밝아진다
+    const near = this.leaderX === this.targetX ? this.nearestDoor(this.leaderX) : null;
+    for (const [f, label] of this.signs) label.setColor(f === near ? COLORS.accent : SIGN_COLOR);
+
+    // 화면이 켈리를 따라간다
+    const want = this.scrollFor(this.leaderX);
+    this.scroll += (want - this.scroll) * Math.min(1, delta / 140);
+    if (Math.abs(want - this.scroll) < 0.5) this.scroll = want;
+    this.streetRoot.x = -Math.round(this.scroll);
+    if (this.mode === 'street') this.back.data = { town: this.townId, x: Math.round(this.leaderX) };
+  }
+
+  private updateBack(): void {
+    this.back.data = this.mode === 'facility' ? { town: this.townId, facility: this.facility } : { town: this.townId, x: Math.round(this.leaderX) };
+  }
+
+  // ───────── 화면 ─────────
 
   private redraw(): void {
     this.layer.removeAll(true);
     const L = this.layer;
     const town = WORLD.towns[this.townId];
     drawJourneyBar(this, this.save, L);
-    L.add(addText(this, 10, 20, town.desc, { size: 'small', color: COLORS.silver }));
 
+    if (this.mode === 'street' || this.mode === 'leaving') {
+      L.add(this.add.rectangle(0, 240, GAME_WIDTH, 11, 0x0d0f1a, 0.6).setOrigin(0));
+      L.add(addText(this, 8, 241, '가고 싶은 곳을 누르면 걸어간다 · 가게 문 앞에 닿으면 들어간다 · ←→ 걷기 · ↑ 들어가기', { size: 'tiny', color: COLORS.silver }));
+      L.add(addButton(this, GAME_WIDTH - 42, 44, '바로 가기 ▤', () => ((this.mode = 'quick'), this.redraw()), { width: 74, height: 16, size: 'small' }));
+      if (this.note) L.add(addText(this, 10, 36, this.note, { size: 'small', color: COLORS.accent }).setWordWrapWidth(380, true));
+      return;
+    }
+
+    // 시설 안·바로 가기: 거리를 어둡게 덮고(눌리지 않게) 왼쪽에 시설 단추
+    L.add(this.add.rectangle(0, 32, GAME_WIDTH, 218, 0x0d0f1a, this.mode === 'quick' ? 0.35 : 0.5).setOrigin(0).setInteractive());
     town.facilities.forEach((f, i) =>
       L.add(
-        addButton(this, 54, 44 + i * 21, FACILITY_NAMES[f], () => this.open(f), {
+        addButton(this, 54, 44 + i * 21, this.facilityName(f), () => this.open(f), {
           width: 96,
           height: 18,
           size: 'small',
-          highlight: f === this.facility,
+          highlight: this.mode === 'facility' && f === this.facility,
         }),
       ),
     );
-    L.add(addButton(this, 54, 44 + town.facilities.length * 21 + 6, '마을 나가기 ▶', () => this.scene.start('Map'), { width: 96, height: 18, size: 'small' }));
+    const below = 44 + town.facilities.length * 21 + 6;
+    L.add(addButton(this, 54, below, '◀ 거리로', () => this.toStreet(), { width: 96, height: 18, size: 'small' }));
+    L.add(addButton(this, 54, below + 21, '마을 나가기 ▶', () => this.leave(), { width: 96, height: 18, size: 'small' }));
+    if (this.mode === 'quick') {
+      L.add(addText(this, 110, 44, '◀ 갈 곳을 고른다 — 걷지 않고 바로 들어간다', { size: 'small', color: COLORS.silver }));
+      return;
+    }
 
     L.add(addPanel(this, 108, 36, 366, 212, 0.9));
     switch (this.facility) {
@@ -165,12 +426,23 @@ export class TownScene extends Phaser.Scene {
     if (this.note) L.add(addText(this, 116, 226, this.note, { size: 'small', color: COLORS.accent }).setWordWrapWidth(352, true));
   }
 
+  /** 시설에 들어간다. 걷지 않고 골랐으면(바로 가기·시설 단추) 일행이 그 문 앞으로 옮겨 선다. */
   private open(f: Facility): void {
+    if (Math.abs(this.leaderX - this.doorX(f)) > 1) this.placeParty(this.doorX(f), this.facing);
     this.facility = f;
+    this.mode = 'facility';
     this.note = '';
     this.dice = null;
+    this.updateBack();
     this.redraw();
     void this.play(`facility.${this.townId}.${f}`);
+  }
+
+  private toStreet(): void {
+    this.mode = 'street';
+    this.note = '';
+    this.updateBack();
+    this.redraw();
   }
 
   private done(r: Result, okNote?: string): void {
@@ -238,17 +510,30 @@ export class TownScene extends Phaser.Scene {
     return `가방 ${this.save.journey.items[id] ?? 0}`;
   }
 
+  private facilityName(f: Facility): string {
+    const town = WORLD.towns[this.townId];
+    return f === 'smith' && town.smithName ? town.smithName : FACILITY_NAMES[f];
+  }
+
+  private signName(f: Facility): string {
+    const town = WORLD.towns[this.townId];
+    return f === 'smith' && town.smithName ? town.smithName : SIGN_NAMES[f];
+  }
+
   private drawSmith(): void {
     const town = WORLD.towns[this.townId];
-    this.title('대장간', '장착: 가방 또는 「동료 · 술법」 → 장비');
-    const staff = resourceOf(this.save, 'kelly', 'staff');
-    this.row(0, `지팡이 수리 — 지금 ${staff}/100${staff === 0 ? ' (금이 갔다)' : ''}`, formatMoney(ECONOMY.staffRepair), () => this.done(repairStaff(this.save), '지팡이를 고쳤다 — 금도 메웠다'));
+    this.title(this.facilityName('smith'), '장착: 가방 또는 「동료 · 술법」 → 장비');
+    const repair = town.smithRepair !== false;
+    if (repair) {
+      const staff = resourceOf(this.save, 'kelly', 'staff');
+      this.row(0, `지팡이 수리 — 지금 ${staff}/100${staff === 0 ? ' (금이 갔다)' : ''}`, formatMoney(ECONOMY.staffRepair), () => this.done(repairStaff(this.save), '지팡이를 고쳤다 — 금도 메웠다'));
+    }
     (town.smith ?? []).forEach((id, i) => {
       const def = GAME_DATA.items[id];
       const stats = Object.entries(def.stats ?? {})
         .map(([k, v]) => `${({ hp: 'HP', atk: '공격', def: '방어', mag: '술력', spd: '속도' } as Record<string, string>)[k]}${v > 0 ? '+' : ''}${v}`)
         .join(' ');
-      this.row(i + 1, `[${SLOT_NAMES[def.slot!]}] ${def.name} — ${stats}${def.notFor?.includes('kelly') ? ' (켈리 제외)' : ''}`, formatMoney(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다 — 가방에서 바로 입힐 수 있다`));
+      this.row(i + (repair ? 1 : 0), `[${SLOT_NAMES[def.slot!]}] ${def.name} — ${stats}${def.notFor?.includes('kelly') ? ' (켈리 제외)' : ''}`, formatMoney(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다 — 가방에서 바로 입힐 수 있다`));
     });
   }
 
