@@ -337,6 +337,7 @@ export class PartyScene extends Phaser.Scene {
     if (sk.gauge) parts.push('눈금');
     if (sk.measure) parts.push('계량');
     if (sk.summon) parts.push('요괴');
+    if (sk.humansOnly) parts.push('사람만');
     if (sk.elements) parts.push(sk.elements.map((e) => ELEMENT_NAMES[e]).join('+'));
     if (sk.cost?.staff !== undefined) parts.push('지팡이');
     if (sk.cost?.reagent) parts.push(`시약 ${sk.cost.reagent}`);

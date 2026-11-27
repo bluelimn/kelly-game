@@ -51,6 +51,8 @@ export interface StatusDef {
   stackable?: number;
   /** 소리가 흩어졌다 — 적은 「기술」을 쓸 수 없고, 준비하던 기술도 끊긴다 */
   silence?: boolean;
+  /** silence 로 준비가 끊길 때 알릴 까닭(없으면 「소리가 흩어져서」) */
+  silenceReason?: string;
   /** 이 상태인 쪽을 노린 타격이 빗나갈 확률(걸 때 정한 값이 있으면 그 값) — 니카의 빗나갈 확률 */
   evade?: number;
   /** 이 상태인 쪽의 타격이 「대박」(피해 ×2, 버팀 1 더)일 확률(걸 때 정한 값이 있으면 그 값) — 니카의 운 */
@@ -162,6 +164,8 @@ export interface SkillDef {
   target: 'enemy' | 'allEnemies' | 'self' | 'ally' | 'otherAlly' | 'allAllies' | 'none';
   /** 이 종류의 적만 고를 수 있다 */
   targetKind?: Kind;
+  /** 사람(무장·술사)만 고를 수 있다(오벨의 조항) */
+  humansOnly?: boolean;
   gauge?: boolean;
   measure?: boolean;
   effect: SkillEffect;
@@ -173,7 +177,10 @@ export interface SkillDef {
   curse?: boolean;
   /** 니카의 확률 버프 — 판돈 올리기를 받으면 확률(상태 값)·기간이 두 배 */
   luck?: boolean;
-  /** 오벨의 요괴 — 한 전투에 하나, 같은 요괴는 두 전투 연속으로 못 부른다 */
+  /**
+   * 오벨의 요괴. 같은 요괴는 한 전투에 한 번, 정기를 값으로 받는 요괴(청구 drained)끼리는 한 전투에 하나,
+   * 지난 전투에 부른 요괴는 이번 전투에 못 부른다.
+   */
   summon?: string;
   /** 린: 이 원소가 전장에 있어야 빌릴 수 있다 */
   elements?: Element[];
@@ -235,8 +242,8 @@ export type Weather = 'clear' | 'rain';
 export interface BattleOptions {
   /** 대기 동료(교대로 들어올 수 있다) */
   bench?: PartyMemberSetup[];
-  /** 지난 전투에 부른 요괴 */
-  lastSummon?: string | null;
+  /** 지난 전투에 부른 요괴들(이번 전투에는 못 부른다) */
+  lastSummons?: string[];
   /** 숲의 호의 단계(회유 +5%/단계) */
   favor?: number;
   /** 일행의 식량(먹이 내밀기에 쓴다). 없으면 3 */

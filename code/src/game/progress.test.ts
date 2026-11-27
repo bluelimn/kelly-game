@@ -63,14 +63,16 @@ describe('몸에 남는 것과 편성', () => {
   const line = (id: string, extra: Partial<SettlementLine>) =>
     ({ id, hp: 50, bench: false, lumps: 0, erosion: 0, offeringDebt: false, ...extra }) as SettlementLine;
 
-  it('혹은 그대로, 침식은 20 내려가고, 외상과 마지막 요괴는 다음 전투로 넘어간다', () => {
+  it('혹은 그대로, 침식은 20 내려가고, 외상과 지난 전투에 부른 요괴들은 다음 전투로 넘어간다(옛 저장본의 요괴 하나도 읽는다)', () => {
     const save = newSave();
-    carryOver(save, [line('bart', { lumps: 2 }), line('gosh', { erosion: 55 }), line('rin', { offeringDebt: true })], 'gulim');
+    carryOver(save, [line('bart', { lumps: 2 }), line('gosh', { erosion: 55 }), line('rin', { offeringDebt: true })], ['seogi', 'gulim']);
     expect(partySetup(save, ['bart'])[0].lumps).toBe(2);
     const again = normalize(JSON.parse(JSON.stringify(save)));
     expect(again.members.gosh.erosion).toBe(35);
     expect(again.members.rin.offeringDebt).toBe(true);
-    expect(again.lastSummon).toBe('gulim');
+    expect(again.lastSummons).toEqual(['seogi', 'gulim']);
+    expect(battleSetup(again).opts.lastSummons).toEqual(['seogi', 'gulim']);
+    expect(normalize({ ...JSON.parse(JSON.stringify(save)), lastSummons: undefined, lastSummon: 'eye' }).lastSummons).toEqual(['eye']);
     expect(normalize({ members: { bart: { exp: 0, equipped: [] } } }).members.bart.lumps).toBe(0);
   });
 

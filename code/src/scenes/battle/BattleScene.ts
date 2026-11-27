@@ -294,7 +294,7 @@ export class BattleScene extends Phaser.Scene {
       items: { ...this.battle.items },
       captured: [...this.battle.captured],
       backfires: { ...this.battle.stats.backfires },
-      summonUsed: this.battle.summonUsed,
+      summoned: [...this.battle.summoned],
       moneyLost: this.battle.moneyLost,
       carriedOff: this.battle.carriedOff,
       wreck: this.battle.stats.wreck,
@@ -1235,6 +1235,7 @@ export class BattleScene extends Phaser.Scene {
     if (c?.erosion) parts.push(`침식+${c.erosion}`);
     if (c?.hpPct) parts.push(`HP ${Math.round(c.hpPct * 100)}%`);
     if (sk.summon) parts.push('요괴');
+    if (sk.humansOnly) parts.push('사람만');
     if (sk.effect.backfire) parts.push(`되돌아옴 ${tenths(sk.effect.backfire)}`);
     if (sk.bill || sk.bills) parts.push('청구');
     return parts.join(' · ');

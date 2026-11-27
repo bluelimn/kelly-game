@@ -69,7 +69,7 @@ function fight(save: SaveData, encId: string, ctx: BattleContext, rng: Rng): { o
     items: { ...b.items },
     captured: [...b.captured],
     backfires: { ...b.stats.backfires },
-    summonUsed: b.summonUsed,
+    summoned: [...b.summoned],
     moneyLost: b.moneyLost,
     wreck: b.stats.wreck,
   };

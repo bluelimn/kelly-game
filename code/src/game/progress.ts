@@ -92,8 +92,8 @@ export interface SaveData {
   members: Record<string, MemberSave>;
   /** 출전 동료(최대 4명, 순서 = 자리) */
   formation: string[];
-  /** 지난 전투에 부른 요괴(같은 요괴를 연달아 못 부른다) */
-  lastSummon: string | null;
+  /** 지난 전투에 부른 요괴들(같은 요괴를 연달아 못 부른다) */
+  lastSummons: string[];
   journey: JourneyState;
 }
 
@@ -205,7 +205,7 @@ export function newSave(name = '켈리 일행', data: GameData = GAME_DATA): Sav
     updatedAt: Date.now(),
     members,
     formation: ['kelly'],
-    lastSummon: null,
+    lastSummons: [],
     journey: newJourney(),
   };
   for (const [id, def] of Object.entries(data.characters)) save.members[id].equipped = startEquip(save, id, def, 1, data);
@@ -440,7 +440,10 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
   }
   save.formation = save.formation.filter((id) => isJoined(save, id));
   if (!save.formation.length) save.formation = ['kelly'];
-  if (typeof rawSave.lastSummon === 'string') save.lastSummon = rawSave.lastSummon;
+  // 지난 전투에 부른 요괴: 예전 저장본은 하나(lastSummon), 지금은 여럿(lastSummons)
+  const legacy = (raw ?? {}) as { lastSummon?: unknown };
+  const summons = Array.isArray(rawSave.lastSummons) ? rawSave.lastSummons : typeof legacy.lastSummon === 'string' ? [legacy.lastSummon] : [];
+  save.lastSummons = strings(summons).filter((s) => Object.values(data.skills).some((sk) => sk.summon === s));
   return save;
 }
 
@@ -553,7 +556,7 @@ export function battleSetup(
     useWaterproof,
     opts: {
       bench: partySetup(save, bench, fresh),
-      lastSummon: save.lastSummon,
+      lastSummons: save.lastSummons,
       favor: favorStage(j.favor),
       food: fresh ? 3 : j.food,
       starving: !fresh && isStarving(save),
@@ -577,7 +580,7 @@ export function favorStage(favor: number): number {
  * 전투가 끝나면(이기든 지든 도망치든) 몸에 남는 것을 기록한다.
  * 혹은 그대로, 침식은 20 내려가고, 외상은 이번 전투에 새로 졌을 때만 남는다(지난 외상은 이번 첫 차례로 치렀다).
  */
-export function carryOver(save: SaveData, lines: SettlementLine[], summonUsed: string | null): void {
+export function carryOver(save: SaveData, lines: SettlementLine[], summoned: readonly string[]): void {
   for (const l of lines) {
     const m = save.members[l.id];
     if (!m) continue;
@@ -585,7 +588,7 @@ export function carryOver(save: SaveData, lines: SettlementLine[], summonUsed: s
     m.erosion = Math.max(0, l.erosion - EROSION.afterBattle);
     m.offeringDebt = l.offeringDebt;
   }
-  save.lastSummon = summonUsed;
+  save.lastSummons = [...summoned];
 }
 
 /** 이긴 전투의 경험치: 끝까지 서 있던 출전 동료는 전부, 대기석의 동료는 절반. 쓰러진 동료는 없다. */

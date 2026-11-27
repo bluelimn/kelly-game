@@ -189,6 +189,14 @@
     "summon": "eye",
     "effect": { "type": "status", "status": "watched", "statusRounds": 3, "selfStatus": { "status": "blurred", "rounds": 3 } }
   },
+  "obel_clause": {
+    "owner": "obel",
+    "name": "근거를 제시하십시오",
+    "desc": "요괴를 부르지 않는다. 사람 적(무장·술사) 하나에게 계약서를 들이밀고 조항을 끝까지 읽는다 — 2라운드 동안 「기술」을 쓸 수 없고 준비하던 기술도 끊기며, 공격이 30% 떨어진다. 짐승·요괴·쇠틀은 듣지 않는다. 값은 목 — 다음 라운드까지 요괴를 부를 수 없다.",
+    "target": "enemy",
+    "humansOnly": true,
+    "effect": { "type": "status", "status": "cited", "statusRounds": 2, "selfStatus": { "status": "hoarse", "rounds": 2 } }
+  },
   "obel_gulim": {
     "owner": "obel",
     "name": "굴림",

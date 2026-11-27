@@ -59,6 +59,8 @@
   "evasive": { "name": "빗나갈 확률", "short": "회피", "desc": "니카가 확률을 기울였다. 적의 공격이 확률로 빗나간다.", "evade": 0.25 },
   "nimble": { "name": "날램", "short": "날램", "desc": "작고 재빠르다. 노린 공격이 확률로 빗나간다. 좋은 상태라 걷어 낼 수 있다.", "evade": 0.3 },
   "gnawed": { "name": "갉힌 계약서", "short": "갉힘", "desc": "종이좀이 계약서를 갉았다. 요괴를 부를 수 없다.", "noSummon": true, "bad": true },
+  "cited": { "name": "조항에 걸림", "short": "조항", "desc": "오벨이 들이민 조항을 따지느라 「기술」을 쓸 수 없고 준비하던 기술도 끊긴다. 공격이 30% 떨어진다.", "silence": true, "silenceReason": "조항을 따지느라", "mods": { "atk": 0.7 }, "bad": true },
+  "hoarse": { "name": "목 쉼", "short": "목쉼", "desc": "조항을 끝까지 읽느라 목이 쉬었다. 부르는 말이 나오지 않아 요괴를 부를 수 없다.", "noSummon": true, "bad": true },
   "nibbled": { "name": "갉아 먹힘", "short": "갉힘", "desc": "종이좀 떼가 옷·끈·서류를 갉아 먹었다. 방어가 25% 떨어진다.", "mods": { "def": 0.75 }, "bad": true },
   "recoil": { "name": "폭파 반동", "short": "반동", "desc": "폭파의 반동으로 쓰러져 있다. 차례를 건너뛰고, 받는 피해가 20% 는다.", "skipTurn": true, "damageTaken": 1.2, "bad": true }
 }

@@ -644,7 +644,8 @@ export interface BattleSummary {
   items: Record<string, number>;
   captured: string[];
   backfires: Record<string, number>;
-  summonUsed: string | null;
+  /** 이 전투에서 부른 요괴들(다음 전투에는 못 부른다) */
+  summoned: string[];
   /** 도둑(추심대)에게 빼앗기고 돌려받지 못한 돈 */
   moneyLost?: number;
   /** 훔친 것을 들고 달아난 적이 가져간 식량·물건(이미 food·items에서 빠져 있다 — 알림용) */
@@ -702,7 +703,7 @@ export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext
   // 동료마다 제 레벨로 셈한다 — 지나온 곳의 쉬운 적은 레벨이 높은 동료에게 경험치를 조금만 준다.
   const expBy = won ? memberExp(save, s.lines, s.enemies) : {};
   const levelUps = Object.entries(expBy).flatMap(([id, n]) => (n > 0 ? grantExp(save, [id], n) : []));
-  carryOver(save, s.lines, s.summonUsed);
+  carryOver(save, s.lines, s.summoned);
   const report: BattleReport = {
     levelUps,
     expGainers: won ? shares.full : [],

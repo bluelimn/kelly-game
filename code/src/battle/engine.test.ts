@@ -322,18 +322,37 @@ describe('동료 넷의 술법', () => {
     expect(b.byId('e0').breakPts).toBe(GAME_DATA.enemies.ruin_bandit.break - 1);
   });
 
-  it('오벨의 요괴: 한 전투에 하나, 지난 전투에 부른 요괴는 못 부른다', () => {
-    const b = new Battle(encounter(['wisp'], []), fixed(0.5), GAME_DATA, [lv('obel', 1, ['obel_seogi', 'obel_eye'])], {
-      lastSummon: 'eye',
+  it('오벨의 요괴: 같은 요괴는 한 번, 정기 요괴(굴림·뚝새·쇠먹이·종이좀)끼리는 하나, 서기·눈은 따로 부른다. 지난 전투에 부른 요괴는 못 부른다', () => {
+    const b = new Battle(encounter(['wisp', 'wisp'], []), fixed(0.5), GAME_DATA, [lv('obel', 9, ['obel_seogi', 'obel_eye', 'obel_gulim', 'obel_ttuksae'])], {
+      lastSummons: ['eye'],
     });
     turnOf(b, 'obel');
     const obel = b.byId('obel');
     expect(b.skillCheck(obel, 'obel_eye').reason).toContain('연달아');
     b.submit({ type: 'skill', skill: 'obel_seogi', target: 'e0' });
-    expect(b.summonUsed).toBe('seogi');
     expect(b.byId('e0').statuses).toContainEqual(expect.objectContaining({ id: 'grabbed', value: 2 }));
     turnOf(b, 'obel');
-    expect(b.skillCheck(obel, 'obel_seogi').reason).toContain('하나만');
+    expect(b.skillCheck(obel, 'obel_seogi').reason).toContain('이미 부른');
+    expect(b.skillCheck(obel, 'obel_gulim').ok).toBe(true);
+    b.submit({ type: 'skill', skill: 'obel_gulim' });
+    expect(b.skillCheck(obel, 'obel_ttuksae').reason).toContain('정기');
+    expect(b.summoned).toEqual(['seogi', 'gulim']);
+  });
+
+  it('근거를 제시하십시오: 사람 적만 — 2R 기술 봉인·준비 끊기·공격 -30%, 오벨은 다음 라운드까지 요괴를 못 부른다', () => {
+    const beasts = new Battle(encounter(['wild_dog'], []), fixed(0.5), GAME_DATA, [lv('obel', 1, ['obel_clause'])]);
+    turnOf(beasts, 'obel');
+    expect(beasts.skillCheck(beasts.byId('obel'), 'obel_clause').reason).toContain('사람');
+
+    const b = new Battle(encounter(['zaflan_crossbow', 'wild_dog'], []), fixed(0.5), GAME_DATA, [lv('obel', 1, ['obel_clause', 'obel_seogi'])]);
+    turnOf(b, 'obel');
+    const obel = b.byId('obel');
+    expect(b.enemyTargets(obel, 'obel_clause').map((c) => c.id)).toEqual(['e0']);
+    const before = b.effStat(b.byId('e0'), 'atk');
+    b.submit({ type: 'skill', skill: 'obel_clause', target: 'e0' });
+    expect(b.byId('e0').statuses).toContainEqual(expect.objectContaining({ id: 'cited', rounds: 2 }));
+    expect(b.effStat(b.byId('e0'), 'atk')).toBeLessThan(before);
+    expect(b.skillCheck(obel, 'obel_seogi').reason).toContain('목이 쉬었다');
   });
 
   it('굴림: 동료가 모두 엎드리고, 다음 라운드 시작에 적 전체를 친다', () => {
@@ -751,7 +770,7 @@ describe('완주', () => {
         const size = 1 + Math.floor(pickRng() * 4);
         const b = new Battle(enc, mulberry32(seed), GAME_DATA, order.slice(0, size).map(setupOf), {
           bench: order.slice(size).map(setupOf),
-          lastSummon: seed % 3 === 0 ? 'seogi' : null,
+          lastSummons: seed % 3 === 0 ? ['seogi'] : [],
         });
         let steps = 0;
         while (!b.outcome) {

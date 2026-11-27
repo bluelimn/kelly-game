@@ -93,6 +93,12 @@ export const CAPTURE = { base: 0.5, perMissingHp: 0.4, max: 0.95 } as const;
 export const DELAY_PILL = { rounds: 2, interest: 1.5 } as const;
 
 /**
+ * 오벨의 요괴: 같은 요괴는 한 전투에 한 번. 정기(이 청구서)를 값으로 받는 요괴(굴림·뚝새·쇠먹이·종이좀)끼리는 한 전투에 하나 —
+ * 원작 「한 장에 둘 이상 부르지 않는다, 정기가 바닥나면 오벨이 이튿날 걷지 못한다」. 서기(기억)·눈·홀림불(시력)은 따로 부를 수 있다.
+ */
+export const SUMMON = { drainStatus: 'drained' } as const;
+
+/**
  * 적 레벨: 싸우는 곳의 지역 레벨(이야기 진행에 따라 정해 둔다) + 전투 보정(보스전 +1·+2) + 적 보정(우두머리 +1), 적마다 최소 레벨이 있다.
  * 동료 레벨과는 상관없다 — 레벨을 올리면 쉬워지고, 지나온 곳은 쉬운 대신 경험치가 적다.
  * 능력치는 레벨 1 수치에서 레벨마다 HP +12%, 공격 +10%, 방어 +7%, 속도 +0.6. 경험치는 레벨마다 +20%.
@@ -211,8 +217,8 @@ export class Battle {
   /** 대기석 */
   readonly bench: Combatant[];
   readonly enemies: Combatant[];
-  /** 이번 전투에서 부른 요괴 */
-  summonUsed: string | null = null;
+  /** 이번 전투에서 부른 요괴(부른 순서) */
+  readonly summoned: string[] = [];
   /** 일행의 식량(전투 중 먹이 내밀기에 쓴다) */
   food: number;
   /** 가방에서 전투에 쓸 수 있는 도구(쓰면 준다) */
@@ -242,7 +248,7 @@ export class Battle {
   private fleeFails = 0;
   private sharedRound = 0;
   private readonly startLumps = new Map<string, number>();
-  private readonly lastSummon: string | null;
+  private readonly lastSummons: readonly string[];
   private readonly favor: number;
   private readonly fields = new Map<string, { until: number; power: number; from: string }>();
   private strikes: Array<{ round: number; from: string; def: StrikeDef; value: number }> = [];
@@ -269,7 +275,7 @@ export class Battle {
     this.party = members.map((m) => this.makePartyMember(m));
     this.bench = (opts.bench ?? []).map((m) => this.makePartyMember(m));
     for (const p of this.members) this.startLumps.set(p.id, p.lumps);
-    this.lastSummon = opts.lastSummon ?? null;
+    this.lastSummons = [...(opts.lastSummons ?? [])];
     this.favor = opts.favor ?? 0;
     const total: Record<string, number> = {};
     for (const id of encounter.enemies) total[id] = (total[id] ?? 0) + 1;
@@ -435,10 +441,8 @@ export class Battle {
       return { ok: false, reason: `이 전장에는 ${missing.map((e) => ELEMENT_NAMES[e]).join('·')}이 없다 — 있는 것만 빌린다` };
     }
     if (sk.summon) {
-      if (this.summonUsed) return { ok: false, reason: '요괴는 한 전투에 하나만 부른다' };
-      if (this.lastSummon === sk.summon) return { ok: false, reason: '지난 전투에 부른 요괴다 — 두 전투 연달아 부를 수 없다' };
-      if (this.contractsWet) return { ok: false, reason: '비에 계약서가 젖었다 — 방수 먹임이 있어야 부를 수 있다' };
-      if (this.hasFlag(actor, 'noSummon')) return { ok: false, reason: '종이좀이 계약서를 갉았다 — 조항이 읽히지 않는다' };
+      const block = this.summonBlock(actor, sk);
+      if (block) return { ok: false, reason: block };
     }
     if (sk.target === 'otherAlly' && this.allyCandidates(actor, sk).length === 0) {
       return {
@@ -449,9 +453,33 @@ export class Battle {
     if (sk.target === 'enemy' && this.enemyTargets(actor, skillId).length === 0) {
       if (sk.effect.type === 'pacify') return { ok: false, reason: '돌려보낼 수 있는 짐승이 없다' };
       if (sk.targetKind) return { ok: false, reason: `${this.data.kinds[sk.targetKind].name}이 없다` };
+      if (sk.humansOnly) return { ok: false, reason: '조항을 들을 사람(무장·술사)이 없다 — 짐승·요괴·쇠틀은 계약서를 읽지 않는다' };
       return { ok: false, reason: '칠 수 있는 적이 없다' };
     }
     return { ok: true };
+  }
+
+  /** 정기를 값으로 받는 요괴인가(굴림·뚝새·쇠먹이·종이좀) */
+  private drains(sk: SkillDef): boolean {
+    return sk.bill?.status === SUMMON.drainStatus;
+  }
+
+  /** 이 요괴를 지금 부를 수 없는 까닭(부를 수 있으면 null) */
+  private summonBlock(actor: Combatant, sk: SkillDef): string | null {
+    const id = sk.summon!;
+    if (this.summoned.includes(id)) return '이 전투에 이미 부른 요괴다 — 같은 요괴는 한 번만 부른다';
+    if (this.drains(sk) && this.summoned.some((s) => this.drains(this.summonSkill(s)))) {
+      return '정기를 받는 요괴(굴림·뚝새·쇠먹이·종이좀)는 한 전투에 하나만 — 더 부르면 오벨이 걷지 못한다';
+    }
+    if (this.lastSummons.includes(id)) return '지난 전투에 부른 요괴다 — 두 전투 연달아 부를 수 없다';
+    if (this.contractsWet) return '비에 계약서가 젖었다 — 방수 먹임이 있어야 부를 수 있다';
+    const stop = actor.statuses.map((s) => this.data.statuses[s.id]).find((d) => d?.noSummon);
+    if (stop) return stop.desc;
+    return null;
+  }
+
+  private summonSkill(summon: string): SkillDef {
+    return Object.values(this.data.skills).find((s) => s.summon === summon)!;
   }
 
   /** 적 하나를 고르는 명령의 대상 후보(공격은 'attack'). */
@@ -459,6 +487,7 @@ export class Battle {
     const sk = this.data.skills[skillId];
     let foes = this.living('enemy');
     if (sk?.targetKind) foes = foes.filter((e) => e.kind === sk.targetKind);
+    if (sk?.humansOnly) foes = foes.filter((e) => this.isHuman(e));
     if (sk?.effect.type === 'pacify') foes = foes.filter((e) => !e.noPacify);
     if (actor.noHumans && sk?.effect.type === 'damage') foes = foes.filter((e) => !this.isHuman(e));
     return foes;
@@ -937,7 +966,7 @@ export class Battle {
     }
     let powerMul = sk.measure ? this.applyMeasure(actor, measure ?? 'hasty', ev) : 1;
     if (sk.summon) {
-      this.summonUsed = sk.summon;
+      this.summoned.push(sk.summon);
       ev.push({ t: 'summon', who: actor.id, summon: sk.summon });
     }
     powerMul *= this.payCosts(actor, sk, gauge, ev);
@@ -1639,7 +1668,7 @@ export class Battle {
     ev.push({ t: 'statusOn', who: c.id, status: id, rounds });
     // 소리가 흩어지면 적은 준비하던 기술을 놓치고, 이번 라운드에 쓰려던 기술도 못 쓴다.
     if (def.silence && c.side === 'enemy') {
-      this.loseCharge(c, '소리가 흩어져서', ev);
+      this.loseCharge(c, def.silenceReason ?? '소리가 흩어져서', ev);
       if (c.intent?.skill) c.intent = null;
     }
   }
@@ -1785,8 +1814,14 @@ export class Battle {
           ev.push({ t: 'steal', who: e.id, what: 'contract', item: 'contract', amount: 1 });
           return;
         }
-        const obel = this.livingMembers().find((p) => p.skills.some((s) => this.data.skills[s]?.summon));
-        if (!obel || this.summonUsed) break;
+        // 오벨이 아직 부를 요괴가 남아 있을 때만 계약서를 갉는다.
+        const obel = this.livingMembers().find((p) =>
+          p.skills.some((s) => {
+            const d = this.data.skills[s];
+            return !!d?.summon && !this.summonBlock(p, d);
+          }),
+        );
+        if (!obel) break;
         ev.push({ t: 'steal', who: e.id, what: 'gnaw', amount: 0 });
         this.addStatus(obel, 'gnawed', 2, undefined, ev);
         return;

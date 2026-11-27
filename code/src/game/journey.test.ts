@@ -47,7 +47,7 @@ function summary(save: ReturnType<typeof newSave>, over: Partial<BattleSummary>)
     maxResources: { ...GAME_DATA.characters[id].resources },
     cracked: false,
   }));
-  return { encounter: 'm1_dogs', outcome: 'win', lines, exp: 0, enemies: [], food: save.journey.food, items: {}, captured: [], backfires: {}, summonUsed: null, ...over };
+  return { encounter: 'm1_dogs', outcome: 'win', lines, exp: 0, enemies: [], food: save.journey.food, items: {}, captured: [], backfires: {}, summoned: [], ...over };
 }
 
 describe('돈과 상점', () => {
