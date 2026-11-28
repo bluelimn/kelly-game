@@ -50,6 +50,8 @@ export const ECONOMY = {
   maxQuests: 3,
   gamblePlays: 3,
   gambleBets: [10, 20, 30, 40, 50],
+  /** 채집으로 먹을 것을 줍는 것은 식량이 이 수 이하일 때만 */
+  gatherFoodMax: 5,
   /** 숲의 호의 1단계부터 습격 -10% */
   favorEncounterCut: 0.1,
   /** 하루에 걸을 수 있는 칸. 다 걸으면 강행군 한 칸(전원 피로 +1)까지만 더 간다. */
@@ -344,16 +346,23 @@ export function craft(save: SaveData, recipeId: string): Result {
   return OK;
 }
 
-/** 채집: 노드마다 하루에 한 번. 숲의 호의 2단계부터 하나 더. */
+/**
+ * 채집: 노드마다 하루에 한 번. 숲의 호의 2단계부터 하나 더.
+ * 먹을 것은 식량이 ECONOMY.gatherFoodMax(5) 이하일 때만 줍는다(넉넉할 때 쌓아 두지 못하게). 고철·약초 같은 재료는 언제든.
+ */
 export function gather(save: SaveData, rng: Rng): Result {
   const j = save.journey;
   const node = WORLD.map.nodes[j.node];
   if (!node.gather) return fail('여기에는 캘 것이 없다');
   if (j.gathered[j.node] === j.day) return fail('오늘은 이미 캤다 — 하루를 쉬어야 다시 자란다');
+  const plenty = j.food > ECONOMY.gatherFoodMax;
+  const kinds = Object.keys(node.gather).filter((id) => !(plenty && id === 'food'));
+  if (!kinds.length) return fail(`식량이 넉넉하다(${j.food}) — 먹을 것은 식량이 ${ECONOMY.gatherFoodMax} 이하일 때만 줍는다`);
   j.gathered[j.node] = j.day;
   const bonus = favorStage(j.favor) >= 2 ? 1 : 0;
   const got: string[] = [];
-  for (const [id, [lo, hi]] of Object.entries(node.gather)) {
+  for (const id of kinds) {
+    const [lo, hi] = node.gather[id];
     const n = lo + Math.floor(rng() * (hi - lo + 1)) + bonus;
     // 'food' 는 나무 열매·풀뿌리 — 바로 일행 식량이 된다.
     if (id === 'food') {
@@ -365,7 +374,8 @@ export function gather(save: SaveData, rng: Rng): Result {
     got.push(`${GAME_DATA.items[id].name} ${n}`);
   }
   log(save, `채집(${node.name}): ${got.join(', ')}`);
-  return { ok: true, note: `캤다 — ${got.join(', ')}${bonus ? ' (숲의 호의 +1)' : ''}` };
+  const skipped = plenty && 'food' in node.gather ? ` · 식량이 넉넉해 먹을 것은 줍지 않았다(${ECONOMY.gatherFoodMax} 이하일 때)` : '';
+  return { ok: true, note: `캤다 — ${got.join(', ')}${bonus ? ' (숲의 호의 +1)' : ''}${skipped}` };
 }
 
 // ───────── 의뢰 ─────────

@@ -11,6 +11,7 @@ import {
   equipGear,
   formatMoney,
   gamble,
+  gather,
   itemVisible,
   moveTo,
   neighbors,
@@ -119,6 +120,23 @@ describe('돈과 상점', () => {
     const loaded = normalize(old);
     expect(loaded.members.gosh.gear).toEqual({});
     expect(loaded.journey.items.leatherVest).toBe(1);
+  });
+
+  it('채집: 먹을 것은 식량이 5 이하일 때만 줍고, 고철·약초 같은 재료는 언제든 줍는다', () => {
+    const save = newVeteranSave();
+    save.journey.node = 'corridor_edge';
+    save.journey.food = 6;
+    expect(gather(save, fixed(0))).toMatchObject({ ok: false, reason: expect.stringContaining('넉넉') });
+    save.journey.food = 5;
+    expect(gather(save, fixed(0)).ok).toBe(true);
+    expect(save.journey.food).toBe(6);
+
+    save.journey.node = 'scrap_basin';
+    save.journey.food = 8;
+    const scrap = save.journey.items.scrap ?? 0;
+    expect(gather(save, fixed(0))).toMatchObject({ ok: true, note: expect.stringContaining('먹을 것은 줍지 않았다') });
+    expect(save.journey.food).toBe(8);
+    expect(save.journey.items.scrap).toBe(scrap + 1);
   });
 
   it('조합대: 시약 정제는 시약 3개가 다 들어갈 자리가 있을 때만 — 고철만 사라지는 일이 없다', () => {
