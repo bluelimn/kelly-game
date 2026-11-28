@@ -19,6 +19,7 @@ import gen_illust  # noqa: E402
 import gen_m2  # noqa: E402
 import gen_m4  # noqa: E402
 import gen_m4_bg  # noqa: E402
+import gen_m7  # noqa: E402
 import gen_party  # noqa: E402
 import gen_portraits  # noqa: E402
 import gen_towns  # noqa: E402
@@ -28,9 +29,11 @@ STEPS = [
     ('전투 그림', gen_battle.build),
     ('M2 전투 그림(동료·적·요괴)', gen_m2.build),
     ('M4 전투 그림(적·가브릴·수레·종이좀)', gen_m4.build),
+    ('M7 전투 그림(나루터·늪 짐승·징발대·저울 수레)', gen_m7.build_sprites),
     ('전투 동작 프레임(공격·술법·피격·쓰러짐·걷기)', gen_anims.build),
     ('전투 배경(코드)', gen_bg.build),
     ('M4 배경(코드)', gen_m4_bg.build),
+    ('M7 배경(코드: 나루터·옛길 늪·모라 둑)', gen_m7.build_backgrounds),
     ('마을 거리(걷는 마을)', gen_towns.build),
     ('효과·UI', gen_fx.build),
     ('원작 삽화 변환', gen_illust.build),

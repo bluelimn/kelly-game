@@ -14,6 +14,10 @@ import {
   gamble,
   gambleOdds,
   itemVisible,
+  laundry,
+  laundryCheck,
+  laundryLearned,
+  LAUNDRY,
   priceOf,
   questsOfTown,
   recipesShown,
@@ -34,6 +38,7 @@ import { playLines } from '../ui/dialogue';
 import { josa } from '../ui/josa';
 import { bannedText, fitText, statText } from '../ui/gear';
 import { drawJourneyBar, drawJourneyNav } from '../ui/journey';
+import { playLaundry } from '../ui/laundry';
 import { addPanel } from '../ui/panel';
 import { addText } from '../ui/text';
 import { fitCamera } from '../viewport';
@@ -46,6 +51,7 @@ const FACILITY_NAMES: Record<Facility, string> = {
   board: '의뢰소',
   gamble: '도박장',
   craft: '조합대(바르트)',
+  laundry: '빨래터',
 };
 
 const SLOT_NAMES = { weapon: '무기', armor: '옷', accessory: '장신구' } as const;
@@ -59,6 +65,7 @@ const SIGN_NAMES: Record<Facility, string> = {
   board: '의뢰소',
   gamble: '도박장',
   craft: '조합대',
+  laundry: '빨래터',
 };
 const SIGN_COLOR = '#f2e4c4';
 
@@ -421,6 +428,9 @@ export class TownScene extends Phaser.Scene {
       case 'craft':
         this.drawCraft();
         break;
+      case 'laundry':
+        this.drawLaundry();
+        break;
     }
     if (this.note) L.add(addText(this, 116, 226, this.note, { size: 'small', color: COLORS.accent }).setWordWrapWidth(352, true));
   }
@@ -512,11 +522,13 @@ export class TownScene extends Phaser.Scene {
 
   private facilityName(f: Facility): string {
     const town = WORLD.towns[this.townId];
+    if (town.names?.[f]) return town.names[f]!;
     return f === 'smith' && town.smithName ? town.smithName : FACILITY_NAMES[f];
   }
 
   private signName(f: Facility): string {
     const town = WORLD.towns[this.townId];
+    if (town.names?.[f]) return town.names[f]!;
     return f === 'smith' && town.smithName ? town.smithName : SIGN_NAMES[f];
   }
 
@@ -548,7 +560,7 @@ export class TownScene extends Phaser.Scene {
 
   private drawInn(): void {
     const town = WORLD.towns[this.townId];
-    this.title('여관', `1박 ${formatMoney(town.innPrice)}`);
+    this.title(this.facilityName('inn'), `1박 ${formatMoney(town.innPrice)}`);
     this.row(0, '묵는다 — 전원 HP 가득, 피로·침식 0, 하루가 지나고 걸음이 다시 찬다', formatMoney(town.innPrice), () => this.done(rest(this.save, this.townId, Math.random)));
     const broke = this.save.journey.money < town.innPrice;
     this.row(1, `성 밖 노숙 — 돈이 모자랄 때만. 식량 ${campFoodCost(this.save)}로 HP +${Math.round(ECONOMY.campHeal * 100)}%, 하루가 지난다`, broke ? '노숙' : '돈이 있다', () => this.done(camp(this.save, Math.random)), { disabled: !broke });
@@ -575,7 +587,7 @@ export class TownScene extends Phaser.Scene {
   private drawBoard(): void {
     const j = this.save.journey;
     const obelNote = isJoined(this.save, 'obel') ? ' · 오벨 출전 시 보수 +20%' : '';
-    this.title('의뢰소', `받은 의뢰 ${Object.keys(j.quests).length}/${ECONOMY.maxQuests}${obelNote}`);
+    this.title(this.facilityName('board'), `받은 의뢰 ${Object.keys(j.quests).length}/${ECONOMY.maxQuests}${obelNote}`);
     const quests = questsOfTown(this.townId, this.save);
     quests.forEach((id, i) => {
       const q = WORLD.quests[id];
@@ -652,5 +664,40 @@ export class TownScene extends Phaser.Scene {
     if (recipes.includes('r_waterproof')) {
       this.layer.add(addText(this, 116, 66 + recipes.length * 17 + 8, '방수 먹임: 비 오는 날 전투마다 하나씩 저절로 써서 오벨의 계약서가 젖지 않는다.', { size: 'small', color: COLORS.dim }).setWordWrapWidth(352, true));
     }
+  }
+
+  /** 빨래터(소아레): 켈리가 홑이불 세 장을 「살짝」 두드린다 — 하루 한 번 품삯. */
+  private drawLaundry(): void {
+    const j = this.save.journey;
+    this.title('빨래터 — 홑이불 세 장', `깨끗이 빤 홑이불 ${j.laundryClean}장`);
+    const lines = [
+      `힘 눈금 1~6. 바늘이 1~3(살짝)에 있을 때 내리치면 깨끗이 — 한 장 ${formatMoney(LAUNDRY.pay)}, 셋 다면 +${formatMoney(LAUNDRY.allBonus)}.`,
+      `4는 홑이불이 반쪽(품삯 없음), 5~6은 방망이가 갈라져 그날 일이 끝난다(방망이 값 ${formatMoney(LAUNDRY.paddle)}).`,
+      laundryLearned(this.save)
+        ? '켈리가 「살짝」을 조금 익혔다 — 바늘이 아래쪽에 더 머문다.'
+        : `깨끗이 ${LAUNDRY.learnAt}장을 넘기면 켈리가 「살짝」을 조금 익힌다.`,
+    ];
+    lines.forEach((t, i) => this.layer.add(addText(this, 116, 62 + i * 26, t, { size: 'small', color: i === 2 ? COLORS.dim : COLORS.silver }).setWordWrapWidth(352, true)));
+    const check = laundryCheck(this.save);
+    this.layer.add(
+      addButton(this, 290, 158, check.ok ? '방망이를 든다' : '오늘 빨래는 끝났다', () => void this.doLaundry(), {
+        width: 180,
+        height: 22,
+        highlight: check.ok,
+        disabled: !check.ok,
+        onDisabledTap: () => this.done(check),
+      }),
+    );
+  }
+
+  private async doLaundry(): Promise<void> {
+    const check = laundryCheck(this.save);
+    if (!check.ok) return this.done(check);
+    const hits = await playLaundry(this, { learned: laundryLearned(this.save) });
+    if (!hits || !this.scene.isActive()) return;
+    const r = laundry(this.save, hits);
+    this.done(r);
+    if (r.ok && r.note2) this.note = `${this.note}${this.note ? ' · ' : ''}${r.note2}`;
+    this.redraw();
   }
 }

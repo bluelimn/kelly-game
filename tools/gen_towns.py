@@ -1,4 +1,4 @@
-"""마을 거리: 옆에서 보는 걷는 마을(타르실·로엔·실베인).
+"""마을 거리: 옆에서 보는 걷는 마을(타르실·로엔·실베인·소아레).
 
 data/towns.json 의 street(폭·대문 자리·시설마다 문 자리)를 읽어 건물을 문 자리에 맞춰 그린다 — 게임(TownScene)도 같은 자리를
 쓰므로 자리를 바꾸면 이 스크립트를 다시 돌린다. 간판은 판자만 그리고 글씨는 게임이 그 위에 쓴다(STREET.signY = SIGN_Y).
@@ -586,6 +586,261 @@ def sylvain_props(img, d, s, width, doors, rnd):
     mist(img, 248, 266, (196, 214, 204), 22, rnd, blobs=14)
 
 
+# ───────── 소아레(물 위 장대 집 마을, 린의 고향) ─────────
+
+BEAD_COLORS = ((146, 196, 232), (172, 212, 150), (236, 226, 200), (206, 96, 80), (240, 200, 90))
+
+
+def hall(img, d, cx, s, rnd):
+    """마을의 청: 벽 없이 기둥과 큰 초가 지붕만 있는 넓은 마루 — 외는 이들이 모이는 곳. 기둥 하나에 알림 판."""
+    x0, x1 = cx - 52, cx + 52
+    floor_y, eave = BASE - 12, 124
+    # 벽이 없어 뒤 물이 비친다: 지붕 그늘만 옅게 드리운다
+    over = Image.new('RGBA', img.size, (0, 0, 0, 0))
+    ImageDraw.Draw(over).rectangle([x0 + 2, eave, x1 - 2, floor_y], fill=(46, 40, 34, 120))
+    img.paste(Image.alpha_composite(img.convert('RGBA'), over).convert('RGB'))
+    d.line([(x0 + 2, floor_y - 9), (x1 - 2, floor_y - 9)], fill=shade(s.wood, 0.8), width=2)
+    for x in range(x0 + 8, x1 - 4, 9):
+        d.line([(x, floor_y - 8), (x, floor_y)], fill=shade(s.wood, 0.8))
+    # 마루와 그 밑 기둥·디딤판
+    d.rectangle([x0 - 2, floor_y, x1 + 2, floor_y + 3], fill=shade(s.wood, 1.2))
+    d.line([(x0 - 2, floor_y + 4), (x1 + 2, floor_y + 4)], fill=shade(s.wood, 0.6))
+    for x in range(x0, x1, 13):
+        d.rectangle([x, floor_y + 5, x + 2, BASE], fill=shade(s.wood, 0.7))
+    for k in range(2):
+        d.rectangle([cx - 12 + k * 2, floor_y + 5 + k * 3, cx + 11 - k * 2, floor_y + 7 + k * 3], fill=shade(s.wood, 1.1 - k * 0.1))
+    # 마루 위 방석과 낮은 상, 매단 등
+    for x in (x0 + 12, x0 + 30, x1 - 34, x1 - 16):
+        d.ellipse([x, floor_y - 3, x + 9, floor_y + 1], fill=rnd.choice(((150, 90, 70), (110, 130, 90), (170, 150, 100))))
+    d.rectangle([cx - 10, floor_y - 6, cx + 10, floor_y - 4], fill=s.wood)
+    d.line([(cx - 8, floor_y - 4), (cx - 8, floor_y)], fill=s.wood)
+    d.line([(cx + 8, floor_y - 4), (cx + 8, floor_y)], fill=s.wood)
+    # 기둥, 처마 보, 간판 다는 보
+    for x in (x0, x0 + 33, x1 - 36, x1 - 3):
+        d.rectangle([x, eave, x + 3, floor_y], fill=s.wood)
+        d.line([(x + 3, eave), (x + 3, floor_y)], fill=shade(s.wood, 0.65))
+    d.rectangle([x0 - 4, eave - 2, x1 + 4, eave + 2], fill=shade(s.wood, 0.85))
+    d.line([(cx - 30, SIGN_Y - 14), (cx + 30, SIGN_Y - 14)], fill=shade(s.wood, 0.85), width=2)
+    roof(d, x0 - 4, x1 + 4, eave - 34, eave - 2, s.roof, s.roof_style, rnd, over=10)
+    # 지붕 꼭대기 장식 끈과 구슬
+    d.line([(cx - 8, eave - 36), (cx + 8, eave - 36)], fill=shade(s.roof, 0.6), width=2)
+    for i, x in enumerate(range(x0 + 6, x1, 12)):
+        d.line([(x, eave + 3), (x, eave + 9)], fill=(80, 70, 60))
+        d.point((x, eave + 10), fill=BEAD_COLORS[i % len(BEAD_COLORS)])
+    lantern(img, d, x0 + 18, eave + 14, (240, 200, 120), glow=5)
+    lantern(img, d, x1 - 20, eave + 14, (240, 200, 120), glow=5)
+    # 알림 판(의뢰): 왼쪽 기둥
+    px0, py0 = x0 + 6, floor_y - 30
+    d.rectangle([px0, py0, px0 + 18, py0 + 20], fill=(96, 70, 46), outline=(60, 44, 30))
+    for _ in range(4):
+        x, y = rnd.randint(px0 + 2, px0 + 10), rnd.randint(py0 + 2, py0 + 11)
+        d.rectangle([x, y, x + 6, y + 7], fill=rnd.choice(((226, 218, 196), (210, 200, 176))))
+
+
+def laundry(img, d, cx, s, rnd):
+    """빨래터: 물가로 낸 너른 빨래 마루. 장대 사이 줄에 마르는 홑청, 빨래 돌판, 함지, 기대 세운 방망이."""
+    x0, x1 = cx - 50, cx + 50
+    # 물로 내려가는 마루(뒤쪽, 물 위)
+    d.rectangle([x0 - 4, BASE - 16, x1 + 4, BASE - 13], fill=shade(s.wood, 1.1))
+    for x in range(x0, x1 + 1, 12):
+        d.rectangle([x, BASE - 13, x + 2, BASE], fill=shade(s.wood, 0.6))
+    for x in (x0 + 40, x0 + 46):
+        d.line([(x, BASE - 16), (x + 4, BASE - 4)], fill=shade(s.wood, 0.9), width=2)
+    # 장대 둘, 빨랫줄, 간판 보
+    for x in (x0 + 2, x1 - 5):
+        d.rectangle([x, 98, x + 3, BASE], fill=s.wood)
+        d.line([(x + 3, 98), (x + 3, BASE)], fill=shade(s.wood, 0.65))
+        d.ellipse([x - 1, 94, x + 4, 99], fill=shade(s.wood, 1.2))
+    pts = [(x0 + 5 + (x1 - x0 - 10) * t / 12, 106 + 6 * math.sin(math.pi * t / 12)) for t in range(13)]
+    d.line(pts, fill=(70, 62, 56))
+    for i, t in enumerate((1, 3, 5, 7, 9, 11)):
+        px, py = pts[t]
+        c = ((228, 226, 214), (170, 196, 214), (214, 190, 120), (236, 232, 220), (160, 112, 96), (200, 214, 196))[i]
+        h = rnd.randint(18, 24)
+        w = rnd.randint(9, 12)
+        d.rectangle([px - w // 2, py, px + w // 2, py + h], fill=c)
+        d.line([(px - w // 2 + 2, py + 1), (px - w // 2 + 2, py + h)], fill=shade(c, 0.86))
+        d.line([(px - w // 2, py + h), (px + w // 2, py + h)], fill=shade(c, 0.78))
+        d.line([(px - 1, py - 1), (px + 1, py - 1)], fill=(110, 90, 70))
+    d.line([(x0 + 2, SIGN_Y - 14), (x1 - 2, SIGN_Y - 14)], fill=shade(s.wood, 0.85), width=2)
+    # 빨래 돌판 셋, 함지, 바구니, 방망이
+    for x in (x0 + 4, x0 + 30, x1 - 26):
+        d.polygon([(x, BASE - 6), (x + 22, BASE - 8), (x + 24, BASE), (x - 2, BASE)], fill=(150, 150, 140), outline=(96, 96, 92))
+        d.line([(x + 2, BASE - 6), (x + 20, BASE - 8)], fill=(186, 186, 176))
+    for x, c in ((x0 + 10, (226, 224, 210)), (x1 - 18, (170, 196, 214))):
+        d.rectangle([x, BASE - 10, x + 6, BASE - 7], fill=c)
+    tub = (cx - 9, BASE - 14)
+    d.rounded_rectangle([tub[0], tub[1], tub[0] + 18, tub[1] + 12], radius=3, fill=(128, 94, 60), outline=(70, 50, 34))
+    d.line([(tub[0], tub[1] + 4), (tub[0] + 18, tub[1] + 4)], fill=(70, 66, 64))
+    d.rectangle([tub[0] + 2, tub[1] + 1, tub[0] + 16, tub[1] + 2], fill=(150, 178, 186))
+    d.ellipse([cx + 14, BASE - 12, cx + 30, BASE], fill=(176, 150, 96), outline=(120, 96, 58))
+    for x in range(cx + 16, cx + 29, 3):
+        d.line([(x, BASE - 11), (x, BASE - 1)], fill=(150, 124, 76))
+    d.rectangle([cx + 17, BASE - 15, cx + 27, BASE - 11], fill=(214, 190, 120))
+    for k, x in enumerate((x1 - 10, x1 - 6)):
+        d.line([(x, BASE - 2), (x + 3, BASE - 24 + k * 2)], fill=(176, 140, 96), width=2)
+        d.line([(x + 3, BASE - 24 + k * 2), (x + 4, BASE - 28 + k * 2)], fill=(120, 90, 60), width=1)
+
+
+FACILITY_DRAW['laundry'] = laundry
+
+
+def boatwright(img, d, cx, s, rnd):
+    """소아레 공방: 배 짓는 헛간 — 활짝 트인 칸 안에 늑골이 드러난 짓다 만 배, 기대 세운 노와 널빤지, 밧줄 사리."""
+    x0, x1 = cx - 50, cx + 50
+    top = BASE - 80
+    color = s.walls[0]
+    wall(d, (x0, top, x1, BASE), color, rnd, 'plank')
+    d.rectangle([x0, top, x1, top + 3], fill=shade(color, 0.7))
+    roof(d, x0, x1, top - 26, top, s.roof, s.roof_style, rnd)
+    # 트인 칸(안은 어둡고 등불 빛)
+    bx0, bx1, by0 = x0 + 10, x1 - 10, top + 20
+    d.rectangle([bx0 - 2, by0 - 2, bx1 + 2, BASE], fill=s.frame)
+    d.rectangle([bx0, by0, bx1, BASE], fill=shade(color, 0.36))
+    glow(img, cx - 20, by0 + 14, 18, (230, 170, 90), 40)
+    d = ImageDraw.Draw(img)
+    for i, x in enumerate(range(bx0 + 6, bx1 - 4, 10)):
+        d.line([(x, by0 + 4), (x, by0 + 14 + (i % 2) * 4)], fill=(120, 116, 110), width=2)
+    # 짓다 만 배: 받침대 위, 오른쪽이 이물
+    hull = [(bx0 - 4, BASE - 24), (bx1 + 8, BASE - 30), (bx1 + 2, BASE - 20), (bx1 - 10, BASE - 13), (bx0 + 8, BASE - 12), (bx0 - 2, BASE - 17)]
+    d.polygon(hull, fill=(148, 112, 72))
+    d.line(hull[:2], fill=(176, 140, 96), width=2)
+    for y in (BASE - 20, BASE - 16):
+        d.line([(bx0, y), (bx1, y - 3)], fill=(116, 86, 56))
+    for x in range(bx0 + 2, bx1 + 4, 7):
+        t = (x - bx0) / (bx1 - bx0)
+        d.line([(x, BASE - 25 - round(5 * t)), (x, BASE - 37 - round(6 * t))], fill=(134, 100, 64), width=2)
+    d.polygon([(bx0 + 30, BASE - 24), (bx1 - 2, BASE - 29), (bx1 - 2, BASE - 20), (bx0 + 30, BASE - 15)], fill=shade(color, 0.36))
+    for x in range(bx0 + 30, bx1, 7):
+        t = (x - bx0) / (bx1 - bx0)
+        d.line([(x, BASE - 15 - round(2 * t)), (x, BASE - 24 - round(5 * t))], fill=(134, 100, 64), width=2)
+    for x in (bx0 + 6, bx1 - 14):
+        d.line([(x, BASE), (x + 4, BASE - 12)], fill=shade(s.wood, 0.8), width=2)
+        d.line([(x + 8, BASE), (x + 4, BASE - 12)], fill=shade(s.wood, 0.8), width=2)
+    # 기대 세운 노와 널빤지, 밧줄 사리
+    for k in range(3):
+        x = x1 + 2 + k * 3
+        d.line([(x, BASE), (x - 4, BASE - 48 + k * 4)], fill=shade(s.wood, 1.2 - k * 0.1), width=2)
+    d.ellipse([x1 - 6, BASE - 46, x1 + 2, BASE - 38], fill=shade(s.wood, 1.2))
+    d.ellipse([x0 - 8, BASE - 9, x0 + 6, BASE - 1], outline=(176, 150, 100), width=2)
+    d.ellipse([x0 - 6, BASE - 7, x0 + 4, BASE - 3], outline=(150, 124, 80))
+
+
+def ona_house(img, d, cx, s, rnd):
+    """오나네: 린의 할머니 오나의 집. 따뜻한 창, 처마에 매단 구슬 끈과 말린 풀, 문 앞 돗자리와 걸상, 화분."""
+    x0, x1, top = house(img, d, cx, s, rnd, w=104, wall_h=88, windows=2, lit=True, roof_h=30)
+    for i, x in enumerate(range(x0 + 4, x1 - 2, 6)):
+        n = 3 + (i * 7) % 4
+        for k in range(n):
+            d.point((x, top + 2 + k * 2), fill=BEAD_COLORS[(i + k) % len(BEAD_COLORS)])
+    for x in (x0 + 18, x1 - 24):
+        d.line([(x, top + 30), (x, top + 34)], fill=(70, 60, 50))
+        d.polygon([(x - 3, top + 34), (x + 3, top + 34), (x + 1, top + 44), (x - 1, top + 44)], fill=rnd.choice(((120, 140, 80), (150, 120, 70))))
+    window(d, x0 + 10, BASE - 50, lit=True, frame=s.frame)
+    window(d, x1 - 20, BASE - 50, lit=True, frame=s.frame)
+    d.rectangle([cx - 14, BASE - 2, cx + 14, BASE], fill=(176, 150, 96))
+    d.rectangle([x0 + 4, BASE - 8, x0 + 22, BASE - 6], fill=s.wood)
+    for x in (x0 + 6, x0 + 20):
+        d.line([(x, BASE - 6), (x, BASE)], fill=shade(s.wood, 0.7))
+    for x in (x1 - 14, x1 - 4):
+        d.rectangle([x, BASE - 7, x + 7, BASE], fill=(150, 88, 60), outline=(100, 58, 40))
+        d.ellipse([x - 2, BASE - 16, x + 9, BASE - 6], fill=(84, 126, 66))
+    lantern(img, d, cx + 16, BASE - 36, (240, 200, 120), glow=5)
+
+
+def soare_bg(img, d, width, rnd):
+    gradient(d, 0, BASE, (96, 126, 134), (212, 206, 182), steps=10, x1=width)
+    for _ in range(width // 60):
+        x, y = rnd.randrange(-40, width), rnd.randrange(16, 80)
+        d.line([(x, y), (x + rnd.randint(40, 120), y)], fill=(214, 216, 206))
+    # 먼 숲과 물 건너 장대 집
+    x = -10
+    while x < width + 20:
+        r = rnd.randint(6, 14)
+        top = 146 - rnd.randint(0, 12)
+        d.ellipse([x - r, top, x + r, 160], fill=(118, 136, 124))
+        x += r + rnd.randint(2, r)
+    gradient(d, 152, BASE, (156, 170, 160), (100, 122, 118), steps=6, x1=width)
+    for x in range(30, width, rnd.randint(110, 150)):
+        x += rnd.randint(-20, 20)
+        w = rnd.randint(18, 28)
+        for px in range(x + 2, x + w, 6):
+            d.line([(px, 166), (px, 154)], fill=(104, 108, 100))
+        d.rectangle([x, 146, x + w, 153], fill=(122, 122, 110))
+        d.polygon([(x - 4, 147), (x + w // 2, 136), (x + w + 4, 147)], fill=(150, 144, 118))
+        d.line([(x - 2, 167), (x + w + 2, 167)], fill=(170, 182, 172))
+    for _ in range(width // 8):
+        x, y = rnd.randrange(width), rnd.randrange(156, BASE)
+        d.line([(x, y), (x + rnd.randint(4, 14), y)], fill=rnd.choice(((176, 190, 180), (90, 112, 108))))
+    # 멀리 떠 있는 쪽배
+    for x in (int(width * 0.36),):
+        d.polygon([(x, 177), (x + 16, 177), (x + 13, 180), (x + 3, 180)], fill=(100, 98, 88))
+        d.line([(x + 7, 177), (x + 10, 166)], fill=(100, 98, 88))
+        d.rectangle([x + 5, 173, x + 8, 176], fill=(120, 116, 104))
+    mist(img, 140, 176, (214, 222, 214), 30, rnd, blobs=width // 30)
+
+
+def soare_ground(img, d, width, rnd):
+    gradient(d, BASE, H, (78, 100, 98), (54, 74, 74), steps=5, x1=width)
+    # 널빤지 길(물 위 마루)
+    top, bottom = BASE + 2, 240
+    plank = (146, 122, 90)
+    d.rectangle([0, top, width, bottom], fill=plank)
+    y = top
+    while y < bottom:
+        h = rnd.randint(5, 7)
+        d.rectangle([0, y, width, min(bottom, y + h)], fill=shade(plank, rnd.choice((0.9, 0.96, 1.03))))
+        d.line([(0, y), (width, y)], fill=(96, 78, 56))
+        y += h
+    for x in range(0, width, 30):
+        d.line([(x + rnd.randint(-2, 2), top), (x + rnd.randint(-2, 2), bottom)], fill=(112, 92, 66))
+    for _ in range(width // 4):
+        d.point((rnd.randrange(width), rnd.randrange(top, bottom)), fill=(104, 86, 62))
+    d.rectangle([0, bottom, width, bottom + 3], fill=(92, 74, 52))
+    for x in range(10, width, 36):
+        d.rectangle([x, bottom + 3, x + 4, H], fill=(70, 56, 42))
+        d.line([(x - 2, H - 6), (x + 6, H - 6)], fill=(110, 136, 132))
+    for _ in range(width // 6):
+        x, y = rnd.randrange(width), rnd.randrange(bottom + 6, H)
+        d.line([(x, y), (x + rnd.randint(4, 12), y)], fill=(104, 130, 126))
+    for x in range(0, width, 5):
+        if rnd.random() < 0.3:
+            d.line([(x, H), (x + rnd.randint(-2, 2), H - rnd.randint(6, 16))], fill=rnd.choice(((110, 128, 74), (88, 108, 62))))
+
+
+def soare_props(img, d, s, width, doors, rnd):
+    xs = sorted(doors.values())
+    # 이웃 건물 사이: 등불 장대, 말리는 그물
+    for i, (a, b) in enumerate(zip(xs, xs[1:])):
+        mid = (a + b) // 2
+        d.rectangle([mid - 1, 132, mid + 1, BASE + 2], fill=(84, 68, 50))
+        lantern(img, d, mid, 142, (240, 200, 120), glow=10)
+        if i % 2 == 0:
+            for k in range(5):
+                d.line([(mid + 3, 150 + k * 3), (mid + 8, 152 + k * 3)], fill=(150, 140, 112))
+            for k in range(3):
+                d.line([(mid + 3 + k * 2, 150), (mid + 4 + k * 2, 164)], fill=(150, 140, 112))
+    # 오른쪽 끝: 마루 뒤 물에 매어 둔 쪽배 둘(말뚝에 밧줄), 갈대
+    jx = xs[-1] + 74
+    for k, bx in enumerate((jx + 18, jx + 96)):
+        by = BASE - 1 - k * 5
+        d.rectangle([bx - 10, by - 16, bx - 8, BASE + 1], fill=(84, 66, 48))
+        d.line([(bx - 8, by - 12), (bx + 2, by - 5)], fill=(70, 60, 50))
+        d.polygon([(bx, by - 7), (bx + 46, by - 9), (bx + 40, by - 1), (bx + 6, by)], fill=(92, 70, 50))
+        d.line([(bx, by - 7), (bx + 46, by - 9)], fill=(150, 118, 80))
+        d.line([(bx + 8, by - 4), (bx + 38, by - 5)], fill=(72, 54, 40))
+        d.line([(bx + 12, by - 8), (bx + 34, by - 18)], fill=(160, 130, 90), width=2)
+        d.line([(bx + 2, by + 1), (bx + 40, by)], fill=(120, 146, 140))
+    for _ in range(26):
+        x = rnd.choice((rnd.randint(jx - 10, width), rnd.randint(0, 20)))
+        base = rnd.randint(BASE - 6, BASE + 1)
+        for _ in range(5):
+            bx = x + rnd.randint(-4, 4)
+            h = rnd.randint(10, 24)
+            d.line([(bx, base), (bx + rnd.randint(-1, 3), base - h)], fill=rnd.choice(((110, 128, 74), (130, 132, 80), (88, 106, 62))))
+    mist(img, 248, 266, (196, 214, 204), 20, rnd, blobs=12)
+
+
 def gate(img, d, x, style, s, rnd):
     """마을 대문(왼쪽 끝): 여기로 가면 지도로 나간다. 글씨는 게임이 쓴다."""
     if style == 'tarsil':
@@ -633,6 +888,14 @@ STYLES = {
         awning=((96, 120, 70), (190, 180, 140)), produce=((150, 120, 170), (200, 150, 90), (120, 160, 90), (190, 70, 70)),
         bg=sylvain_bg, ground=sylvain_ground, props=sylvain_props, board_building=False,
     ),
+    'soare': Style(
+        walls=[(118, 100, 78), (104, 88, 68)], wall_kind='plank', stone=(110, 106, 96),
+        roof=(156, 140, 98), roof_style='thatch', wood=(98, 76, 54), frame=(66, 52, 40), door=(82, 62, 44),
+        shutters=None, foundation=None, raised=True,
+        awning=((110, 140, 150), (214, 204, 170)), produce=((180, 190, 200), (150, 120, 170), (200, 150, 90), (120, 160, 90)),
+        bg=soare_bg, ground=soare_ground, props=soare_props, board_building=False,
+        draw={'board': hall, 'laundry': laundry, 'smith': boatwright, 'inn': ona_house},
+    ),
 }
 
 
@@ -646,7 +909,9 @@ def street(town_id, town, seed=11):
     s.bg(img, d, width, rnd)
     s.ground(img, d, width, rnd)
     for f, x in st['doors'].items():
-        if f == 'board':
+        if f in getattr(s, 'draw', {}):
+            s.draw[f](img, d, x, s, rnd)
+        elif f == 'board':
             board(img, d, x, s, rnd, building=s.board_building)
         elif f == 'smith' and town.get('smithName'):
             workshop(img, d, x, s, rnd)

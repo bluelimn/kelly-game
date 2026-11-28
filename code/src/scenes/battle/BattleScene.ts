@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { GAME_DATA } from '../../battle/data';
-import { Battle, canTame, ELEMENT_NAMES, GAUGE_LEVELS, LUMP, MEASURE, scaleValue } from '../../battle/engine';
+import { Battle, ELEMENT_NAMES, GAUGE_LEVELS, LUMP, MEASURE, scaleValue } from '../../battle/engine';
 import { mulberry32 } from '../../battle/rng';
 import type { BattleEvent, Combatant, Command, Kind, MeasureMode, Outcome, SkillDef } from '../../battle/types';
 import { COLORS, GAME_WIDTH } from '../../config';
@@ -11,7 +11,6 @@ import { addButton } from '../../ui/button';
 import { addPanel } from '../../ui/panel';
 import { addText, type TextSize } from '../../ui/text';
 import { josa } from '../../ui/josa';
-import { askTame } from '../../ui/tame';
 import { fitCamera } from '../../viewport';
 import { drawOrderBar, drawPartyPanel } from './hud';
 import { enemySlots, ESCORT_SLOT, GUEST_EXTRA_SLOT, MENU_W, MENU_X, MSG_H, MSG_Y, PANEL_H, PANEL_Y, PARTY_SLOTS } from './layout';
@@ -133,6 +132,12 @@ function sfxFor(e: BattleEvent): SfxKey | null {
       return 'staff.hit';
     case 'holdOut':
       return 'levelup';
+    case 'stickSnap':
+      return 'staff.crack';
+    case 'unwrap':
+      return 'item';
+    case 'propScale':
+      return 'barrier';
     default:
       return null;
   }
@@ -277,7 +282,8 @@ export class BattleScene extends Phaser.Scene {
   private async finish(outcome: Outcome): Promise<void> {
     this.clearMenu();
     this.turnCursor.setVisible(false);
-    this.say({ win: '승리', lose: '패배', fled: '도망쳤다', failed: '지키지 못했다' }[outcome]);
+    const failed = this.battle.encounter.swamp ? '막지 못했다 — 징발대가 둑을 건넜다' : '지키지 못했다';
+    this.say({ win: '승리', lose: '패배', fled: '도망쳤다', failed }[outcome]);
     if (outcome === 'win') playJingle('victory');
     else playBgm(null);
 
@@ -641,7 +647,7 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'pacify': {
         const odds = this.battle.oddsVisible ? tenths(e.chance) : roughOdds(e.chance);
-        const how = e.tamed ? '길들이기' : `회유 (${odds})`;
+        const how = `회유 (${odds})`;
         this.popup(e.target, e.ok ? '돌아간다' : '등을 돌리지 않는다', e.ok ? COLORS.good : COLORS.dim, 'small');
         this.say(`${this.name(e.who)}: ${how} — ${e.ok ? '통했다' : '통하지 않았다'}`);
         await this.wait(800);
@@ -652,12 +658,20 @@ export class BattleScene extends Phaser.Scene {
         const c = this.views.get(e.who)?.c;
         const loot = c?.loot && (c.loot.food > 0 || c.loot.money > 0 || c.loot.items.length > 0);
         const holdOut = this.lastEvent?.t === 'holdOut' || this.lastEvent?.t === 'leave';
+        const swamp = !!this.battle.encounter.swamp;
+        const scale = swamp && this.battle.isBreakOnly(this.battle.byId(e.who));
         const why =
           e.reason === 'fled' && loot
             ? '훔친 것을 들고 달아났다 — 돌아오지 않는다'
             : e.reason === 'fled' && holdOut && this.battle.escort
               ? '물러갔다'
-              : { pacified: '숲으로 돌아갔다', fled: '겁먹고 달아났다', captured: '계약서 속으로 들어갔다' }[e.reason];
+              : e.reason === 'fled' && swamp
+                ? '장비를 버리고 둑 너머로 물러갔다'
+                : e.reason === 'sunk'
+                  ? scale
+                    ? '늪으로 가라앉았다'
+                    : '늪에 빠졌다 — 갑옷을 벗고 등으로 누워 물러났다'
+                  : { pacified: '숲으로 돌아갔다', fled: '겁먹고 달아났다', captured: '계약서 속으로 들어갔다' }[e.reason];
         this.say(`${this.name(e.who)} — ${why}`);
         if (v) {
           v.label?.setVisible(false);
@@ -786,6 +800,34 @@ export class BattleScene extends Phaser.Scene {
         this.cameras.main.flash(200, 255, 240, 200);
         await this.wait(1100);
         return;
+      case 'stickSnap':
+        this.popup(e.who, '뚝!', COLORS.bad);
+        this.say(e.rumor ? '개암나무 가지가 첫 타격에 부러졌다 — 「…막대기 든 애다!」 패거리가 움찔한다' : '막대기가 첫 타격에 부러졌다');
+        this.shake(e.who, 2);
+        if (e.rumor) this.cameras.main.flash(150, 255, 230, 190);
+        await this.wait(1100);
+        return;
+      case 'unwrap':
+        this.popup(e.who, '천을 풀었다', COLORS.good, 'small');
+        this.say(`${josa(this.name(e.who), '이')} 지팡이에 감은 천을 풀었다 — 지팡이 술법을 다시 쓸 수 있다`);
+        await this.wait(800);
+        return;
+      case 'footing':
+        this.say('발밑이 꺼진다 — 늪이 징발대의 버팀을 갉는다');
+        await this.wait(600);
+        return;
+      case 'propScale': {
+        this.view(e.scale).shown.breakPts = e.breakPts;
+        this.popup(e.scale, '받쳤다', COLORS.bad, 'small');
+        this.say(`${this.name(e.who)}: 「관물이다, 받쳐라!」 — 저울 수레의 버팀이 돌아온다`);
+        await this.wait(800);
+        return;
+      }
+      case 'deadline':
+        if (e.left > 3) return;
+        this.say(e.left <= 1 ? '기한 마지막 라운드 — 이번에 저울을 가라앉히지 못하면 둑을 건넌다!' : `기한 ${e.left}라운드 — 저울이 둑을 건너기 전에 가라앉혀라`);
+        await this.wait(700);
+        return;
       case 'end':
         return;
     }
@@ -881,13 +923,15 @@ export class BattleScene extends Phaser.Scene {
 
   private drawSkills(actor: Combatant): void {
     // 장착 칸이 4개까지라 한 줄 16px로 4줄을 쌓고, 「뒤로」는 오른쪽 위에 둔다.
+    // 흔한 막대기 전투에서는 「천 풀기」가 하나 더 붙어 다섯 줄이 되므로 줄 간격을 좁힌다.
+    const step = actor.skills.length > 4 ? 13 : 16;
     actor.skills.forEach((id, i) => {
       const sk = GAME_DATA.skills[id];
       const check = this.battle.skillCheck(actor, id);
       this.menuLayer.add(
-        addButton(this, MENU_X + 77, PANEL_Y + 10 + i * 16, sk.name, () => this.chooseSkill(id), {
+        addButton(this, MENU_X + 77, PANEL_Y + 10 + i * step, sk.name, () => this.chooseSkill(id), {
           width: 150,
-          height: 14,
+          height: step - 2,
           size: 'small',
           align: 'left',
           right: this.costLabel(sk),
@@ -1194,31 +1238,13 @@ export class BattleScene extends Phaser.Scene {
 
   private commit(draft: Draft, target: string): void {
     if (draft.type === 'attack') return void this.submit({ type: 'attack', target });
-    if (draft.type === 'skill') {
-      if (GAME_DATA.skills[draft.skill].effect.type === 'pacify') return void this.pacifyWithTaming(draft, target);
-      return void this.submit({ ...draft, target });
-    }
+    if (draft.type === 'skill') return void this.submit({ ...draft, target });
     if (GAME_DATA.items[draft.item].battle?.effect === 'delay') {
       const bills = this.battle.byId(target).bills;
       if (bills.length > 1) return this.push({ kind: 'itemBill', item: draft.item, target });
       return void this.submit({ type: 'item', item: draft.item, target, bill: bills[0].uid });
     }
     void this.submit({ type: 'item', item: draft.item, target });
-  }
-
-  /** 회유 확률이 5할 미만이면 길들이기(숨 맞추기)를 할지 묻는다. 5할 이상이면 계산대로. */
-  private async pacifyWithTaming(draft: SkillDraft, target: string): Promise<void> {
-    const c = this.battle.byId(target);
-    const chance = this.battle.pacifyChance(c);
-    if (!canTame(chance)) return this.submit({ ...draft, target });
-    this.clearMenu();
-    const tamed = await askTame(this, {
-      chance,
-      odds: this.battle.oddsVisible ? tenths(chance) : roughOdds(chance),
-      beastName: c.name,
-      texture: this.views.get(target)?.sprite.texture.key,
-    });
-    await this.submit({ ...draft, target, ...(tamed !== undefined ? { tamed } : {}) });
   }
 
   private push(state: MenuState): void {
@@ -1421,8 +1447,16 @@ export class BattleScene extends Phaser.Scene {
 
     const barW = 40;
     const x0 = -barW / 2;
-    label.add(this.add.rectangle(x0, 14, barW, 3, 0x2a2f44).setOrigin(0));
-    label.add(this.add.rectangle(x0, 14, Math.round((barW * v.shown.hp) / c.maxHp), 3, 0xe0604f).setOrigin(0));
+    // 저울 수레처럼 버팀만 있는 것은 HP 막대 대신 기한을 적는다.
+    const breakOnly = this.battle.isBreakOnly(c);
+    if (breakOnly) {
+      const swamp = this.battle.encounter.swamp;
+      const left = swamp ? Math.max(0, swamp.rounds - Math.max(1, this.battle.round) + 1) : 0;
+      label.add(addText(this, 0, 10, swamp ? `가라앉혀라 · 기한 ${left}R` : '버팀만', { size: 'tiny', color: COLORS.accent, originX: 0.5 }));
+    } else {
+      label.add(this.add.rectangle(x0, 14, barW, 3, 0x2a2f44).setOrigin(0));
+      label.add(this.add.rectangle(x0, 14, Math.round((barW * v.shown.hp) / c.maxHp), 3, 0xe0604f).setOrigin(0));
+    }
 
     const gap = 1;
     const seg = (barW - gap * (c.breakMax - 1)) / c.breakMax;
@@ -1438,7 +1472,7 @@ export class BattleScene extends Phaser.Scene {
         originY: 0.5,
       }),
     );
-    label.add(addText(this, x0 + barW + 2, 15.5, `Lv${c.level}`, { size: 'tiny', color: COLORS.silver, originY: 0.5 }));
+    label.add(addText(this, x0 + barW + 2, breakOnly ? 20.5 : 15.5, `Lv${c.level}`, { size: 'tiny', color: COLORS.silver, originY: 0.5 }));
 
     // 머리 위: 준비 중인 큰 기술(늘 보인다), 눈·부엉이가 보고 있으면 다음 행동, 그리고 걸린 상태.
     const defs = c.statuses
@@ -1459,7 +1493,11 @@ export class BattleScene extends Phaser.Scene {
       else if (this.battle.allies.includes(v.c)) this.drawAllyLabel(v);
     }
     const fields = this.battle.activeFields();
-    this.fieldText.setText(fields.map((f) => `${FIELD_NAMES[f.id] ?? f.id}가 있다 (R${f.until}까지) — 술법을 쓰면 쪼인다`).join(' '));
+    const swamp = this.battle.encounter.swamp;
+    const swampNote = swamp
+      ? `늪 — 무너진 사람은 빠져 물러난다 · 발밑이 ${this.battle.livingMembers().some((p) => p.defId === swamp.guide) ? '매 라운드' : `${swamp.drainEvery}라운드마다`} 버팀을 갉는다`
+      : '';
+    this.fieldText.setText([...fields.map((f) => `${FIELD_NAMES[f.id] ?? f.id}가 있다 (R${f.until}까지) — 술법을 쓰면 쪼인다`), swampNote].filter(Boolean).join(' '));
   }
 
   private createSpeedToggle(): void {

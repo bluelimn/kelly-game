@@ -66,7 +66,7 @@
   "q_wolves": {
     "town": "sylvain",
     "name": "늑대 무리를 돌려보내 주시오",
-    "desc": "숲지기의 부탁. 숲 야영지의 늑대 무리를 죽이지 말고 돌려보내 달라. 죽이면 보수는 절반.",
+    "desc": "숲 노인의 부탁. 숲 야영지의 늑대 무리를 죽이지 말고 돌려보내 달라. 죽이면 보수는 절반.",
     "type": "pacify",
     "node": "forest",
     "encounter": "m2_wolves",
@@ -90,5 +90,33 @@
     "type": "deliver",
     "items": { "herb": 3 },
     "reward": { "money": 30, "items": { "potion": 1 } }
+  },
+  "q_leech": {
+    "town": "soare",
+    "name": "뱃길의 거머리",
+    "desc": "기운 숲길 물가에 거머리 떼가 들끓어 배를 못 댄다. 떼어 내 주시오. (외는 이가 왼 청)",
+    "type": "defeat",
+    "node": "lean_path",
+    "encounter": "q_leech",
+    "reward": { "money": 70, "food": 2 }
+  },
+  "q_scouts": {
+    "town": "soare",
+    "name": "징발대 척후",
+    "desc": "접경 둔덕에 남색 척후 셋. 마을 쪽 길을 재고 있다 — 돌려보내 주시오. (외는 이가 왼 청)",
+    "type": "defeat",
+    "node": "border",
+    "encounter": "q_scouts",
+    "reward": { "money": 90 }
+  },
+  "q_turtle": {
+    "town": "soare",
+    "name": "늪 자라 돌려보내기",
+    "desc": "옛길 늪의 큰 자라가 아이들 물질 자리를 차지했다. 죽이지 말고 돌려보내 주시오. 죽이면 보수는 절반. (외는 이가 왼 청)",
+    "type": "pacify",
+    "node": "old_road",
+    "encounter": "q_turtle",
+    "joined": "gosh",
+    "reward": { "money": 80 }
   }
 }

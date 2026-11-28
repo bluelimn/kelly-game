@@ -1,5 +1,5 @@
 import { GAME_DATA } from '../battle/data';
-import { BODY, canTame, enemyLevelFor, PACIFY, type FoughtEnemy } from '../battle/engine';
+import { BODY, canTame, enemyLevelFor, EROSION, PACIFY, type FoughtEnemy } from '../battle/engine';
 import type { Outcome, SettlementLine } from '../battle/types';
 import {
   expShares,
@@ -19,7 +19,7 @@ import {
   type SaveData,
 } from './progress';
 import { josa } from '../ui/josa';
-import { nodeOpen, winEffects } from './chapter';
+import { doneKey, nodeDone, nodeOpen, winEffects } from './chapter';
 import { nodeLevel, WORLD, type MapNode } from './world';
 
 /**
@@ -238,8 +238,9 @@ export function rest(save: SaveData, townId: string, rng: Rng): Result {
   return { ok: true, note: `푹 쉬었다 — 전원 회복, 피로·침식이 풀렸다. ${save.journey.day}일째, ${weatherName(save)}.` };
 }
 
-/** 야영에 드는 식량: 일행이면 2, 켈리 혼자면 1 */
+/** 야영에 드는 식량: 일행이면 2, 켈리 혼자면 1. 어귀처럼 식량이 들지 않는 곳이면 0. */
 export function campFoodCost(save: SaveData): number {
+  if (WORLD.map.nodes[save.journey.node]?.freeCamp) return 0;
   return joinedIds(save).length <= 1 ? ECONOMY.campFoodSolo : ECONOMY.campFood;
 }
 
@@ -268,7 +269,11 @@ export function camp(save: SaveData, rng: Rng): Result {
   // 바르트가 있으면 불가에서 시약을 정제하고 켈리 지팡이의 쇠 테를 손질한다(마을이 먼 초반에 술법이 바닥나지 않게).
   const mended = isJoined(save, 'bart') ? campMend(save) : '';
   newDay(save, rng);
-  const how = fed ? `불을 피우고 잤다 — HP가 조금 올랐다(+${Math.round(heal * 100)}%)` : '먹지 못하고 잤다 — HP가 아주 조금 올랐다(+10%)';
+  const how = !cost
+    ? `불 없이 잤다 — 이슬이 선 바깥에만 내렸다(식량이 들지 않았다, HP +${Math.round(heal * 100)}%)`
+    : fed
+      ? `불을 피우고 잤다 — HP가 조금 올랐다(+${Math.round(heal * 100)}%)`
+      : '먹지 못하고 잤다 — HP가 아주 조금 올랐다(+10%)';
   return { ok: true, note: `${how}${mended}. ${j.day}일째, ${weatherName(save)}, 다시 ${ECONOMY.stepsPerDay}칸을 걸을 수 있다.` };
 }
 
@@ -360,10 +365,12 @@ export function gather(save: SaveData, rng: Rng): Result {
   if (!kinds.length) return fail(`식량이 넉넉하다(${j.food}) — 먹을 것은 식량이 ${ECONOMY.gatherFoodMax} 이하일 때만 줍는다`);
   j.gathered[j.node] = j.day;
   const bonus = favorStage(j.favor) >= 2 ? 1 : 0;
+  // 소문 둘째 줄 「풀 고를 줄 안대」: 실베인 땅(7장부터)에서 켈리가 출전해 있으면 먹을 것을 하나 더 고른다.
+  const grass = j.unlocks.includes('grassLine') && (node.chapter ?? 0) >= GRASS_CHAPTER && inFront(save, 'kelly') ? 1 : 0;
   const got: string[] = [];
   for (const id of kinds) {
     const [lo, hi] = node.gather[id];
-    const n = lo + Math.floor(rng() * (hi - lo + 1)) + bonus;
+    const n = lo + Math.floor(rng() * (hi - lo + 1)) + bonus + (id === 'food' ? grass : 0);
     // 'food' 는 나무 열매·풀뿌리 — 바로 일행 식량이 된다.
     if (id === 'food') {
       j.food += n;
@@ -375,7 +382,142 @@ export function gather(save: SaveData, rng: Rng): Result {
   }
   log(save, `채집(${node.name}): ${got.join(', ')}`);
   const skipped = plenty && 'food' in node.gather ? ` · 식량이 넉넉해 먹을 것은 줍지 않았다(${ECONOMY.gatherFoodMax} 이하일 때)` : '';
-  return { ok: true, note: `캤다 — ${got.join(', ')}${bonus ? ' (숲의 호의 +1)' : ''}${skipped}` };
+  const extra = [bonus ? '숲의 호의 +1' : '', grass && kinds.includes('food') ? '켈리가 풀을 골랐다 +1' : ''].filter(Boolean);
+  return { ok: true, note: `캤다 — ${got.join(', ')}${extra.length ? ` (${extra.join(', ')})` : ''}${skipped}` };
+}
+
+/** 「풀 고를 줄 안대」가 듣는 땅: 7장(실베인 접경)부터의 칸 */
+const GRASS_CHAPTER = 7;
+
+// ───────── 접경의 몫 (7장) ─────────
+
+/**
+ * 몫: 실베인은 통행세를 받지 않는다. 무리마다 마을에 해 줄 일을 하나씩 말하고 하면 들어온다.
+ * 일할 수 없는 사람(니카 — 타르실 사람이라 맡을 일이 없다)의 몫은 다른 사람이 진다.
+ * 마치면 죽이 걸쭉해진다(합류한 동료 HP +3할, 식량 +3)·소문 둘째 줄 「풀 고를 줄 안대」.
+ */
+export const SHARE_TASK = { heal: 0.3, food: 3, goshErosion: 10 } as const;
+export const SHARE_NODE = 'border';
+
+const SHARE_TASKS: Record<string, { task: string; cost: string }> = {
+  kelly: { task: '풀 고르기 — 늪가에서 아이 둘과, 죽에 넣을 풀을 여섯 줄로 가린다', cost: '값 없음' },
+  bart: { task: '깨진 낫·솥 고치기', cost: '고철 1 (없으면 시약 1)' },
+  nika: { task: '타르실 사람이라 맡을 일이 없다 — 누가 대신 진다', cost: '대신 진 동료 피로 +1' },
+  obel: { task: '물 긷기 마흔한 번 — 「적는 일」은 「실베인은 적지 않소」', cost: '피로 +1' },
+  rin: { task: '막힌 도랑 풀기', cost: '피로 +1' },
+  gosh: { task: '늪가 짐승 길 비켜 두기', cost: `침식 +${SHARE_TASK.goshErosion}` },
+};
+
+export function shareTasks(save: SaveData): Array<{ id: string; task: string; cost: string }> {
+  return Object.keys(SHARE_TASKS)
+    .filter((id) => isJoined(save, id))
+    .map((id) => ({ id, ...SHARE_TASKS[id] }));
+}
+
+/** 니카의 몫을 대신 질 수 있는 동료 */
+export function shareCoverCandidates(save: SaveData): string[] {
+  return joinedIds(save).filter((id) => id !== 'nika');
+}
+
+export function shareDone(save: SaveData): boolean {
+  return nodeDone(save, SHARE_NODE);
+}
+
+/** 몫을 마친다. cover = 니카의 몫을 대신 질 동료(니카가 없으면 무시). */
+export function doShare(save: SaveData, cover: string): Result {
+  const j = save.journey;
+  if (j.node !== SHARE_NODE) return fail('몫은 접경 둔덕에서 말한다');
+  if (shareDone(save)) return fail('몫은 이미 마쳤다 — 「기억했소」');
+  const nika = isJoined(save, 'nika');
+  if (nika && !shareCoverCandidates(save).includes(cover)) return fail('니카의 몫을 누가 질지 정해야 한다');
+  const tire = (id: string, n: number) => {
+    if (isJoined(save, id)) save.members[id].fatigue = Math.min(BODY.maxFatigue, save.members[id].fatigue + n);
+  };
+  const paid: string[] = [];
+  if (isJoined(save, 'bart')) {
+    if ((j.items.scrap ?? 0) > 0) {
+      j.items.scrap -= 1;
+      paid.push('고철 1');
+    } else if (resourceOf(save, 'bart', 'reagent') > 0) {
+      save.members.bart.resources.reagent = resourceOf(save, 'bart', 'reagent') - 1;
+      paid.push('시약 1');
+    }
+  }
+  tire('rin', 1);
+  tire('obel', 1);
+  if (isJoined(save, 'gosh')) {
+    save.members.gosh.erosion = Math.min(EROSION.max, save.members.gosh.erosion + SHARE_TASK.goshErosion);
+  }
+  if (nika) tire(cover, 1);
+  for (const id of joinedIds(save)) {
+    const max = maxHpOf(save, id);
+    save.members[id].hp = Math.min(max, hpOf(save, id) + Math.ceil(max * SHARE_TASK.heal));
+  }
+  j.food += SHARE_TASK.food;
+  if (!j.unlocks.includes('grassLine')) j.unlocks.push('grassLine');
+  j.seen.push(doneKey(SHARE_NODE));
+  log(save, `접경의 몫 — ${paid.length ? `${paid.join(', ')} · ` : ''}죽이 걸쭉해졌다`);
+  const who = nika ? ` · 니카의 몫은 ${josa(GAME_DATA.characters[cover].name, '이')} 졌다` : '';
+  return { ok: true, note: `몫을 마쳤다 — 「기억했소. 내일도 하시오.」 HP +${SHARE_TASK.heal * 10}할 · 식량 +${SHARE_TASK.food}${who}` };
+}
+
+// ───────── 빨래터 (소아레) ─────────
+
+/**
+ * 빨래터 「살짝이 몇째예요?」: 하루 한 번 홑이불 세 장. 힘 눈금 1~6에서 바늘이 오르내린다(4~6은 켈리의 눈금).
+ * 1~3(살짝)에서 내리치면 깨끗이 6돈, 4면 홑이불이 반쪽 둘(0돈), 5~6이면 방망이가 갈라져 그날 일 끝(방망이 값 3돈).
+ * 셋 다 깨끗이면 +4돈. 깨끗이 10장을 넘기면 바늘이 아래쪽에 조금 더 머문다(올라온 걸 도로 내려보내는 법을 익힌다).
+ */
+export const LAUNDRY = { sheets: 3, pay: 6, allBonus: 4, paddle: 3, learnAt: 10, cleanMax: 3, tornMax: 4 } as const;
+export type LaundryHit = 'clean' | 'torn' | 'snap';
+
+/** 눈금(0~6, 바늘 높이) → 판정 */
+export function laundryJudge(level: number): LaundryHit {
+  if (level <= LAUNDRY.cleanMax) return 'clean';
+  if (level <= LAUNDRY.tornMax) return 'torn';
+  return 'snap';
+}
+
+/** 켈리가 「살짝」을 익혔는가(바늘이 아래쪽에 더 머문다) */
+export function laundryLearned(save: SaveData): boolean {
+  return save.journey.laundryClean >= LAUNDRY.learnAt;
+}
+
+export function laundryCheck(save: SaveData): Result {
+  if (save.journey.laundryDay === save.journey.day) return fail('오늘 빨래는 끝났다 — 내일 또 오시오');
+  return OK;
+}
+
+/** 빨래를 마친다. hits = 홑이불마다 판정(방망이가 갈라지면 거기서 끝). */
+export function laundry(save: SaveData, hits: LaundryHit[]): Result & { earned?: number; note2?: string } {
+  const check = laundryCheck(save);
+  if (!check.ok) return check;
+  const j = save.journey;
+  const done: LaundryHit[] = [];
+  for (const h of hits.slice(0, LAUNDRY.sheets)) {
+    done.push(h);
+    if (h === 'snap') break;
+  }
+  const clean = done.filter((h) => h === 'clean').length;
+  const torn = done.filter((h) => h === 'torn').length;
+  const snapped = done.includes('snap');
+  const allClean = clean === LAUNDRY.sheets;
+  const wage = clean * LAUNDRY.pay + (allClean ? LAUNDRY.allBonus : 0);
+  const fee = snapped ? LAUNDRY.paddle : 0;
+  j.laundryDay = j.day;
+  const learnedBefore = laundryLearned(save);
+  j.laundryClean += clean;
+  j.money = Math.max(0, j.money + wage - fee);
+  log(save, `빨래터 품삯 — 깨끗이 ${clean}${torn ? `·반쪽 ${torn}` : ''}${snapped ? '·방망이' : ''}`, wage - fee);
+  // 바르트의 노트(원작 ch39 「빨래 1. 빵 2.」)
+  const note2 = isJoined(save, 'bart')
+    ? snapped
+      ? `바르트의 노트: 「방망이 1. 빵 2. 생선 1.」`
+      : `바르트의 노트: 「빨래 ${clean}.${torn ? ` 반 ${torn * 2}.` : ''} 빵 2.」`
+    : undefined;
+  const learned = !learnedBefore && laundryLearned(save) ? ' · 켈리가 「살짝」을 조금 익혔다 — 바늘이 아래쪽에 더 머문다' : '';
+  const money = `${wage ? `품삯 ${formatMoney(wage)}` : '품삯 없음'}${fee ? ` − 방망이 값 ${formatMoney(fee)}` : ''}`;
+  return { ok: true, earned: wage - fee, note: `${money}${learned}`, note2 };
 }
 
 // ───────── 의뢰 ─────────
@@ -714,7 +856,8 @@ export interface BattleReport {
 export function battleLoot(s: BattleSummary): BattleReport['loot'] {
   const loot = { money: 0, food: 0, items: {} as Record<string, number> };
   for (const e of s.enemies) {
-    if (e.away || !e.ko) continue;
+    // 늪에 빠진 징발대는 장비를 버리고 물러난다(쓰러뜨린 것과 같이 남긴다).
+    if (!(e.away === 'sunk' || (!e.away && e.ko))) continue;
     const l = GAME_DATA.enemies[e.defId]?.loot;
     if (!l) continue;
     loot.food += l.food ?? 0;
@@ -820,6 +963,11 @@ export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext
     return report;
   }
   if (s.outcome === 'failed') {
+    if (enc.swamp) {
+      log(save, `${enc.name} — 막지 못했다`);
+      report.notes.push('징발대가 둑을 건넜다 — 막지 못했다. 다시 도전할 수 있다');
+      return report;
+    }
     log(save, `${enc.name} — 지키지 못했다`);
     report.notes.push(`${josa(enc.escort?.name ?? '지킬 것', '을')} 지키지 못했다 — 다시 도전할 수 있다`);
     return report;

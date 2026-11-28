@@ -254,5 +254,99 @@
       { "name": "쥐 부르기", "skill": true, "type": "buffAllies", "status": "rallied", "rounds": 2, "desc": "「먹어라, 먹어라.」 쥐들이 신이 난다 — 적 전체 공격 +20%(2R)", "weight": 1, "when": { "alliesAtLeast": 2 } },
       { "name": "겨 속에 숨기", "type": "guard", "desc": "왕겨 더미에 숨는다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.4 } }
     ]
+  },
+  "ferry_thug": {
+    "name": "나루터 건달", "short": "건달", "kind": "armed",
+    "exp": 16, "hp": 64, "atk": 16, "def": 7, "spd": 11, "break": 3,
+    "sprite": "enemy.ferry_thug",
+    "loot": { "items": { "rustyBlade": 1 } },
+    "actions": [
+      { "name": "몽둥이", "power": 1.0, "weight": 3 },
+      { "name": "삿대 휘두르기", "skill": true, "power": 0.7, "target": "all", "desc": "삿대를 크게 휘둘러 동료 전체를 친다", "weight": 1, "when": { "partyAtLeast": 3 } },
+      { "name": "물러서기", "type": "guard", "desc": "한 발 물러서 몸을 사린다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.35 } }
+    ]
+  },
+  "hook_boatman": {
+    "name": "갈고리 사공", "short": "사공", "kind": "armed", "leader": true, "levelBonus": 1,
+    "exp": 38, "hp": 150, "atk": 19, "def": 9, "spd": 10, "break": 5,
+    "sprite": "enemy.hook_boatman",
+    "loot": { "items": { "brassBadge": 1 } },
+    "actions": [
+      { "name": "갈고리", "power": 1.1, "weight": 3 },
+      { "name": "끌어당기기", "skill": true, "type": "debuff", "status": "hooked", "rounds": 2, "desc": "갈고리로 옷을 걸어 끌어당긴다 — 속도 -40%(2R)", "weight": 2 },
+      { "name": "삿대 고쳐 잡기", "skill": true, "type": "charge", "desc": "삿대를 두 손으로 고쳐 잡는다", "weight": 1, "when": { "roundFrom": 2 }, "then": { "name": "삿대 내려치기", "skill": true, "power": 2.0, "target": "weakest", "desc": "가장 약한 동료를 내려친다" } },
+      { "name": "배 뒤에 숨기", "type": "guard", "desc": "뒤집힌 배 뒤로 숨는다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.3 } }
+    ]
+  },
+  "leech_swarm": {
+    "name": "거머리 떼", "short": "거머리", "kind": "beast", "hungry": true,
+    "exp": 10, "hp": 42, "atk": 14, "def": 2, "spd": 13, "break": 2,
+    "sprite": "enemy.leech_swarm",
+    "actions": [
+      { "name": "달라붙기", "power": 0.9, "weight": 3 },
+      { "name": "피 빨기", "skill": true, "type": "debuff", "status": "clung", "rounds": 3, "desc": "다리에 달라붙어 피를 빤다 — 받는 회복 -30%·방어 -15%(3R)", "weight": 2 },
+      { "name": "물속으로", "type": "guard", "desc": "흙탕물 속으로 가라앉는다 — 다음 차례까지 받는 피해 절반", "weight": 1, "when": { "hpBelow": 0.4 } }
+    ]
+  },
+  "water_snake": {
+    "name": "물뱀", "short": "물뱀", "kind": "beast",
+    "exp": 12, "hp": 44, "atk": 16, "def": 3, "spd": 16, "break": 2,
+    "sprite": "enemy.water_snake",
+    "loot": { "items": { "hide": 1 } },
+    "actions": [
+      { "name": "물기", "power": 1.0, "weight": 3 },
+      { "name": "독니", "skill": true, "type": "debuff", "status": "venom", "rounds": 2, "desc": "독니를 박는다 — 공격·술력 -25%(2R)", "weight": 2 },
+      { "name": "똬리", "type": "guard", "desc": "똬리를 튼다 — 다음 차례까지 받는 피해 절반", "weight": 1, "when": { "hpBelow": 0.35 } }
+    ]
+  },
+  "swamp_turtle": {
+    "name": "늪 자라", "short": "자라", "kind": "beast", "leader": true, "levelBonus": 1,
+    "exp": 32, "hp": 150, "atk": 19, "def": 15, "spd": 6, "break": 6,
+    "sprite": "enemy.swamp_turtle",
+    "loot": { "food": 3, "items": { "hide": 1 } },
+    "actions": [
+      { "name": "물기", "power": 1.1, "weight": 3 },
+      { "name": "목 움츠리기", "skill": true, "type": "charge", "desc": "목을 등딱지 속으로 깊이 움츠린다", "weight": 1, "when": { "roundFrom": 2 }, "then": { "name": "목 늘여 물기", "skill": true, "power": 2.0, "target": "weakest", "desc": "목을 쭉 늘여 가장 약한 동료를 문다" } },
+      { "name": "등딱지에 숨기", "type": "guard", "desc": "등딱지 속에 숨는다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.6 } }
+    ]
+  },
+  "levy_soldier": {
+    "name": "징발병", "short": "징발병", "kind": "armed",
+    "exp": 18, "hp": 66, "atk": 19, "def": 9, "spd": 10, "break": 6,
+    "sprite": "enemy.levy_soldier",
+    "loot": { "items": { "rustyBlade": 1 } },
+    "actions": [
+      { "name": "창 찌르기", "power": 1.0, "weight": 3 },
+      { "name": "밀고 나가기", "skill": true, "power": 0.7, "target": "all", "desc": "창을 나란히 세우고 밀고 나간다 — 동료 전체", "weight": 1, "when": { "alliesAtLeast": 2 } },
+      { "name": "방패 세우기", "type": "guard", "desc": "남색 방패를 세운다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.4 } }
+    ]
+  },
+  "levy_crossbow": {
+    "name": "징발 쇠뇌병", "short": "쇠뇌병", "kind": "armed",
+    "exp": 16, "hp": 50, "atk": 20, "def": 6, "spd": 9, "break": 5,
+    "sprite": "enemy.levy_crossbow",
+    "loot": { "items": { "rustyBlade": 1 } },
+    "actions": [
+      { "name": "쇠뇌", "power": 1.1, "weight": 2 },
+      { "name": "조준", "skill": true, "type": "charge", "desc": "쇠뇌를 감아 조준한다", "weight": 1, "then": { "name": "관통 사격", "skill": true, "power": 2.0, "target": "weakest", "desc": "가장 약한 쪽을 꿰뚫는다" } },
+      { "name": "수레 뒤에 숨기", "type": "guard", "desc": "수레 뒤로 몸을 숨긴다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.35 } }
+    ]
+  },
+  "levy_captain": {
+    "name": "징발대 소대장", "short": "소대장", "kind": "armed", "leader": true, "levelBonus": 1,
+    "exp": 50, "hp": 200, "atk": 23, "def": 10, "spd": 10, "break": 8,
+    "sprite": "enemy.levy_captain",
+    "loot": { "items": { "brassBadge": 1 } },
+    "actions": [
+      { "name": "군도", "power": 1.1, "weight": 3 },
+      { "name": "적힌 길로!", "skill": true, "type": "buffAllies", "status": "orders", "rounds": 2, "desc": "「작전도에 있소!」 — 적 전체 공격 +20%(2R)", "weight": 2, "when": { "alliesAtLeast": 2 } },
+      { "name": "작전도 펼치기", "type": "guard", "desc": "작전도를 펴 들고 버틴다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.3 } }
+    ]
+  },
+  "scale_cart": {
+    "name": "저울 수레", "short": "저울", "kind": "iron", "noPacify": true, "breakOnly": true,
+    "exp": 40, "hp": 100, "atk": 0, "def": 20, "spd": 0, "break": 10,
+    "sprite": "enemy.scale_cart",
+    "actions": []
   }
 }

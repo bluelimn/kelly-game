@@ -46,6 +46,8 @@ describe('여정 이야기', () => {
     const images = (manifest as { images: Record<string, unknown> }).images;
     for (const id of Object.keys(GAME_DATA.characters)) expect(images[`portrait.${id}`], id).toBeDefined();
     for (const id of Object.keys(GAME_DATA.characters)) expect(images[walkSprite(save, id)], id).toBeDefined();
+    // 동료가 아닌데 초상화가 있는 사람(7·8장 실베인 사람들 포함)
+    for (const name of ['가브릴', '비앙카', '오나', '하벨', '모라의 외는 이', '숲지기']) expect(images[portraitKey(name)!], name).toBeDefined();
   });
 
   it('막간: 새 저장본은 지나온 막간이 없고, 막간이 생기기 전의 저장본은 이미 지나간 막간을 본 것으로 친다(뒤늦게 나오지 않는다)', () => {
@@ -116,6 +118,11 @@ describe('여정 이야기', () => {
     for (const [id, n] of Object.entries(nodes)) {
       if (id !== WORLD.map.start) keys.add(`arrive.${id}`);
       if (n.story) keys.add(`story.${id}.before`).add(`story.${id}.after`);
+      // 접경의 몫: 켈리의 「때리는 거요?」, 니카의 몫을 진 동료마다 한 마디, 걸쭉해진 죽
+      if (n.task === 'share') {
+        keys.add('share.kelly.hit').add('share.done');
+        for (const c of Object.keys(GAME_DATA.characters)) if (c !== 'nika') keys.add(`share.cover.${c}`);
+      }
     }
     for (const [id, q] of Object.entries(WORLD.quests)) {
       keys.add(`quest.${id}.accept`).add(`quest.${id}.report`);

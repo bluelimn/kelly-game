@@ -75,14 +75,18 @@ export interface JourneyState {
   seen: string[];
   /** 오늘 걸은 칸(하루 4칸 + 강행군 1칸) */
   steps: number;
-  /** 지금 장: 0 프롤로그 · 1 먹는 법 · 2 폐허의 사람 · 3 타르실 · 4 로엔 · 5 젖은 길 · 6 하렐 가도 · 7 에필로그 뒤 */
+  /** 지금 장: 0 프롤로그 · 1 먹는 법 · 2 폐허의 사람 · 3 타르실 · 4 로엔 · 5 젖은 길 · 6 하렐 가도 · 7 흔한 막대기 · 8 스물세 번째 회의 · 9 이야기 끝 */
   chapter: number;
   /** 합류한 동료(이 동료만 편성·대기석에 든다) */
   joined: string[];
-  /** 이야기로 배운 것: share 나눠 지기 · blast 접촉 폭발 · soemeogi 쇠먹이 */
+  /** 이야기로 배운 것: share 나눠 지기 · blast 접촉 폭발 · soemeogi 쇠먹이 · grassLine 풀 고를 줄 안대 · shareBear 어귀의 말 */
   unlocks: string[];
   /** 도박장에서 이긴 판(니카의 판 경험) */
   gambleWins: number;
+  /** 빨래터(소아레)에서 마지막으로 일한 날 — 하루 한 번 */
+  laundryDay: number;
+  /** 빨래터에서 깨끗이 빤 홑이불 수(쌓이면 「살짝」을 익힌다) */
+  laundryClean: number;
 }
 
 export interface SaveData {
@@ -197,6 +201,8 @@ function newJourney(): JourneyState {
     joined: ['kelly'],
     unlocks: [],
     gambleWins: 0,
+    laundryDay: 0,
+    laundryClean: 0,
   };
 }
 
@@ -417,12 +423,16 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
     joined: current ? strings(j.joined).filter((id) => id in data.characters) : base.joined,
     unlocks: [...new Set([...base.unlocks, ...strings(j.unlocks)])],
     gambleWins: Math.max(0, Math.floor(num(j.gambleWins))),
+    laundryDay: Math.max(0, Math.floor(num(j.laundryDay))),
+    laundryClean: Math.max(0, Math.floor(num(j.laundryClean))),
   });
   if (!save.journey.joined.includes('kelly')) save.journey.joined.unshift('kelly');
   // 막간이 생기기 전의 저장본: 이미 지나간 막간은 본 것으로 친다(뒤늦게 엉뚱한 때 나오지 않게).
   if (!strings(j.seen).includes(INTERLUDE_MARK)) {
     save.journey.seen = [...new Set([...save.journey.seen, ...passedInterludes(save.journey), INTERLUDE_MARK])];
   }
+  // 시험판 에필로그(end.7)를 본 저장본: 그 장면은 막간 「막대기」(ep6)로 옮겨졌다 — 장부에서 다시 볼 수 있게 본 것으로 친다.
+  if (save.journey.seen.includes('end.7') && !save.journey.seen.includes('interlude.ep6')) save.journey.seen.push('interlude.ep6');
 
   const src = rawSave.members ?? {};
   // M4 전반까지의 저장본은 완만한 경험치 표로 쌓였다 — 같은 레벨·같은 진행도가 되도록 새 표로 옮긴다.
@@ -615,6 +625,7 @@ export function battleSetup(
       contractsDry: useWaterproof,
       money: fresh ? 0 : j.money,
       locked: j.unlocks.includes('share') ? [] : ['share'],
+      shareBear: !fresh && j.unlocks.includes('shareBear'),
       luckStage: luckStage(save),
       areaLevel: opts.encounter ? battleAreaLevel(save, opts.encounter, fresh) : undefined,
     },
@@ -734,7 +745,7 @@ export function toggleEquip(
   if (!knownSkills(save, id, data).includes(skill)) {
     const lv = def.learn[skill];
     if (skill === PROLOGUE_SKILL) return { ok: false, reason: '이제는 터뜨리지 않는다' };
-    if (STORY_SKILLS[skill]) return { ok: false, reason: '이야기에서 배운다(최종장)' };
+    if (STORY_SKILLS[skill]) return { ok: false, reason: '이야기에서 배운다(6장)' };
     return { ok: false, reason: lv === undefined ? '아직 익히지 않았다' : `Lv${lv}에 익힌다` };
   }
   if (m.equipped.length >= slotsAt(def, m.level)) return { ok: false, reason: '장착 칸이 가득 찼다 — 하나를 먼저 뺀다' };

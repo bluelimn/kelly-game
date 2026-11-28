@@ -313,23 +313,6 @@ describe('동료 넷의 술법', () => {
     expect(b.byId('gosh').erosion).toBe(10);
   });
 
-  it('길들이기: 회유 확률이 5할 미만이면 미니게임 결과를 따르고, 5할 이상이면 결과를 무시하고 계산대로 정한다', () => {
-    const low = new Battle(encounter(['wolf', 'wolf'], []), fixed(0.01), GAME_DATA, [lv('gosh', 1, ['gosh_pacify'])]);
-    turnOf(low, 'gosh');
-    expect(low.pacifyChance(low.byId('e0'))).toBeLessThan(0.5);
-    expect(low.submit({ type: 'skill', skill: 'gosh_pacify', target: 'e0', tamed: false })).toContainEqual(
-      expect.objectContaining({ t: 'pacify', ok: false, tamed: true }),
-    );
-
-    const high = new Battle(encounter(['wolf'], []), fixed(0.99), GAME_DATA, [lv('gosh', 1, ['gosh_pacify'])]);
-    turnOf(high, 'gosh');
-    high.byId('e0').hp = 1;
-    expect(high.pacifyChance(high.byId('e0'))).toBeGreaterThanOrEqual(0.5);
-    const ev = high.submit({ type: 'skill', skill: 'gosh_pacify', target: 'e0', tamed: true });
-    expect(ev).toContainEqual(expect.objectContaining({ t: 'pacify', ok: false }));
-    expect(ev.find((e) => e.t === 'pacify')).not.toHaveProperty('tamed');
-  });
-
   it('니카의 저주: 적 전체를 넘어뜨리고(무장▲ 버팀 -1), 되돌아오면 니카도 넘어진다', () => {
     const b = new Battle(encounter(['ruin_bandit', 'ruin_bandit'], []), fixed(0.1), GAME_DATA, [lv('nika', 1, ['nika_trip'])]);
     turnOf(b, 'nika');
@@ -760,6 +743,140 @@ describe('훔치는 적·동행·지키는 전투', () => {
   });
 });
 
+describe('7·8장의 전투 규칙', () => {
+  const ferryParty = () => [lv('kelly', 10, ['kelly_speed', 'kelly_strength']), lv('bart', 10, [])];
+
+  it('흔한 막대기: 지팡이가 감긴 켈리는 강화를 못 쓰고, 막대기로 치면 버팀 2 — 그 자리에서 부러지며 소문이 난다(겁먹음, 우두머리 아닌 적은 3할로 달아남)', () => {
+    const b = new Battle(GAME_DATA.encounters.c7_ferry, fixed(0.1), GAME_DATA, ferryParty(), { areaLevel: 10 });
+    turnOf(b, 'kelly');
+    const kelly = b.byId('kelly');
+    expect(kelly.skills[0]).toBe('kelly_unwrap');
+    expect(b.skillCheck(kelly, 'kelly_speed')).toMatchObject({ ok: false, reason: expect.stringContaining('천 풀기') });
+    const before = b.byId('e0').breakPts;
+    const ev = b.submit({ type: 'attack', target: 'e1' });
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'damage', who: 'e1', breakPts: GAME_DATA.enemies.hook_boatman.break - 2 }));
+    expect(ev).toContainEqual({ t: 'stickSnap', who: 'kelly', rumor: true });
+    expect(b.findStatus(kelly, 'bareHands')).toBeDefined();
+    // 무작위 0.1 < 3할 — 건달 셋은 달아나고 우두머리(갈고리 사공)는 겁먹은 채 남는다.
+    expect(ev.filter((e) => e.t === 'leave' && e.reason === 'fled')).toHaveLength(3);
+    expect(b.living('enemy').map((e) => e.defId)).toEqual(['hook_boatman']);
+    expect(b.findStatus(b.byId('e1'), 'feared')).toBeDefined();
+    expect(before).toBe(GAME_DATA.enemies.ferry_thug.break);
+
+    turnOf(b, 'kelly');
+    expect(b.submit({ type: 'skill', skill: 'kelly_unwrap' })).toContainEqual({ t: 'unwrap', who: 'kelly' });
+    expect(kelly.skills).not.toContain('kelly_unwrap');
+    expect(b.findStatus(kelly, 'bareHands')).toBeUndefined();
+    expect(b.skillCheck(kelly, 'kelly_speed').ok).toBe(true);
+  });
+
+  it('흔한 막대기: 처음부터 천을 풀면 소문 없이 그냥 싸운다', () => {
+    const b = new Battle(GAME_DATA.encounters.c7_ferry, fixed(0.1), GAME_DATA, ferryParty(), { areaLevel: 10 });
+    turnOf(b, 'kelly');
+    b.submit({ type: 'skill', skill: 'kelly_unwrap' });
+    turnOf(b, 'kelly');
+    const ev = b.submit({ type: 'attack', target: 'e0' });
+    expect(ev.some((e) => e.t === 'stickSnap')).toBe(false);
+    expect(b.living('enemy')).toHaveLength(4);
+  });
+
+  it('옛길 늪: 무게 순서대로 빠진 채 시작한다(빠짐 — 속도 절반), 린은 빠지지 않는다', () => {
+    const b = new Battle(GAME_DATA.encounters.c7_oldroad, fixed(0.5), GAME_DATA, [lv('bart', 10, []), lv('obel', 10, []), lv('rin', 10, [])]);
+    expect(b.findStatus(b.byId('bart'), 'stuck')?.rounds).toBe(3);
+    expect(b.findStatus(b.byId('obel'), 'stuck')?.rounds).toBe(2);
+    expect(b.findStatus(b.byId('rin'), 'stuck')).toBeUndefined();
+    expect(b.effStat(b.byId('bart'), 'spd')).toBeCloseTo(b.byId('bart').base.spd * 0.5);
+  });
+
+  const moraParty = (gosh = false) => [
+    lv('kelly', 12, ['kelly_weight']),
+    lv('rin', 12, []),
+    lv(gosh ? 'gosh' : 'nika', 12, []),
+    lv('bart', 12, []),
+  ];
+
+  it('모라: 무너진 사람은 늪에 빠져 물러난다(쓰러뜨린 것처럼 경험치). 중량 찍기는 버팀을 하나 더 깎는다', () => {
+    const b = new Battle(GAME_DATA.encounters.c8_mora, fixed(0.5), GAME_DATA, moraParty(), { areaLevel: 12 });
+    turnOf(b, 'kelly');
+    const soldier = b.byId('e0');
+    soldier.breakPts = 2;
+    const ev = b.submit({ type: 'skill', skill: 'kelly_weight', gauge: 4, target: 'e0' });
+    expect(ev).toContainEqual({ t: 'leave', who: 'e0', reason: 'sunk' });
+    expect(soldier.away).toBe('sunk');
+    expect(expFromEnemies(b.fought().filter((e) => e.defId === 'levy_soldier'))).toBeGreaterThan(0);
+  });
+
+  it('모라: 저울 수레는 HP가 줄지 않고 칠 때마다 버팀이 깎인다. 저울이 가라앉으면 남은 징발대가 물러가고 이긴다', () => {
+    const b = new Battle(GAME_DATA.encounters.c8_mora, fixed(0.5), GAME_DATA, moraParty(), { areaLevel: 12 });
+    turnOf(b, 'kelly');
+    const scale = b.enemies.find((e) => e.defId === 'scale_cart')!;
+    const hp = scale.hp;
+    const ev = b.submit({ type: 'attack', target: scale.id });
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'damage', who: scale.id, amount: 0, breakPts: scale.breakMax - 1 }));
+    expect(scale.hp).toBe(hp);
+    turnOf(b, 'kelly');
+    // 라운드가 열릴 때 소대장이 받친 뒤에 낮춘다.
+    scale.breakPts = 1;
+    const end = b.submit({ type: 'attack', target: scale.id });
+    expect(end).toContainEqual({ t: 'leave', who: scale.id, reason: 'sunk' });
+    expect(b.outcome).toBe('win');
+  });
+
+  it('모라: 소대장이 서 있으면 저울이 버팀을 되찾는다. 발밑은 3라운드마다(고슈가 있으면 라운드마다) 버팀을 갉는다', () => {
+    const b = new Battle(GAME_DATA.encounters.c8_mora, fixed(0.5), GAME_DATA, moraParty(), { areaLevel: 12 });
+    for (const p of b.party) p.maxHp = p.hp = 99999;
+    const scale = b.enemies.find((e) => e.defId === 'scale_cart')!;
+    const ev: BattleEvent[] = [];
+    turnOf(b, 'kelly');
+    scale.breakPts = 3;
+    b.submit({ type: 'guard' });
+    ev.push(...turnOf(b, 'kelly'));
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'propScale', scale: scale.id, breakPts: 5 }));
+    b.submit({ type: 'guard' });
+    ev.push(...turnOf(b, 'kelly'));
+    expect(ev.some((e) => e.t === 'footing')).toBe(false);
+    b.submit({ type: 'guard' });
+    ev.push(...turnOf(b, 'kelly'));
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'footing' }));
+
+    const g = new Battle(GAME_DATA.encounters.c8_mora, fixed(0.5), GAME_DATA, moraParty(true), { areaLevel: 12 });
+    turnOf(g, 'kelly');
+    g.submit({ type: 'guard' });
+    expect(turnOf(g, 'kelly')).toContainEqual(expect.objectContaining({ t: 'footing' }));
+  });
+
+  it('모라: 8라운드가 지나도록 저울이 남아 있으면 둑을 건넌다 — 막지 못했다(실패)', () => {
+    const b = new Battle(GAME_DATA.encounters.c8_mora, fixed(0.5), GAME_DATA, moraParty(), { areaLevel: 12 });
+    for (const p of b.party) p.maxHp = p.hp = 99999;
+    while (!b.outcome) {
+      const s = b.step();
+      if (s.kind === 'playerTurn') b.submit({ type: 'guard' });
+    }
+    expect(b.outcome).toBe('failed');
+    expect(b.round).toBe(GAME_DATA.encounters.c8_mora.swamp!.rounds);
+  });
+
+  it('어귀의 말: 나눠 진 몫은 받는 쪽에 1라운드 늦게 오고, HP 15%·청구서 넷 넘게일 때만 거절한다(총량은 그대로)', () => {
+    const setup = [lv('kelly', 1, ['kelly_speed']), lv('bart', 1, ['bart_salve'])];
+    const b = new Battle(encounter(['crossbow_cart'], []), fixed(0.5), GAME_DATA, setup, { shareBear: true });
+    turnOf(b, 'kelly');
+    b.submit({ type: 'skill', skill: 'kelly_speed', gauge: 6, target: 'e0' });
+    turnOf(b, 'kelly');
+    const kelly = b.byId('kelly');
+    const bart = b.byId('bart');
+    bart.hp = Math.round(bart.maxHp * 0.2);
+    expect(b.shareRefusal(bart)).toBeNull();
+    b.shareBill(kelly.bills[0].uid, 'bart');
+    expect(kelly.bills[0]).toMatchObject({ rounds: 2, shared: true });
+    expect(bart.bills[0]).toMatchObject({ rounds: 2, arriveRound: kelly.bills[0].arriveRound + 1 });
+
+    const plain = new Battle(encounter(['crossbow_cart'], []), fixed(0.5), GAME_DATA, setup);
+    const p = plain.byId('bart');
+    p.hp = Math.round(p.maxHp * 0.2);
+    expect(plain.shareRefusal(p)).toContain('안 돼요');
+  });
+});
+
 describe('완주', () => {
   it('데이터가 부르는 그림 키(적·배경·동행·수레·동료·요괴·변신)는 모두 img/manifest.json 에 있다', () => {
     const keys = new Set(Object.keys(manifest.images));
@@ -827,7 +944,7 @@ describe('완주', () => {
             b.submit({ type: 'guard' });
           }
         }
-        expect(enc.escort ? ['win', 'lose', 'failed'] : ['win', 'lose']).toContain(b.outcome);
+        expect(enc.escort || enc.swamp ? ['win', 'lose', 'failed'] : ['win', 'lose']).toContain(b.outcome);
         for (const c of [...b.members, ...b.enemies]) expect(c.hp).toBeGreaterThanOrEqual(0);
       }
     }

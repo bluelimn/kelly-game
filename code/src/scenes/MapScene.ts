@@ -7,6 +7,7 @@ import { arriveEffects, beforeEffects, chapterCardKey, chapterName, interludeKey
 import {
   camp,
   campFoodCost,
+  doShare,
   ECONOMY,
   gather,
   goshScents,
@@ -19,6 +20,9 @@ import {
   questAt,
   refreshForecast,
   retreat,
+  shareCoverCandidates,
+  shareDone,
+  shareTasks,
   stepsLeft,
   talk,
   talkAt,
@@ -34,6 +38,7 @@ import { josa } from '../ui/josa';
 import { drawJourneyBar, drawJourneyNav } from '../ui/journey';
 import { addPanel } from '../ui/panel';
 import { addText } from '../ui/text';
+import { askShare } from '../ui/share';
 import { askTame } from '../ui/tame';
 import { fitCamera } from '../viewport';
 
@@ -153,6 +158,7 @@ export class MapScene extends Phaser.Scene {
     this.drawPanel();
     await this.play('prologue');
     const notes: string[] = [];
+    const firstArrival = here.type !== 'town' && !seenScene(this.save, `arrive.${j.node}`);
     if (here.type !== 'town') notes.push(...(await this.arriveScene(j.node)));
     if (here.story && j.cleared.includes(j.node)) await this.play(`story.${j.node}.after`);
     // 막간(국가 이야기)은 장 카드보다 먼저 — 「그 무렵 —」
@@ -163,6 +169,7 @@ export class MapScene extends Phaser.Scene {
     if (notes.length) this.note = notes.join(' · ');
     this.redraw();
     this.drawPanel();
+    if (!this.pending && firstArrival) await this.offerTask();
   }
 
   private async play(key: string): Promise<void> {
@@ -173,13 +180,40 @@ export class MapScene extends Phaser.Scene {
     await playLines(this, lines, this.save);
   }
 
-  /** 처음 닿은 칸: 합류 등 이야기 효과를 먼저 적용하고(합류한 동료도 말하도록) 도착 장면을 본다. */
+  /** 처음 닿은 칸: 합류 등 이야기 효과를 먼저 적용하고(합류한 동료도 말하도록) 도착 장면을 본다. 칸에 닿아 장이 넘어가면 장 카드까지. */
   private async arriveScene(id: string): Promise<string[]> {
     const eff = arriveEffects(this.save, id);
     if (eff) storeSave(this.save);
     await this.play(`arrive.${id}`);
     await this.play(interludeKey(node(id).onArrive));
+    if (eff?.chapter !== undefined) await this.play(chapterCardKey(this.save.journey.chapter));
     return this.effectNotes(eff);
+  }
+
+  /** 접경의 몫: 몫 화면 → (켈리가 「때리는 거요?」라고 물었으면 그 대화) → 마친다 → 대신 진 동료의 대사 → 걸쭉해진 죽. */
+  private async doShareTask(): Promise<void> {
+    if (this.busy || shareDone(this.save)) return;
+    this.busy = true;
+    this.drawPanel();
+    const pick = await askShare(this, { tasks: shareTasks(this.save), candidates: isJoined(this.save, 'nika') ? shareCoverCandidates(this.save) : [] });
+    if (!pick) {
+      this.busy = false;
+      this.note = '몫을 마쳐야 옛길 늪으로 들어간다 — 「몫」을 누른다';
+      this.drawPanel();
+      return;
+    }
+    if (pick.askedHit) await this.play('share.kelly.hit');
+    const r = doShare(this.save, pick.cover);
+    if (r.ok) {
+      storeSave(this.save);
+      playSfx('levelup');
+      if (pick.cover) await this.play(`share.cover.${pick.cover}`);
+      await this.play('share.done');
+    } else playSfx('ui.error');
+    this.busy = false;
+    this.note = r.ok ? (r.note ?? '') : (r.reason ?? '');
+    this.redraw();
+    this.drawPanel();
   }
 
   /** 이야기 전투 앞: 효과(합류·배움)를 적용하고 앞이야기를 본다. */
@@ -305,6 +339,19 @@ export class MapScene extends Phaser.Scene {
             }
           }
           break;
+        case 'wetland':
+          // 실베인 늪지: 물빛 땅에 물웅덩이와 갈대 무늬
+          g.fillStyle(0x7f9a7a, 0.35).fillPoints(poly(r.points), true);
+          for (let y = y0 + 5; y < y1; y += 8) {
+            for (let x = x0 + 4; x < x1 - 4; x += 11) {
+              const jx = x + (rnd() - 0.5) * 4;
+              if (!inside(r.points, jx, y)) continue;
+              const k = rnd();
+              if (k < 0.3) g.fillStyle(0x6f93b5, 0.45).fillEllipse(jx, y, 7, 2.5);
+              else if (k < 0.6) g.lineStyle(1, 0x4f6b45, 0.7).lineBetween(jx, y + 2, jx - 1, y - 3).lineBetween(jx + 2, y + 2, jx + 2, y - 2);
+            }
+          }
+          break;
         case 'belluen':
           g.fillStyle(0x6b5a8a, 0.45).fillPoints(poly(r.points), true);
           // 요새탑(땅 덩어리 오른쪽 아래 구석에)
@@ -315,7 +362,7 @@ export class MapScene extends Phaser.Scene {
           }
           break;
       }
-      const color = r.kind === 'forest' ? '#d8e6c8' : r.kind === 'belluen' ? '#3a2a52' : '#2f2a24';
+      const color = r.kind === 'forest' ? '#d8e6c8' : r.kind === 'belluen' ? '#3a2a52' : r.kind === 'wetland' ? '#2c4030' : '#2f2a24';
       const originX = r.kind === 'belluen' ? 1 : 0.5;
       const label = addText(this, r.labelAt[0], r.labelAt[1], r.label, { size: 'tiny', color, bold: true, shadow: false, originX });
       if (r.kind === 'forest') label.setAlign('center').setLineSpacing(-1);
@@ -456,6 +503,7 @@ export class MapScene extends Phaser.Scene {
       actions.push(['피한다', () => void this.avoid()]);
     } else {
       if (here.type === 'town' && here.town) actions.push(['마을로', () => this.scene.start('Town', { town: here.town }), true]);
+      if (here.task === 'share' && !shareDone(this.save)) actions.push(['몫', () => void this.doShareTask(), true]);
       const quest = questAt(this.save, j.node);
       if (quest) actions.push(['의뢰 전투', () => void this.fight(WORLD.quests[quest].encounter!, { quest }), true]);
       const talkQ = talkAt(this.save, j.node);
@@ -656,6 +704,13 @@ export class MapScene extends Phaser.Scene {
     this.note = [note, ...notes].join(' · ');
     this.redraw();
     this.drawPanel();
+    await this.offerTask();
+  }
+
+  /** 할 일이 있는 칸(접경의 몫)에 닿으면 바로 그 화면을 연다. 「나중에」면 아래 판의 단추로 다시 연다. */
+  private async offerTask(): Promise<void> {
+    const here = node(this.save.journey.node);
+    if (here.task === 'share' && !shareDone(this.save)) await this.doShareTask();
   }
 
   private async arrive(a: Arrival): Promise<void> {
@@ -686,6 +741,7 @@ export class MapScene extends Phaser.Scene {
     this.note = notes.join(' · ');
     this.redraw();
     this.drawPanel();
+    await this.offerTask();
   }
 
   // ───────── 고르기 ─────────

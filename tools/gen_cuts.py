@@ -2,7 +2,7 @@
 
 컷은 화면 전체를 덮고, 아래 78픽셀(y 192~)은 대화창이 가린다 — 인물·사물이 위쪽 7할 안에 들어오게 자른다.
 자르는 법: 원본에서 16:9 상자를 잡는다. zoom = 상자 너비 / 원본 너비(1이면 가로 전체),
-fx·fy = 상자를 놓을 자리(0 = 왼쪽·위 끝, 1 = 오른쪽·아래 끝).
+fx·fy = 상자를 놓을 자리(0 = 왼쪽·위 끝, 1 = 오른쪽·아래 끝). 너무 어두운 원본은 bright(밝기 배율)로 끌어올린다.
 대사 데이터(data/story.json)에서는 ["@cut", "cut.<이름>"] 한 줄로 부른다. 새 컷은 CUTS 에 한 줄 + manifest 에 키 하나.
 """
 import sys
@@ -54,6 +54,20 @@ CUTS = [
     {'name': 'int_ch25', 'src': 25, 'zoom': 1.0, 'fy': 0.3},
     {'name': 'int_ch29', 'src': 29, 'zoom': 1.0, 'fy': 0.1},
     {'name': 'int_ch31', 'src': 31, 'zoom': 1.0, 'fy': 0.62},
+    # 7~8장 — 나루터의 붉은 천(33장), 늪풀 나눠 엮기(34장), 늪에 잠긴 일행(35장), 해오라기(36장),
+    # 막간 참호의 술통(37·38장), 소아레 빨래터의 밤(39장), 모라 — 소각 표시가 된 지도(40장), 물 뜨는 국자(41장),
+    # 숲지기(42장), 마을의 청 회의 탁자(43장)
+    {'name': 'm7_ferry', 'src': 33, 'zoom': 1.0, 'fy': 0.2},
+    {'name': 'm7_share', 'src': 34, 'zoom': 1.0, 'fy': 0.3},
+    {'name': 'm7_sink', 'src': 35, 'zoom': 1.0, 'fy': 0.62},
+    {'name': 'm7_egret', 'src': 36, 'zoom': 1.0, 'fy': 0.35},
+    {'name': 'int_ch37', 'src': 37, 'zoom': 1.0, 'fy': 0.3},
+    {'name': 'int_ch38', 'src': 38, 'zoom': 1.0, 'fy': 0.2},
+    {'name': 'm7_laundry', 'src': 39, 'zoom': 1.0, 'fy': 0.18},
+    {'name': 'm7_mora', 'src': 40, 'zoom': 1.0, 'fy': 0.5},
+    {'name': 'm7_ladle', 'src': 41, 'zoom': 1.0, 'fy': 0.45},
+    {'name': 'm7_keeper', 'src': 42, 'zoom': 1.0, 'fy': 0.6, 'bright': 1.4},
+    {'name': 'm7_table', 'src': 43, 'zoom': 1.0, 'fy': 0.3},
 ]
 
 
@@ -74,6 +88,8 @@ def convert(spec):
     im = src.crop(crop_box(src.size, spec)).resize(SIZE, Image.LANCZOS)
     im = im.filter(ImageFilter.UnsharpMask(radius=1, percent=60, threshold=2))
     im = ImageEnhance.Contrast(im).enhance(spec.get('contrast', 1.05))
+    if 'bright' in spec:
+        im = ImageEnhance.Brightness(im).enhance(spec['bright'])
     # 팔레트(P) 그대로 저장하면 RGB 저장의 3분의 1쯤 크기다.
     return im.quantize(colors=spec.get('colors', 48), method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
 

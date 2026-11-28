@@ -59,6 +59,8 @@ export interface StatusDef {
   lucky?: number;
   /** 요괴를 부를 수 없다(종이좀이 계약서를 갉았다) */
   noSummon?: boolean;
+  /** 지팡이를 쓰는 술법을 쓸 수 없다(흔한 막대기 — 천에 감긴 지팡이). 「천 풀기」만 쓸 수 있다 */
+  sealStaff?: boolean;
   bad?: boolean;
 }
 
@@ -88,7 +90,8 @@ export interface StrikeDef {
 }
 
 export interface SkillEffect {
-  type: 'damage' | 'status' | 'heal' | 'barrier' | 'resupply' | 'pacify' | 'scheduled' | 'field' | 'ironEat';
+  /** unwrap = 천에 감긴 지팡이를 푼다(흔한 막대기 전투에서만 생기는 「천 풀기」) */
+  type: 'damage' | 'status' | 'heal' | 'barrier' | 'resupply' | 'pacify' | 'scheduled' | 'field' | 'ironEat' | 'unwrap';
   stat?: 'atk' | 'mag';
   power?: Scalable;
   hits?: number;
@@ -266,6 +269,8 @@ export interface BattleOptions {
   luckStage?: number;
   /** 싸우는 곳의 지역 레벨 — 적 레벨은 이것으로 정한다 */
   areaLevel?: number;
+  /** 숲지기에게 들은 「어귀의 말」 — 나눠 진 몫이 1라운드 늦게 오고, 동료가 덜 거절한다 */
+  shareBear?: boolean;
 }
 
 /** 가방의 물건: 소모품·재료·보급·장비 */
@@ -361,6 +366,8 @@ export interface EnemyDef {
   capture?: string;
   /** 전투를 시작할 때부터 걸려 있는 상태(까마귀·이삭 할미의 날램 등) */
   startStatus?: Array<{ status: string; value?: number }>;
+  /** 버팀만 있는 것(저울 수레): HP 피해를 받지 않고, 칠 때마다 버팀이 적어도 1 깎인다. 행동하지 않는다. */
+  breakOnly?: boolean;
   actions: EnemyAction[];
 }
 
@@ -388,6 +395,26 @@ export interface EscortDef {
   focus: number;
 }
 
+/**
+ * 늪 전투(모라 늪 방어전): 사람 적은 무너지면 늪에 빠져 물러나고, 발밑이 라운드마다 버팀을 갉는다.
+ * 저울(scale)이 무너지면 남은 적이 모두 물러간다. 기한(rounds)이 지나도록 저울이 남아 있으면 실패.
+ */
+export interface SwampDef {
+  /** 이 라운드가 끝날 때까지 저울이 남아 있으면 「막지 못했다」 */
+  rounds: number;
+  /** 저울 수레(적 id) */
+  scale: string;
+  /** 이 적이 서 있는 동안 저울이 라운드마다 버팀을 되찾는다 */
+  guardBy?: string;
+  guardRestore?: number;
+  /** 발밑: 이 라운드마다(2 = 짝수 라운드) 모든 적의 버팀이 1 빠진다. 길을 아는 동료(guide)가 출전해 있으면 every 1 */
+  drainEvery: number;
+  guide?: string;
+  /** 물길: 이 상태가 걸리거나 이 술법에 맞으면 버팀이 하나 더 빠진다 */
+  bonusStatuses?: string[];
+  bonusSkills?: string[];
+}
+
 export interface EncounterDef {
   name: string;
   desc: string;
@@ -403,6 +430,11 @@ export interface EncounterDef {
   levelOffset?: number;
   guest?: GuestDef;
   escort?: EscortDef;
+  /** 흔한 막대기: 켈리의 지팡이가 천에 감긴 채 시작한다(막대기로 치면 부러지며 소문이 난다) */
+  stick?: boolean;
+  /** 전투를 시작할 때 출전 동료에게 거는 상태(옛길 늪 — 무게 순서대로 빠짐) */
+  partyStatus?: Record<string, { status: string; rounds: number }>;
+  swamp?: SwampDef;
 }
 
 export interface LevelsDef {
@@ -491,8 +523,8 @@ export interface Combatant {
   charged: EnemyAction | null;
   /** 남은 연료(외골격). null 이면 연료가 없는 적 */
   fuel: number | null;
-  /** 전장을 떠났다(회유되어 돌아감 / 겁먹고 달아남 / 계약해 오벨에게 감) */
-  away: 'pacified' | 'fled' | 'captured' | null;
+  /** 전장을 떠났다(회유되어 돌아감 / 겁먹고 달아남 / 계약해 오벨에게 감 / 늪에 빠져 물러남) */
+  away: 'pacified' | 'fled' | 'captured' | 'sunk' | null;
   /** 동행(가브릴) — 동료가 아니라서 조작할 수 없고 저절로 싸운다 */
   guest?: boolean;
   /** 지켜야 하는 것(수레) — 움직이지 않는다 */
@@ -514,11 +546,7 @@ export type Command =
   | { type: 'swap'; out: string; in: string }
   /** 도구: 회복약(동료), 미룸 환(동료의 청구서 bill), 빈 계약지(무너진 요괴) */
   | { type: 'item'; item: string; target: string; bill?: number }
-  /**
-   * tamed: 회유 확률이 5할 미만일 때 길들이기 미니게임의 결과(성공·실패). 주지 않으면(운에 맡기기) 확률대로 굴린다.
-   * 5할 이상이면 무시하고 확률대로 정한다.
-   */
-  | { type: 'skill'; skill: string; gauge?: number; measure?: MeasureMode; target?: string; tamed?: boolean };
+  | { type: 'skill'; skill: string; gauge?: number; measure?: MeasureMode; target?: string };
 
 export type BattleEvent =
   | { t: 'round'; round: number }
@@ -580,9 +608,15 @@ export type BattleEvent =
   | { t: 'fieldOn'; field: string; until: number }
   | { t: 'fieldOff'; field: string }
   | { t: 'peck'; who: string; amount: number; hp: number }
-  /** tamed: 확률 대신 길들이기 미니게임으로 정해졌다 */
-  | { t: 'pacify'; who: string; target: string; chance: number; ok: boolean; tamed?: boolean }
-  | { t: 'leave'; who: string; reason: 'pacified' | 'fled' | 'captured' }
+  | { t: 'pacify'; who: string; target: string; chance: number; ok: boolean }
+  | { t: 'leave'; who: string; reason: 'pacified' | 'fled' | 'captured' | 'sunk' }
+  /** 흔한 막대기가 부러졌다 — 소문이 난다(rumor = 소문이 난 적이 있으면 true) */
+  | { t: 'stickSnap'; who: string; rumor: boolean }
+  | { t: 'unwrap'; who: string }
+  /** 늪: 발밑이 버팀을 갉았다 / 저울을 받쳤다 / 기한 */
+  | { t: 'footing'; who: string[] }
+  | { t: 'propScale'; who: string; scale: string; breakPts: number }
+  | { t: 'deadline'; left: number }
   | { t: 'steal'; who: string; what: 'item' | 'food' | 'money' | 'contract' | 'gnaw'; item?: string; amount: number }
   | { t: 'recover'; who: string; food: number; money: number; items: string[] }
   | { t: 'holdOut'; rounds: number }

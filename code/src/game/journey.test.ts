@@ -4,15 +4,21 @@ import { decodeSave, encodeSave } from './storage';
 import {
   acceptQuest,
   applyBattle,
+  battleLoot,
   buy,
   camp,
   campFoodCost,
   craft,
+  doShare,
   equipGear,
   formatMoney,
   gamble,
   gather,
   itemVisible,
+  LAUNDRY,
+  laundry,
+  laundryJudge,
+  laundryLearned,
   moveTo,
   neighbors,
   prePacify,
@@ -22,13 +28,15 @@ import {
   removeLumps,
   rest,
   sell,
+  SHARE_TASK,
+  shareTasks,
   stepsLeft,
   turnIn,
   type BattleSummary,
 } from './journey';
-import { battleSetup, gearBonus, hpOf, isJoined, maxHpOf, newSave, newVeteranSave, normalize, resourceOf } from './progress';
+import { battleSetup, gearBonus, hpOf, isJoined, itemStatsFor, maxHpOf, newSave, newVeteranSave, normalize, resourceOf } from './progress';
 import { enemyExp } from '../battle/engine';
-import { arriveEffects, chapterCardKey, chapterName, nodeOpen } from './chapter';
+import { arriveEffects, chapterCardKey, chapterName, lockReason, nodeOpen } from './chapter';
 import { endChapter, WORLD } from './world';
 import manifest from '../../../img/manifest.json';
 
@@ -246,17 +254,28 @@ describe('지도와 의뢰', () => {
   });
 
   it('장을 뒤에 덧붙이면(다음 이야기) 시험판을 끝낸 저장본이 새 장에서 그대로 이어진다', () => {
+    // 시험판(v0.6)을 끝낸 저장본: 여울 건너편을 이겨 장 번호 7에 머물렀다 → 이제 7장 「흔한 막대기」로 이어진다.
+    const trial = newVeteranSave();
+    trial.journey.node = 'ford_far';
+    applyBattle(trial, summary(trial, { encounter: 'm2_exo' }), { mode: 'journey', story: 'ford_far', node: 'ford_far' });
+    expect(trial.journey.chapter).toBe(7);
+    expect(chapterCardKey(7)).toBe('chapter.7');
+    trial.journey.node = 'sylvain';
+    expect(neighbors(normalize(JSON.parse(JSON.stringify(trial))))).toContain('ferry');
+
+    // 지금 이야기의 끝(큰 마루)에 닿은 저장본도 뒤에 덧붙인 장에서 그대로 이어진다.
     const save = newVeteranSave();
-    save.journey.node = 'ford_far';
-    applyBattle(save, summary(save, { encounter: 'm2_exo' }), { mode: 'journey', story: 'ford_far', node: 'ford_far' });
+    save.journey.chapter = 8;
+    save.journey.node = 'great_hall';
+    arriveEffects(save, 'great_hall');
     const end = endChapter();
     expect(save.journey.chapter).toBe(end);
     expect(chapterCardKey(end)).toBe(`end.${end}`);
     const stored = JSON.parse(JSON.stringify(save));
 
     WORLD.chapters.chapters.push({ name: '시험 장' });
-    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 60, y: 160, chapter: end, links: ['ford_far'] };
-    WORLD.map.nodes.ford_far.links.push('test_next');
+    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 60, y: 160, chapter: end, links: ['great_hall'] };
+    WORLD.map.nodes.great_hall.links.push('test_next');
     try {
       const loaded = normalize(stored);
       expect(loaded.journey.chapter).toBe(end);
@@ -267,7 +286,7 @@ describe('지도와 의뢰', () => {
     } finally {
       WORLD.chapters.chapters.pop();
       delete WORLD.map.nodes.test_next;
-      WORLD.map.nodes.ford_far.links.pop();
+      WORLD.map.nodes.great_hall.links.pop();
     }
   });
 
@@ -501,7 +520,8 @@ describe('저장', () => {
     expect(save.members.kelly.exp).toBe(GAME_DATA.levels.expTable[7]);
     expect(save.members.kelly.equipped).toContain('kelly_speed');
     expect(save.members.nika.level).toBe(8);
-    expect(save.members.bart.level).toBe(GAME_DATA.levels.maxLevel);
+    // 옛 경험치 표의 끝(Lv12)은 새 표의 Lv12로 옮겨진다(상한이 15로 올라도 옛 저장본이 레벨을 거저 얻지는 않는다).
+    expect(save.members.bart.level).toBe(12);
     expect(normalize({ version: 3, journey: { chapter: 2 }, members: { kelly: { exp: 95 } } }).members.kelly.exp).toBe(75 + 30);
     expect(normalize({ version: 4, journey: { chapter: 2 }, members: { kelly: { exp: 95 } } }).members.kelly.exp).toBe(95);
     expect(save.journey.node).toBe('roen');
@@ -520,5 +540,115 @@ describe('저장', () => {
     expect(again.journey.chapter).toBe(3);
     expect(again.journey.joined).toEqual(['kelly', 'bart']);
     expect(again.journey.node).toBe('front_camp');
+  });
+});
+
+describe('7·8장 — 접경의 몫·빨래터·어귀', () => {
+  /** 8장까지 온 일행(여섯이 모두 합류) */
+  const sylvanSave = (chapter = 7, node = 'border') => {
+    const save = newVeteranSave();
+    Object.assign(save.journey, { chapter, node, prevNode: node });
+    save.journey.cleared.push('harel_road', 'ford', 'ford_far', 'ferry');
+    return save;
+  };
+
+  it('몫: 마치기 전에는 옛길 늪이 막혀 있다. 마치면 값(고철·피로·침식, 니카 몫을 진 동료 피로 +1)을 내고 죽이 걸쭉해진다', () => {
+    const save = sylvanSave();
+    save.journey.items.scrap = 2;
+    save.journey.food = 3;
+    save.members.kelly.hp = 10;
+    expect(nodeOpen(save, 'old_road')).toBe(false);
+    expect(lockReason(save, 'old_road')).toContain('접경 둔덕');
+    expect(shareTasks(save).map((t) => t.id)).toEqual(['kelly', 'bart', 'nika', 'obel', 'rin', 'gosh']);
+    expect(doShare(save, 'nika').ok).toBe(false);
+
+    const r = doShare(save, 'bart');
+    expect(r.ok).toBe(true);
+    expect(save.journey.items.scrap).toBe(1);
+    expect(save.members.bart.fatigue).toBe(1);
+    expect(save.members.rin.fatigue).toBe(1);
+    expect(save.members.obel.fatigue).toBe(1);
+    expect(save.members.gosh.erosion).toBe(SHARE_TASK.goshErosion);
+    expect(save.members.kelly.fatigue).toBe(0);
+    expect(save.journey.food).toBe(3 + SHARE_TASK.food);
+    expect(save.members.kelly.hp).toBe(10 + Math.ceil(maxHpOf(save, 'kelly') * SHARE_TASK.heal));
+    expect(save.journey.unlocks).toContain('grassLine');
+    expect(nodeOpen(save, 'old_road')).toBe(true);
+    expect(doShare(save, 'rin').ok).toBe(false);
+  });
+
+  it('소문 「풀 고를 줄 안대」: 7장부터의 칸에서 켈리가 출전해 있으면 먹을 것을 하나 더 고른다', () => {
+    const collect = (grass: boolean, front: string[]) => {
+      const save = sylvanSave();
+      save.journey.food = 0;
+      save.formation = front;
+      if (grass) save.journey.unlocks.push('grassLine');
+      gather(save, fixed(0));
+      return save.journey.food;
+    };
+    const base = collect(false, ['kelly']);
+    expect(collect(true, ['kelly'])).toBe(base + 1);
+    expect(collect(true, ['bart'])).toBe(base);
+  });
+
+  it('빨래터: 1~3은 깨끗이, 4는 반쪽, 5~6은 방망이. 셋 다 깨끗이면 22돈, 방망이가 갈라지면 거기서 끝나고 3돈을 낸다. 하루 한 번', () => {
+    expect([1, 3, 3.5, 4, 4.2, 6].map(laundryJudge)).toEqual(['clean', 'clean', 'torn', 'torn', 'snap', 'snap']);
+    const save = sylvanSave(8, 'soare');
+    save.journey.money = 100;
+    expect(laundry(save, ['clean', 'clean', 'clean'])).toMatchObject({ ok: true, earned: LAUNDRY.pay * 3 + LAUNDRY.allBonus });
+    expect(save.journey.money).toBe(122);
+    expect(laundry(save, ['clean', 'clean', 'clean']).ok).toBe(false);
+
+    save.journey.day += 1;
+    expect(laundry(save, ['clean', 'snap', 'clean'])).toMatchObject({ ok: true, earned: LAUNDRY.pay - LAUNDRY.paddle });
+    expect(save.journey.laundryClean).toBe(4);
+    save.journey.day += 1;
+    expect(laundry(save, ['torn', 'torn', 'clean']).earned).toBe(LAUNDRY.pay);
+
+    expect(laundryLearned(save)).toBe(false);
+    save.journey.laundryClean = LAUNDRY.learnAt;
+    expect(laundryLearned(save)).toBe(true);
+  });
+
+  it('국자: 오나네 마루에 닿으면 받는다(켈리가 끼면 ★). 어귀에서는 식량 없이 야영하고 「어귀의 말」을 배운다', () => {
+    const save = sylvanSave(8, 'ona_house');
+    expect(arriveEffects(save, 'ona_house')?.notes.join()).toContain('늪오리나무 국자');
+    expect(save.journey.items.alderLadle).toBe(1);
+    expect(itemStatsFor('alderLadle', 'kelly')).toMatchObject({ hp: 12, atk: 3, def: 3 });
+    expect(itemStatsFor('alderLadle', 'rin')).toEqual({ hp: 12 });
+    expect(GAME_DATA.items.alderLadle.sell).toBeUndefined();
+    // 큰 마루는 어귀를 본 뒤에 열린다(할 일이 없는 칸은 닿으면 마친 것)
+    save.journey.node = 'soare';
+    expect(nodeOpen(save, 'great_hall')).toBe(false);
+
+    save.journey.node = 'forest_mouth';
+    save.journey.food = 4;
+    expect(campFoodCost(save)).toBe(0);
+    expect(camp(save, fixed(0.9)).ok).toBe(true);
+    expect(save.journey.food).toBe(4);
+    arriveEffects(save, 'forest_mouth');
+    expect(battleSetup(save).opts.shareBear).toBe(true);
+    save.journey.node = 'soare';
+    expect(nodeOpen(save, 'great_hall')).toBe(true);
+  });
+
+  it('늪에 빠진 징발대는 장비를 버리고 간다(전리품), 달아난 적은 남기지 않는다', () => {
+    const save = sylvanSave(8, 'mora');
+    const loot = battleLoot(
+      summary(save, {
+        encounter: 'c8_mora',
+        enemies: [
+          { defId: 'levy_soldier', level: 14, away: 'sunk', ko: false },
+          { defId: 'levy_crossbow', level: 14, away: 'fled', ko: false },
+        ],
+      }),
+    );
+    expect(loot.items).toEqual({ rustyBlade: 1 });
+  });
+
+  it('시험판 에필로그(end.7)를 본 저장본은 막간 「막대기」(ep6)를 본 것으로 친다', () => {
+    const save = newVeteranSave();
+    save.journey.seen.push('end.7');
+    expect(normalize(JSON.parse(JSON.stringify(save))).journey.seen).toContain('interlude.ep6');
   });
 });

@@ -39,7 +39,7 @@ describe('경험치와 레벨', () => {
     expect(toggleEquip(save, 'kelly', 'kelly_weight').ok).toBe(false);
     expect(toggleEquip(save, 'kelly', 'kelly_speed').ok).toBe(true);
     expect(toggleEquip(save, 'kelly', 'kelly_weight').ok).toBe(true);
-    expect(toggleEquip(save, 'kelly', 'kelly_blast')).toEqual({ ok: false, reason: '이야기에서 배운다(최종장)' });
+    expect(toggleEquip(save, 'kelly', 'kelly_blast')).toEqual({ ok: false, reason: '이야기에서 배운다(6장)' });
     save.journey.unlocks.push('blast');
     expect(knownSkills(save, 'kelly')).toContain('kelly_blast');
   });

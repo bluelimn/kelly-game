@@ -211,5 +211,87 @@
     "party": ["kelly", "bart", "obel", "rin"],
     "noEscape": true,
     "levelOffset": 3
+  },
+  "c7_ferry": {
+    "name": "흔한 막대기",
+    "desc": "실베인 접경으로 건너는 나루터. 배를 붙잡고 삯을 올려 받는 패거리가 길을 막는다. 켈리의 지팡이는 천에 감겨 있다 — 손에는 개암나무 가지 하나.",
+    "bg": "bg.ferry",
+    "elements": ["water", "wind"],
+    "enemies": ["ferry_thug", "hook_boatman", "ferry_thug", "ferry_thug"],
+    "party": ["kelly", "bart", "nika", "rin"],
+    "noEscape": true,
+    "levelOffset": 1,
+    "stick": true
+  },
+  "c7_oldroad": {
+    "name": "빠진 채로",
+    "desc": "옛길 늪. 무게 순서대로 빠졌다 — 바르트가 제일 깊다. 빠진 일행에게 늪 짐승이 모여든다. 우두머리 자라를 돌려보내면 무리가 다 간다.",
+    "bg": "bg.oldroad",
+    "elements": ["water"],
+    "enemies": ["leech_swarm", "swamp_turtle", "water_snake", "leech_swarm"],
+    "party": ["kelly", "rin", "gosh", "nika"],
+    "noEscape": true,
+    "levelOffset": 1,
+    "partyStatus": { "bart": { "status": "stuck", "rounds": 3 }, "obel": { "status": "stuck", "rounds": 2 }, "nika": { "status": "stuck", "rounds": 1 }, "kelly": { "status": "stuck", "rounds": 1 } }
+  },
+  "c8_mora": {
+    "name": "모라 늪 방어전",
+    "desc": "모라의 둑. 벨류엔 징발대가 작전도의 점선 — 두 해 전에 가라앉은 옛길로 수레를 민다. 무너진 사람은 늪에 빠져 물러난다. 저울 수레를 가라앉혀라. 7라운드가 지나면 둑을 건넌다.",
+    "bg": "bg.mora",
+    "elements": ["water"],
+    "enemies": ["levy_soldier", "levy_captain", "levy_crossbow", "scale_cart"],
+    "party": ["kelly", "rin", "gosh", "nika"],
+    "noEscape": true,
+    "levelOffset": 3,
+    "swamp": { "rounds": 7, "scale": "scale_cart", "guardBy": "levy_captain", "guardRestore": 2, "drainEvery": 3, "guide": "gosh", "bonusStatuses": ["slowed", "misted"], "bonusSkills": ["kelly_weight"] }
+  },
+  "w_leeches": {
+    "name": "거머리 떼",
+    "desc": "흙탕물이 움직인다. 거머리 떼가 다리에 달라붙으려 한다. 물뱀 한 마리가 그 뒤를 따른다.",
+    "bg": "bg.swamp",
+    "elements": ["water"],
+    "enemies": ["leech_swarm", "leech_swarm", "water_snake"],
+    "party": ["kelly", "rin", "gosh", "nika"]
+  },
+  "w_snakes": {
+    "name": "물뱀",
+    "desc": "갈대 사이로 물뱀 둘이 미끄러져 나온다. 독니에 물리면 팔이 저린다.",
+    "bg": "bg.swamp",
+    "elements": ["water"],
+    "enemies": ["water_snake", "water_snake"],
+    "party": ["kelly", "rin", "gosh", "nika"]
+  },
+  "w_turtle": {
+    "name": "늪 자라",
+    "desc": "길 한가운데 큰 자라가 엎드려 있다. 거머리가 등딱지에 붙어 산다.",
+    "bg": "bg.forest",
+    "elements": ["water"],
+    "enemies": ["swamp_turtle", "leech_swarm"],
+    "party": ["kelly", "rin", "gosh", "nika"]
+  },
+  "q_leech": {
+    "name": "뱃길의 거머리",
+    "desc": "기운 숲길 물가. 배를 대는 자리마다 거머리가 들끓는다. 물뱀이 그 거머리를 먹으러 온다.",
+    "bg": "bg.swamp",
+    "elements": ["water"],
+    "enemies": ["leech_swarm", "water_snake", "leech_swarm", "leech_swarm"],
+    "party": ["kelly", "rin", "gosh", "nika"]
+  },
+  "q_scouts": {
+    "name": "징발대 척후",
+    "desc": "접경 둔덕. 남색 척후 셋이 마을 쪽 길을 줄자로 재고 있다. 「작전도에 없는 길이오.」",
+    "bg": "bg.ferry",
+    "elements": ["water", "wind"],
+    "enemies": ["levy_soldier", "levy_crossbow", "levy_soldier"],
+    "party": ["kelly", "bart", "nika", "obel"],
+    "levelOffset": 1
+  },
+  "q_turtle": {
+    "name": "늪 자라 돌려보내기",
+    "desc": "옛길 늪의 큰 자라가 아이들 물질 자리를 차지했다. 거머리를 등에 달고 산다. 우두머리를 돌려보내면 다 간다 — 죽이면 보수 절반.",
+    "bg": "bg.oldroad",
+    "elements": ["water"],
+    "enemies": ["leech_swarm", "swamp_turtle", "leech_swarm"],
+    "party": ["kelly", "rin", "gosh", "nika"]
   }
 }

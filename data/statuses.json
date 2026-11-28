@@ -62,5 +62,14 @@
   "cited": { "name": "조항에 걸림", "short": "조항", "desc": "오벨이 들이민 조항을 따지느라 「기술」을 쓸 수 없고 준비하던 기술도 끊긴다. 공격이 30% 떨어진다.", "silence": true, "silenceReason": "조항을 따지느라", "mods": { "atk": 0.7 }, "bad": true },
   "hoarse": { "name": "목 쉼", "short": "목쉼", "desc": "조항을 끝까지 읽느라 목이 쉬었다. 부르는 말이 나오지 않아 요괴를 부를 수 없다.", "noSummon": true, "bad": true },
   "nibbled": { "name": "갉아 먹힘", "short": "갉힘", "desc": "종이좀 떼가 옷·끈·서류를 갉아 먹었다. 방어가 25% 떨어진다.", "mods": { "def": 0.75 }, "bad": true },
-  "recoil": { "name": "폭파 반동", "short": "반동", "desc": "폭파의 반동으로 쓰러져 있다. 차례를 건너뛰고, 받는 피해가 20% 는다.", "skipTurn": true, "damageTaken": 1.2, "bad": true }
+  "recoil": { "name": "폭파 반동", "short": "반동", "desc": "폭파의 반동으로 쓰러져 있다. 차례를 건너뛰고, 받는 피해가 20% 는다.", "skipTurn": true, "damageTaken": 1.2, "bad": true },
+  "wrapped": { "name": "감긴 지팡이", "short": "감김", "desc": "지팡이를 천으로 감았다 — 지팡이를 쓰는 술법을 쓸 수 없다. 「천 풀기」로 푼다(차례 하나).", "sealStaff": true, "bad": true },
+  "stick": { "name": "흔한 막대기", "short": "막대기", "desc": "개암나무 가지를 들었다. 첫 타격은 버팀을 2 깎고 — 그 자리에서 부러진다." },
+  "bareHands": { "name": "맨손", "short": "맨손", "desc": "막대기가 부러졌다. 지팡이를 풀기 전까지 공격이 절반이다.", "mods": { "atk": 0.5 }, "bad": true },
+  "feared": { "name": "겁먹음", "short": "겁", "desc": "「막대기 든 애다!」 — 소문을 들은 얼굴. 공격이 20% 떨어진다.", "mods": { "atk": 0.8 }, "bad": true },
+  "stuck": { "name": "빠짐", "short": "빠짐", "desc": "늪에 허리까지 빠졌다. 속도가 절반, 방어가 20% 떨어진다.", "mods": { "spd": 0.5, "def": 0.8 }, "bad": true },
+  "clung": { "name": "거머리", "short": "거머리", "desc": "거머리가 달라붙어 피를 빤다. 받는 회복이 30% 줄고 방어가 15% 떨어진다.", "healTaken": 0.7, "mods": { "def": 0.85 }, "bad": true },
+  "venom": { "name": "독", "short": "독", "desc": "물뱀 독에 팔이 저리다. 공격·술력이 25% 떨어진다.", "mods": { "atk": 0.75, "mag": 0.75 }, "bad": true },
+  "hooked": { "name": "갈고리에 걸림", "short": "걸림", "desc": "갈고리에 옷이 걸려 끌려간다. 속도가 40% 떨어진다.", "mods": { "spd": 0.6 }, "bad": true },
+  "orders": { "name": "적힌 길", "short": "명령", "desc": "「작전도에 있소!」 — 적힌 길로만 간다. 공격이 20% 오른다.", "mods": { "atk": 1.2 } }
 }

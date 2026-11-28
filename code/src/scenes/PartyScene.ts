@@ -212,7 +212,7 @@ export class PartyScene extends Phaser.Scene {
           right: isKnown ? this.costLabel(sk) : '아직 익히지 않았다',
           disabled: !isKnown,
           highlight: equipped,
-          onDisabledTap: () => this.show(`${sk.name} — ${story ? '이야기에서 배운다(최종장)' : `Lv${lv}에 익힌다`}. ${sk.desc}`),
+          onDisabledTap: () => this.show(`${sk.name} — ${story ? '이야기에서 배운다(6장)' : `Lv${lv}에 익힌다`}. ${sk.desc}`),
         }),
       );
     });

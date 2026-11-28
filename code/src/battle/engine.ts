@@ -81,6 +81,14 @@ export function canTame(chance: number): boolean {
 /** 나눠 지기: 총량 80% — HP형은 각자 40%, 기간형은 둘 다 절반(올림), 차례 건너뛰기형은 둘 다 「휘청」. */
 export const SHARE = { hpRatio: 0.4, refuseHpRatio: 0.25, refuseBills: 2, skipStatus: 'reeling' } as const;
 
+/** 어귀의 말(숲지기): 줄지는 않고 견딜 만해진다 — 받는 쪽 몫이 1라운드 늦게 오고, HP 15% · 청구서 3장 넘게일 때만 거절한다. */
+export const SHARE_BEAR = { refuseHpRatio: 0.15, refuseBills: 3, partnerDelay: 1 } as const;
+
+/** 흔한 막대기: 첫 타격 버팀 2, 부러지면 적 전원 겁먹음 3R, 우두머리가 아닌 적은 3할 확률로 달아난다. */
+export const STICK = { breakHit: 2, fearRounds: 3, fleeChance: 0.3 } as const;
+const STICK_USER = 'kelly';
+export const UNWRAP_SKILL = 'kelly_unwrap';
+
 /** 고슈의 침식: 80 이상이면 늑대가 1R 늦게 풀리고, 100이면 야성(조작 불가). 전투가 끝나면 20 내려간다. */
 export const EROSION = { max: 100, extendAt: 80, afterBattle: 20 } as const;
 
@@ -110,7 +118,7 @@ export const SUMMON = { drainStatus: 'drained' } as const;
  * 동료 레벨과는 상관없다 — 레벨을 올리면 쉬워지고, 지나온 곳은 쉬운 대신 경험치가 적다.
  * 능력치는 레벨 1 수치에서 레벨마다 HP +12%, 공격 +10%, 방어 +7%, 속도 +0.6. 경험치는 레벨마다 +20%.
  */
-export const ENEMY_LEVEL = { max: 15, hp: 0.12, atk: 0.1, def: 0.07, spd: 0.6, exp: 0.2 } as const;
+export const ENEMY_LEVEL = { max: 18, hp: 0.12, atk: 0.1, def: 0.07, spd: 0.6, exp: 0.2 } as const;
 
 /**
  * 레벨 차에 따른 경험치: 동료 레벨이 적보다 높으면 1레벨마다 크게 준다(+1 ×0.8, +2 ×0.55, +3 ×0.35, +4 ×0.2, +5부터 ×0.1).
@@ -141,7 +149,8 @@ export function expFromEnemies(enemies: FoughtEnemy[], memberLevel?: number, dat
   for (const e of enemies) {
     const def = data.enemies[e.defId];
     if (!def) continue;
-    const ratio = e.away === 'pacified' ? PACIFY.expRatio : e.away === 'captured' || (!e.away && e.ko) ? 1 : 0;
+    const ratio =
+      e.away === 'pacified' ? PACIFY.expRatio : e.away === 'captured' || e.away === 'sunk' || (!e.away && e.ko) ? 1 : 0;
     const gap = memberLevel === undefined ? 1 : expFactor(memberLevel, e.level);
     sum += enemyExp(def, e.level) * ratio * gap;
   }
@@ -244,6 +253,7 @@ export class Battle {
   private readonly contractsDry: boolean;
   private readonly locked: Set<string>;
   private readonly luckStage: number;
+  private readonly shareBear: boolean;
 
   private queue: string[] = [];
   private roundOpen = false;
@@ -259,8 +269,6 @@ export class Battle {
   private readonly favor: number;
   private readonly fields = new Map<string, { until: number; power: number; from: string }>();
   private strikes: Array<{ round: number; from: string; def: StrikeDef; value: number }> = [];
-  /** 지금 처리 중인 명령의 길들이기 결과(회유에만 쓴다) */
-  private tameInput: boolean | undefined;
 
   constructor(
     readonly encounter: EncounterDef,
@@ -277,6 +285,7 @@ export class Battle {
     this.contractsDry = !!opts.contractsDry;
     this.locked = new Set(opts.locked ?? []);
     this.luckStage = opts.luckStage ?? 0;
+    this.shareBear = !!opts.shareBear;
     this.money = Math.max(0, opts.money ?? 0);
     this.startMoney = this.money;
     this.food = Math.max(0, opts.food ?? 3);
@@ -298,6 +307,18 @@ export class Battle {
     });
     if (encounter.guest) this.allies.push(this.makeGuest(encounter.guest, baseLevel));
     if (encounter.escort) this.allies.push(this.makeEscort(encounter.escort));
+    // 흔한 막대기: 지팡이를 천에 감고, 손에는 개암나무 가지. 대기석의 켈리도 같은 차림이다.
+    if (encounter.stick) {
+      for (const p of this.members.filter((m) => m.defId === STICK_USER)) {
+        p.statuses.push({ id: 'wrapped', rounds: PERMANENT }, { id: 'stick', rounds: PERMANENT });
+        p.skills = [UNWRAP_SKILL, ...p.skills];
+      }
+    }
+    // 옛길 늪: 무게 순서대로 빠진 채 시작한다(출전 동료만).
+    for (const p of this.party) {
+      const s = encounter.partyStatus?.[p.defId];
+      if (s) p.statuses.push({ id: s.status, rounds: s.rounds });
+    }
   }
 
   // ───────── 조회 ─────────
@@ -440,6 +461,10 @@ export class Battle {
     if (skillId === 'attack') return this.attackCheck(actor);
     const sk = this.data.skills[skillId];
     if (!sk || !actor.skills.includes(skillId)) return { ok: false, reason: '모르는 기술' };
+    if (sk.effect.type === 'unwrap' && !this.findStatus(actor, 'wrapped')) return { ok: false, reason: '지팡이는 이미 풀었다' };
+    if (sk.effect.type !== 'unwrap' && this.hasFlag(actor, 'sealStaff')) {
+      return { ok: false, reason: '지팡이가 천에 감겨 있다 — 먼저 「천 풀기」' };
+    }
     if (actor.sealed.includes(skillId)) return { ok: false, reason: '건망 — 무엇을 하려 했는지 잊었다' };
     if (this.hasFlag(actor, 'mute')) return { ok: false, reason: '늑대는 말을 못 한다 — 술법을 쓸 수 없다' };
     const reagent = sk.cost?.reagent ?? 0;
@@ -589,8 +614,11 @@ export class Battle {
 
   /** 동료가 거절하는 이유(받아 주면 null). 원작의 기준 — 동의가 있는가, 거절할 수 있는가. */
   shareRefusal(partner: Combatant): string | null {
-    if (partner.hp < partner.maxHp * SHARE.refuseHpRatio) return '…지금은 안 돼요. (몸이 버티지 못한다)';
-    if (partner.bills.length > SHARE.refuseBills) return '…지금은 안 돼요. (청구서를 이미 셋 넘게 안고 있다)';
+    const rule = this.shareBear ? SHARE_BEAR : SHARE;
+    if (partner.hp < partner.maxHp * rule.refuseHpRatio) return '…지금은 안 돼요. (몸이 버티지 못한다)';
+    if (partner.bills.length > rule.refuseBills) {
+      return `…지금은 안 돼요. (청구서를 이미 ${rule.refuseBills === 2 ? '셋' : '넷'} 넘게 안고 있다)`;
+    }
     return null;
   }
 
@@ -739,9 +767,7 @@ export class Battle {
           this.deferred.push({ actor: actor.id, cmd });
           ev.push({ t: 'deferred', who: actor.id, name: sk.name });
         } else {
-          this.tameInput = cmd.tamed;
           this.useSkill(actor, cmd.skill, cmd.gauge, cmd.target, ev, cmd.measure ?? 'hasty');
-          this.tameInput = undefined;
         }
         break;
       }
@@ -778,7 +804,9 @@ export class Battle {
       bill.rounds = Math.ceil(bill.rounds / 2);
     }
     bill.shared = true;
-    partner.bills.push({ ...bill, uid: ++this.billSeq });
+    // 어귀의 말: 줄지는 않는다 — 받는 쪽 몫만 한 라운드 늦게 와서 둘이 한꺼번에 무너지지 않는다.
+    const delay = this.shareBear ? SHARE_BEAR.partnerDelay : 0;
+    partner.bills.push({ ...bill, uid: ++this.billSeq, arriveRound: bill.arriveRound + delay });
     this.sharedRound = this.round;
     return [{ t: 'share', from: actor.id, to: partner.id, status, ok: true }];
   }
@@ -872,7 +900,8 @@ export class Battle {
     }
     this.checkOutcome(ev);
     if (this.outcome) return;
-    for (const e of this.living('enemy')) e.intent = this.chooseAction(e);
+    this.swampRoundStart(ev);
+    for (const e of this.living('enemy')) if (!e.objective) e.intent = this.chooseAction(e);
     this.queue = this.orderFor(this.round, this.priority);
     this.priority = new Set();
   }
@@ -925,6 +954,7 @@ export class Battle {
         }
       }
       this.checkHoldOut(ev);
+      this.swampRoundEnd(ev);
     }
     this.roundOpen = false;
   }
@@ -988,17 +1018,20 @@ export class Battle {
     switch (eff.type) {
       case 'damage': {
         const power = scaleValue(eff.power, gauge, 1) * powerMul;
+        // 흔한 막대기의 첫 타격(버팀 2) / 늪의 물길(중량 찍기 등 버팀 +1)
+        const stick = skillId === 'attack' && !!this.findStatus(actor, 'stick');
+        const breakAny = stick ? STICK.breakHit : (eff.breakAny ?? 0) + (this.swampBonus(skillId) ? 1 : 0);
         if (eff.randomHits) {
           for (let h = 0; h < eff.randomHits; h++) {
             const foes = this.living('enemy');
             if (!foes.length) break;
-            this.hit(actor, pick(this.rng, foes), eff.stat ?? 'atk', power, eff.breakAny ?? 0, ev);
+            this.hit(actor, pick(this.rng, foes), eff.stat ?? 'atk', power, breakAny, ev);
           }
           break;
         }
         for (const t of targets) {
           for (let h = 0; h < (eff.hits ?? 1) && t.hp > 0; h++) {
-            this.hit(actor, t, eff.stat ?? 'atk', power, eff.breakAny ?? 0, ev, { vsBrokenBonus: eff.vsBrokenBonus });
+            this.hit(actor, t, eff.stat ?? 'atk', power, breakAny, ev, { vsBrokenBonus: eff.vsBrokenBonus });
           }
           if (eff.status && t.hp > 0) {
             const value = eff.explodePower
@@ -1009,8 +1042,14 @@ export class Battle {
             this.addStatus(t, eff.status, scaleValue(eff.statusRounds, gauge, 1), value, ev);
           }
         }
+        if (stick) this.snapStick(actor, ev);
         break;
       }
+      case 'unwrap':
+        for (const id of ['wrapped', 'stick', 'bareHands']) this.removeStatus(actor, id, ev);
+        actor.skills = actor.skills.filter((s) => s !== skillId);
+        ev.push({ t: 'unwrap', who: actor.id });
+        break;
       case 'status':
         this.applyStatusEffect(actor, sk, eff, targets, gauge, ev);
         break;
@@ -1169,6 +1208,76 @@ export class Battle {
       t.brokenUntil = this.round + 1;
       ev.push({ t: 'broken', who: t.id });
       this.loseCharge(t, '무너져서', ev);
+      this.onBroken(t, ev);
+    }
+  }
+
+  /** 버팀만 있는 것(저울 수레) — HP 피해를 받지 않는다 */
+  isBreakOnly(c: Combatant): boolean {
+    return c.side === 'enemy' && !!this.data.enemies[c.defId]?.breakOnly;
+  }
+
+  /** 늪: 무너진 사람은 늪에 빠져 물러난다. 저울이 무너지면 가라앉고 남은 적이 모두 물러간다. */
+  private onBroken(t: Combatant, ev: BattleEvent[]): void {
+    const swamp = this.encounter.swamp;
+    if (!swamp || !this.isActive(t)) return;
+    if (t.defId === swamp.scale) {
+      this.leave(t, 'sunk', ev);
+      for (const e of this.living('enemy')) this.leave(e, 'fled', ev);
+      return;
+    }
+    if (this.isHuman(t)) this.leave(t, 'sunk', ev);
+  }
+
+  /** 늪의 물길: 이 술법(중량 찍기 등)은 버팀을 하나 더 깎는다 */
+  private swampBonus(skillId: string): boolean {
+    return !!this.encounter.swamp?.bonusSkills?.includes(skillId);
+  }
+
+  /** 흔한 막대기가 첫 타격에 부러진다. 켈리를 본 적이 있으면 「막대기 든 애다!」 — 겁먹고, 몇은 달아난다. */
+  private snapStick(actor: Combatant, ev: BattleEvent[]): void {
+    this.removeStatus(actor, 'stick', ev);
+    if (this.findStatus(actor, 'wrapped')) this.addStatus(actor, 'bareHands', PERMANENT, undefined, ev);
+    const rumor = !!this.encounter.stick;
+    ev.push({ t: 'stickSnap', who: actor.id, rumor });
+    if (!rumor) return;
+    for (const e of this.living('enemy')) {
+      if (!this.isHuman(e)) continue;
+      this.addStatus(e, 'feared', STICK.fearRounds, undefined, ev);
+      if (!e.leader && this.rng() < STICK.fleeChance) this.leave(e, 'fled', ev);
+    }
+  }
+
+  /** 늪(라운드 시작): 소대장이 서 있으면 저울을 받친다. 기한이 다가오면 알린다. */
+  private swampRoundStart(ev: BattleEvent[]): void {
+    const swamp = this.encounter.swamp;
+    if (!swamp) return;
+    const scale = this.enemies.find((e) => e.defId === swamp.scale && this.isActive(e));
+    const guard = this.enemies.find((e) => e.defId === swamp.guardBy && this.isActive(e) && !this.isBroken(e));
+    if (scale && guard && this.round > 1 && !this.isBroken(scale) && scale.breakPts < scale.breakMax) {
+      scale.breakPts = Math.min(scale.breakMax, scale.breakPts + (swamp.guardRestore ?? 1));
+      ev.push({ t: 'propScale', who: guard.id, scale: scale.id, breakPts: scale.breakPts });
+    }
+    if (scale) ev.push({ t: 'deadline', left: swamp.rounds - this.round + 1 });
+  }
+
+  /** 늪(라운드 끝): 발밑이 버팀을 갉는다. 기한이 지나도록 저울이 남았으면 막지 못했다. */
+  private swampRoundEnd(ev: BattleEvent[]): void {
+    const swamp = this.encounter.swamp;
+    if (!swamp || this.outcome) return;
+    const guided = !!swamp.guide && this.livingMembers().some((p) => p.defId === swamp.guide);
+    const every = guided ? 1 : swamp.drainEvery;
+    if (this.round % every === 0) {
+      const sinking = this.living('enemy').filter((e) => !this.isBroken(e));
+      if (sinking.length) ev.push({ t: 'footing', who: sinking.map((e) => e.id) });
+      for (const e of sinking) this.chipBreak(e, 1, ev);
+    }
+    this.checkOutcome(ev);
+    if (this.outcome) return;
+    if (this.round >= swamp.rounds && this.enemies.some((e) => e.defId === swamp.scale && this.isActive(e))) {
+      this.outcome = 'failed';
+      this.pending = null;
+      ev.push({ t: 'end', outcome: 'failed' });
     }
   }
 
@@ -1229,19 +1338,18 @@ export class Battle {
     ev.push({ t: 'resupply', who: actor.id, target: target.id, gains, lumps: actor.lumps });
   }
 
-  /** 회유: 짐승과 교감해 돌려보낸다. 우두머리가 돌아가면 무리 전체가 따라간다. 5할 미만이면 길들이기 결과가 있으면 그대로 따른다. */
+  /** 회유: 짐승과 교감해 돌려보낸다. 우두머리가 돌아가면 무리 전체가 따라간다. 전투 중에는 늘 확률대로(길들이기는 지도에서 싸우기 전에만). */
   private pacify(actor: Combatant, target: Combatant, ev: BattleEvent[]): void {
     const chance = this.pacifyChance(target);
-    const tamed = canTame(chance) ? this.tameInput : undefined;
-    const ok = tamed ?? this.rng() < chance;
+    const ok = this.rng() < chance;
     this.removeStatus(target, 'baited', ev);
-    ev.push({ t: 'pacify', who: actor.id, target: target.id, chance, ok, ...(tamed !== undefined ? { tamed: true } : {}) });
+    ev.push({ t: 'pacify', who: actor.id, target: target.id, chance, ok });
     if (!ok) return;
     const pack = target.leader ? this.living('enemy').filter((e) => e.kind === target.kind) : [target];
     for (const e of pack) this.leave(e, 'pacified', ev);
   }
 
-  private leave(e: Combatant, reason: 'pacified' | 'fled' | 'captured', ev: BattleEvent[]): void {
+  private leave(e: Combatant, reason: 'pacified' | 'fled' | 'captured' | 'sunk', ev: BattleEvent[]): void {
     e.away = reason;
     e.statuses = [];
     e.brokenUntil = 0;
@@ -1463,21 +1571,33 @@ export class Battle {
       ),
     );
     if (barrier) this.removeStatus(tgt, 'barrier', ev);
-    this.loseHp(tgt, amount, ev);
+    const breakOnly = this.isBreakOnly(tgt);
+    if (!breakOnly) this.loseHp(tgt, amount, ev);
 
     let breakHit = 0;
     if (tgt.side === 'enemy' && tgt.hp > 0 && !this.isBroken(tgt)) {
-      breakHit = Math.max(aff === 'strong' ? 1 : 0, breakAny) + (lucky ? LUCK.breakExtra : 0);
+      breakHit = Math.max(aff === 'strong' || breakOnly ? 1 : 0, breakAny) + (lucky ? LUCK.breakExtra : 0);
       tgt.breakPts = Math.max(0, tgt.breakPts - breakHit);
     }
-    ev.push({ t: 'damage', who: tgt.id, from: att.id, amount, hp: tgt.hp, aff, breakPts: tgt.breakPts, ...(lucky ? { lucky: true } : {}) });
+    ev.push({
+      t: 'damage',
+      who: tgt.id,
+      from: att.id,
+      amount: breakOnly ? 0 : amount,
+      hp: tgt.hp,
+      aff,
+      breakPts: tgt.breakPts,
+      ...(lucky ? { lucky: true } : {}),
+    });
     if (breakHit > 0 && tgt.breakPts === 0) {
       tgt.brokenUntil = this.round + 1;
       ev.push({ t: 'broken', who: tgt.id });
       this.loseCharge(tgt, '무너져서', ev);
+      this.onBroken(tgt, ev);
+      if (!this.isActive(tgt)) return;
     }
 
-    const powder = tgt.hp > 0 && att.detonates ? this.findStatus(tgt, 'powdered') : undefined;
+    const powder = tgt.hp > 0 && att.detonates && !breakOnly ? this.findStatus(tgt, 'powdered') : undefined;
     if (powder) {
       this.removeStatus(tgt, 'powdered', ev);
       const boom = Math.max(1, Math.round((powder.value ?? 10) * (this.isBroken(tgt) ? 1.5 : 1)));
@@ -1516,6 +1636,7 @@ export class Battle {
 
   /** HP를 깎는다. 통각 차단(무감각) 중에는 HP 1에서 버티고, 넘친 피해는 미뤄 둔 아픔으로 쌓인다. */
   private loseHp(c: Combatant, amount: number, ev: BattleEvent[]): void {
+    if (this.isBreakOnly(c)) return;
     const next = c.hp - amount;
     if (next <= 0 && this.findStatus(c, 'numb')) {
       const stored = 1 - next;
@@ -1683,6 +1804,8 @@ export class Battle {
       this.loseCharge(c, def.silenceReason ?? '소리가 흩어져서', ev);
       if (c.intent?.skill) c.intent = null;
     }
+    // 늪의 물길: 넘어지거나 물길에 휩쓸린 적은 발밑이 하나 더 꺼진다.
+    if (c.side === 'enemy' && this.encounter.swamp?.bonusStatuses?.includes(id)) this.chipBreak(c, 1, ev);
   }
 
   private removeStatus(c: Combatant, id: string, ev: BattleEvent[]): void {
@@ -1898,7 +2021,8 @@ export class Battle {
     if (this.outcome) return;
     const escort = this.escort;
     if (escort && escort.hp <= 0) this.outcome = 'failed';
-    else if (this.living('enemy').length === 0) this.outcome = 'win';
+    // 버팀만 있는 것(저울 수레)은 혼자 남으면 버려진다 — 싸울 적이 없으면 이긴다.
+    else if (this.living('enemy').every((e) => e.objective)) this.outcome = 'win';
     else if (this.livingMembers().length === 0) this.outcome = 'lose';
     if (this.outcome) {
       this.pending = null;
@@ -2013,6 +2137,7 @@ export class Battle {
       fuel: d.fuel ?? null,
       away: null,
       loot: { food: 0, money: 0, items: [] },
+      ...(d.breakOnly ? { objective: true } : {}),
     };
     for (const s of d.startStatus ?? []) {
       const def = this.data.statuses[s.status];

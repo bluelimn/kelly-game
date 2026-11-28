@@ -50,7 +50,8 @@ export class BattleResultScene extends Phaser.Scene {
     fitCamera(this);
     this.cameras.main.setBackgroundColor(COLORS.bg);
     this.cameras.main.fadeIn(300, 0, 0, 0);
-    const [title, color] = TITLES[data.outcome];
+    const [title, color] =
+      data.outcome === 'failed' && GAME_DATA.encounters[data.encounter]?.swamp ? ['막지 못했다', COLORS.bad] : TITLES[data.outcome];
     addText(this, GAME_WIDTH / 2, 4, title, { size: 'title', color, originX: 0.5 });
     if (data.levelUps.length) this.time.delayedCall(600, () => playSfx('levelup'));
     const away = [data.pacified ? `회유 ${data.pacified}(경험치 6할)` : '', data.fled ? `달아남 ${data.fled}(경험치 없음)` : '']

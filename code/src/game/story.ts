@@ -7,7 +7,8 @@ import type { Rng } from './journey';
 /**
  * 여정 중에 나오는 이야기.
  * - 장면(scenes): 한 번만 나온다. 열쇠로 부른다 — prologue / chapter.<장> / end.<장> / arrive.<칸> / story.<칸>.before·after /
- *   quest.<의뢰>.accept·battle·report / facility.<마을>.<시설> / interlude.<막간>(국가 이야기 — data/chapters.json interludes)
+ *   quest.<의뢰>.accept·battle·report / facility.<마을>.<시설> / interlude.<막간>(국가 이야기 — data/chapters.json interludes) /
+ *   share.kelly.hit·share.cover.<동료>·share.done(접경의 몫)
  * - 잡담(banter): 길을 걸을 때 말풍선으로 흘러간다. 안 본 것부터 고르고, 다 보면 다시 돈다.
  * 한 줄 = [말하는 사람, 대사]. 말하는 사람은 동료 id, 빈 문자열(서술), 또는 그 밖의 이름(이레네 등).
  * 장면 안의 ["@cut", "cut.<이름>"] 은 대사가 아니라 지시다 — 그 줄부터 뒤에 원작 삽화 컷을 깐다("none" 이면 걷는다).
@@ -21,7 +22,14 @@ export const CUT_NONE = 'none';
 /** 초상화 표정(시트의 칸 순서). 말하는 사람 뒤에 붙인다 — "kelly:smile". 안 붙이면 대사에 「!」가 있으면 놀람, 아니면 보통. */
 export const EXPRESSIONS = ['normal', 'smile', 'angry', 'surprised'] as const;
 /** 동료가 아닌데 초상화가 있는 사람(대사의 이름 → 그림 이름) */
-const NPC_PORTRAITS: Record<string, string> = { 가브릴: 'gavril', 비앙카: 'bianca' };
+const NPC_PORTRAITS: Record<string, string> = {
+  가브릴: 'gavril',
+  비앙카: 'bianca',
+  오나: 'ona',
+  하벨: 'havel',
+  '모라의 외는 이': 'mora_reciter',
+  숲지기: 'keeper',
+};
 
 /** "kelly:smile" → 말하는 사람 id 와 표정 칸 */
 export function parseSpeaker(who: string, text = ''): { id: string; expr: number } {

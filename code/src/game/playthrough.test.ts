@@ -2,17 +2,37 @@
  * 처음부터 끝까지: 이야기를 따라가는 단순한 자동 플레이(가까운 길로 걷고, 배고프면 마을에서 사고, 다치면 쉬고, 전투는 단순한 판단).
  * 장이 넘어가는 길이 막히지 않는지, 초반에 굶주림·전멸의 악순환에 빠지지 않는지를 본다.
  */import { describe, expect, it } from 'vitest';
-import { Battle } from '../battle/engine';
+import { Battle, UNWRAP_SKILL } from '../battle/engine';
 import { GAME_DATA } from '../battle/data';
 import { mulberry32 } from '../battle/rng';
 import type { Combatant, Outcome } from '../battle/types';
 import { arriveEffects, beforeEffects, nodeOpen } from './chapter';
-import { applyBattle, buy, camp, gather, moveTo, node, repairStaff, rest, sell, stepsLeft, type BattleContext, type BattleSummary, type Rng } from './journey';
+import {
+  applyBattle,
+  buy,
+  camp,
+  doShare,
+  gather,
+  moveTo,
+  node,
+  repairStaff,
+  rest,
+  sell,
+  shareDone,
+  stepsLeft,
+  type BattleContext,
+  type BattleSummary,
+  type Rng,
+} from './journey';
 import { battleSetup, hpOf, isStarving, joinedIds, maxHpOf, newSave, resourceOf, type SaveData } from './progress';
 import { endChapter, WORLD } from './world';
 
 /** 이야기를 따라가는 길(이야기 전투 칸 순서). 장을 덧붙이면 그 장의 이야기 칸도 여기에 덧붙인다. */
-const ROUTE = ['front_trench', 'front_breach', 'dry_creek', 'scrap_basin', 'ruins', 'tarsil', 'tarsil_alley', 'tarsil_docks', 'roen', 'mill', 'roen_granary', 'swamp', 'wolf_ridge', 'harel_road', 'ford', 'ford_far'];
+const ROUTE = [
+  'front_trench', 'front_breach', 'dry_creek', 'scrap_basin', 'ruins', 'tarsil', 'tarsil_alley', 'tarsil_docks', 'roen', 'mill', 'roen_granary',
+  'swamp', 'wolf_ridge', 'harel_road', 'ford', 'ford_far',
+  'ferry', 'border', 'old_road', 'soare', 'mora', 'ona_house', 'forest_mouth', 'great_hall',
+];
 
 function act(b: Battle, actor: Combatant): void {
   const foes = b.living('enemy');
@@ -26,6 +46,8 @@ function act(b: Battle, actor: Combatant): void {
       return false;
     }
   };
+  // 흔한 막대기: 막대기로 한 번 쳐서 소문을 낸 뒤 천을 푼다.
+  if (b.skillCheck(actor, UNWRAP_SKILL).ok && !b.findStatus(actor, 'stick') && tryCmd({ type: 'skill', skill: UNWRAP_SKILL })) return;
   if (hurt.length && b.itemCheck(actor, 'potion').ok && tryCmd({ type: 'item', item: 'potion', target: hurt[0].id })) return;
   for (const sk of actor.skills) {
     const d = GAME_DATA.skills[sk];
@@ -159,6 +181,8 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
             }
             continue;
           }
+          // 접경의 몫: 니카의 몫은 린이 진다(원작대로).
+          if (n.task === 'share' && !shareDone(save)) doShare(save, 'rin');
           break;
         }
         maintain(save, rng);
@@ -245,7 +269,9 @@ describe('처음부터 끝까지', () => {
       const soloLosses = [0, 1].reduce((s, c) => s + (r.stats[c]?.storyLost ?? 0) + (r.stats[c]?.wildLost ?? 0), 0);
       expect(soloLosses, `#${seed} 바르트 전 패배`).toBe(0);
       // 전투로 돈을 벌지 않고 의뢰도 안 해도 최종장에서 굶주림 악순환에 빠지지 않는다(숲 야영지·늑대 능선 채집).
-      expect(r.stats[6]?.starving ?? 0, `#${seed} 최종장 굶은 걸음`).toBeLessThanOrEqual(8);
+      expect(r.stats[6]?.starving ?? 0, `#${seed} 6장 굶은 걸음`).toBeLessThanOrEqual(8);
+      // 7·8장(실베인): 여울 건너편의 마른 생선·나루터와 접경의 채집·몫의 죽으로 버틴다.
+      expect((r.stats[7]?.starving ?? 0) + (r.stats[8]?.starving ?? 0), `#${seed} 7·8장 굶은 걸음`).toBeLessThanOrEqual(8);
     }
   });
 });

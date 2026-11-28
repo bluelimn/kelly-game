@@ -4,8 +4,8 @@ import questsJson from '../../../data/quests.json';
 import recipesJson from '../../../data/recipes.json';
 import townsJson from '../../../data/towns.json';
 
-/** 여정의 데이터(지도·마을·의뢰·조합). 숫자는 data/*.json 에서만 고친다. */
-export type Facility = 'shop' | 'smith' | 'clinic' | 'inn' | 'board' | 'gamble' | 'craft';
+/** 여정의 데이터(지도·마을·의뢰·조합). 숫자는 data/*.json 에서만 고친다. laundry = 빨래터(소아레 — 켈리의 품팔이 미니게임). */
+export type Facility = 'shop' | 'smith' | 'clinic' | 'inn' | 'board' | 'gamble' | 'craft' | 'laundry';
 
 export interface TownDef {
   name: string;
@@ -20,6 +20,8 @@ export interface TownDef {
   smithName?: string;
   /** false 면 지팡이를 고치지 않는다(쇠를 다루지 않는 곳) */
   smithRepair?: boolean;
+  /** 시설 이름을 이 마을에서만 바꿔 부른다(소아레: 의뢰소 → 「마을의 청」, 여관 → 「오나네」) */
+  names?: Partial<Record<Facility, string>>;
   /**
    * 걷는 마을: 거리 그림·폭, 대문(여기로 가면 지도로 나간다)과 시설마다 문 자리(x).
    * tools/gen_towns.py 가 같은 자리에 건물을 그리므로, 자리를 바꾸면 그림도 다시 만든다.
@@ -63,10 +65,14 @@ export interface MapNode {
   chapter?: number;
   /** 이 장까지만 갈 수 있다(프롤로그 — 다시 돌아갈 수 없다) */
   until?: number;
-  /** 이 이야기 전투 칸을 먼저 이겨야 갈 수 있다 */
+  /** 이 칸들을 먼저 끝내야 갈 수 있다(이야기 전투는 이겨야, 그 밖의 칸은 그 칸의 일을 마쳐야 — chapter.ts nodeDone) */
   requires?: string[];
   /** 이 동료가 합류해 있어야 갈 수 있다 */
   needs?: string[];
+  /** 이 칸에서 마쳐야 하는 일(share = 접경의 몫). 마치기 전에는 이 칸을 끝낸 것으로 치지 않는다 */
+  task?: 'share';
+  /** 여기서 야영하면 식량이 들지 않는다(어귀 — 이슬이 선 바깥에만 내린다) */
+  freeCamp?: boolean;
   /** 처음 닿았을 때 */
   onArrive?: StoryEffect;
   /** 이야기 전투 직전(앞 장면이 끝날 때) */
@@ -92,12 +98,16 @@ export interface StoryEffect {
   heal?: number;
   /** 이 일 뒤에 막간(국가 이야기) interlude.<id> 를 한 번 보여 준다 — 장 카드보다 먼저 */
   interlude?: string;
+  /** 받는 물건(가방으로) — 국자 */
+  items?: Record<string, number>;
+  /** 동료의 침식이 는다(고슈가 백로가 되어 길을 안내 — 반나절) */
+  erosion?: Record<string, number>;
 }
 
-/** 지도 장식: 땅 덩어리(자플랜·대치 회랑·경계의 숲·벨류엔)·강·글씨. 위쪽이 북이다. */
+/** 지도 장식: 땅 덩어리(자플랜·대치 회랑·경계의 숲·실베인 늪지·벨류엔)·강·글씨. 위쪽이 북이다. */
 export interface MapDecor {
   regions: Array<{
-    kind: 'zaflan' | 'corridor' | 'forest' | 'belluen';
+    kind: 'zaflan' | 'corridor' | 'forest' | 'wetland' | 'belluen';
     label: string;
     labelAt: [number, number];
     points: Array<[number, number]>;

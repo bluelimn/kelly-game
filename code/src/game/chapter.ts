@@ -1,4 +1,5 @@
 import { GAME_DATA } from '../battle/data';
+import { EROSION } from '../battle/engine';
 import { josa } from '../ui/josa';
 import { hpOf, isJoined, joinedIds, joinMember, maxHpOf, type SaveData } from './progress';
 import { WORLD, endChapter, type MapNode, type StoryEffect } from './world';
@@ -28,12 +29,26 @@ export function revealed(save: SaveData, id: string): boolean {
   return (WORLD.map.nodes[id]?.chapter ?? 0) <= save.journey.chapter;
 }
 
-/** 지금 갈 수 있는가: 장·지나온 곳(프롤로그)·먼저 이겨야 할 이야기 전투·합류해야 할 동료 */
+/**
+ * 먼저 끝내야 할 칸을 끝냈는가: 이야기 전투 칸은 이겼는가, 그 밖의 칸은 그 칸의 일을 마쳤는가.
+ * 할 일(task)이 없는 칸은 닿기만 하면 마친 것이다(`done.<칸>` — 처음 닿을 때 적는다).
+ */
+export function nodeDone(save: SaveData, id: string): boolean {
+  if (save.journey.cleared.includes(id)) return true;
+  const n = WORLD.map.nodes[id];
+  return !!n && n.type !== 'boss' && save.journey.seen.includes(doneKey(id));
+}
+
+export function doneKey(id: string): string {
+  return `done.${id}`;
+}
+
+/** 지금 갈 수 있는가: 장·지나온 곳(프롤로그)·먼저 끝내야 할 칸·합류해야 할 동료 */
 export function nodeOpen(save: SaveData, id: string): boolean {
   const n = WORLD.map.nodes[id];
   if (!n || !revealed(save, id)) return false;
   if (n.until !== undefined && save.journey.chapter > n.until) return false;
-  if (n.requires?.some((r) => !save.journey.cleared.includes(r))) return false;
+  if (n.requires?.some((r) => !nodeDone(save, r))) return false;
   if (n.needs?.some((m) => !isJoined(save, m))) return false;
   return true;
 }
@@ -43,7 +58,7 @@ export function lockReason(save: SaveData, id: string): string | null {
   const n = WORLD.map.nodes[id];
   if (!n) return null;
   if (n.until !== undefined && save.journey.chapter > n.until) return '지나온 곳 — 돌아갈 수 없다';
-  const r = n.requires?.find((x) => !save.journey.cleared.includes(x));
+  const r = n.requires?.find((x) => !nodeDone(save, x));
   if (r) return `먼저 「${WORLD.map.nodes[r].name}」에서 할 일이 있다`;
   const m = n.needs?.find((x) => !isJoined(save, x));
   // 아직 만나지 않은 동료의 이름은 대지 않는다.
@@ -63,6 +78,8 @@ const UNLOCK_NAMES: Record<string, string> = {
   share: '「나눠 지기」 — 청구서를 동료와 나눠 진다(전투 명령판 위 ⇄)',
   blast: '켈리의 「접촉 폭발」 — 동료·술법에서 장착',
   soemeogi: '오벨의 요괴 「쇠먹이」 — 동료·술법에서 장착',
+  grassLine: '소문 둘째 줄 「풀 고를 줄 안대」 — 실베인 땅(7·8장)에서 켈리가 출전해 있으면 먹을 것 채집 +1',
+  shareBear: '「어귀의 말」 — 나눠 진 몫은 받는 쪽에 1라운드 늦게 오고, 동료가 덜 거절한다(HP 15%·청구서 넷 넘게일 때만)',
 };
 
 /** 이야기 효과를 저장본에 적용한다. 장은 앞으로만 넘어간다. */
@@ -105,6 +122,16 @@ export function applyEffect(save: SaveData, eff: StoryEffect | undefined): Effec
   if (eff.claimPct) {
     out.claim = Math.floor(j.money * eff.claimPct);
   }
+  for (const [item, n] of Object.entries(eff.items ?? {})) {
+    j.items[item] = (j.items[item] ?? 0) + n;
+    out.notes.push(`받았다: ${GAME_DATA.items[item]?.name ?? item}${n > 1 ? ` ×${n}` : ''} (가방)`);
+  }
+  for (const [id, n] of Object.entries(eff.erosion ?? {})) {
+    const m = save.members[id];
+    if (!m || !isJoined(save, id)) continue;
+    m.erosion = Math.min(EROSION.max, m.erosion + n);
+    out.notes.push(`${GAME_DATA.characters[id].name}의 침식 +${n} (${m.erosion})`);
+  }
   return out;
 }
 
@@ -115,9 +142,12 @@ function once(save: SaveData, key: string, eff: StoryEffect | undefined): Effect
   return applyEffect(save, eff);
 }
 
-/** 칸에 처음 닿았을 때(합류 등) */
+/** 칸에 처음 닿았을 때(합류 등). 할 일이 없는 칸은 이때 마친 것으로 적는다. */
 export function arriveEffects(save: SaveData, nodeId: string): EffectNotes | null {
-  return once(save, `event.arrive.${nodeId}`, WORLD.map.nodes[nodeId]?.onArrive);
+  const n = WORLD.map.nodes[nodeId];
+  const key = doneKey(nodeId);
+  if (n && n.type !== 'boss' && !n.task && !save.journey.seen.includes(key)) save.journey.seen.push(key);
+  return once(save, `event.arrive.${nodeId}`, n?.onArrive);
 }
 
 /** 이야기 전투를 앞두고(앞 장면이 끝날 때) */

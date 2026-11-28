@@ -382,5 +382,12 @@
     "target": "none",
     "effect": { "type": "damage", "stat": "atk", "power": 0.9, "randomHits": 3 },
     "cost": { "erosion": 20 }
+  },
+  "kelly_unwrap": {
+    "owner": "kelly",
+    "name": "천 풀기",
+    "desc": "지팡이에 감은 천을 푼다(차례 하나). 풀면 지팡이 술법을 다시 쓸 수 있다. 흔한 막대기 전투에서만 생긴다.",
+    "target": "self",
+    "effect": { "type": "unwrap" }
   }
 }
