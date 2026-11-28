@@ -33,10 +33,10 @@
     "roen_granary": { "name": "곡물 창고", "type": "boss", "level": 7, "x": 205, "y": 302, "chapter": 4, "inTown": true, "links": ["roen"], "story": "c4_collectors", "requires": ["mill"], "onBefore": { "unlock": ["share"] }, "onWin": { "chapter": 5, "claimPct": 0.3, "interlude": "ch25" } },
 
     "south_mud": { "name": "젖은 남쪽 길", "type": "road", "level": 8, "x": 185, "y": 450, "chapter": 5, "links": ["wheat", "forest", "sylvain"], "wild": ["m1_dogs", "w_boar"], "gather": { "food": [0, 1] }, "onArrive": { "interlude": "ch29" } },
-    "forest": { "name": "숲 야영지", "type": "camp", "level": 9, "x": 122, "y": 428, "chapter": 5, "links": ["south_mud", "swamp", "wolf_ridge"], "wild": ["m2_wolves"] },
+    "forest": { "name": "숲 야영지", "type": "camp", "level": 9, "x": 122, "y": 428, "chapter": 5, "links": ["south_mud", "swamp", "wolf_ridge"], "wild": ["m2_wolves"], "gather": { "food": [1, 2], "herb": [0, 1] } },
     "swamp": { "name": "실베인 늪", "type": "site", "level": 9, "x": 62, "y": 392, "chapter": 5, "links": ["forest", "sylvain"], "wild": ["m2_wisps"], "gather": { "herb": [2, 3] }, "onArrive": { "join": ["gosh"] } },
     "sylvain": { "name": "실베인 마을", "type": "town", "level": 9, "town": "sylvain", "x": 70, "y": 470, "chapter": 5, "links": ["south_mud", "swamp"] },
-    "wolf_ridge": { "name": "늑대 능선", "type": "boss", "level": 9, "x": 100, "y": 345, "chapter": 5, "links": ["forest", "harel_road"], "story": "c5_pack", "needs": ["gosh"], "onWin": { "chapter": 6, "unlock": ["soemeogi"] } },
+    "wolf_ridge": { "name": "늑대 능선", "type": "boss", "level": 9, "x": 100, "y": 345, "chapter": 5, "links": ["forest", "harel_road"], "story": "c5_pack", "needs": ["gosh"], "onWin": { "chapter": 6, "unlock": ["soemeogi"] }, "gather": { "food": [1, 2] } },
 
     "harel_road": { "name": "하렐 가도", "type": "boss", "level": 10, "x": 160, "y": 288, "chapter": 6, "links": ["roen", "wolf_ridge", "ford"], "story": "c6_escort", "onWin": { "interlude": "ch31" } },
     "ford": { "name": "말뚝 여울", "type": "boss", "level": 10, "x": 118, "y": 236, "chapter": 6, "links": ["harel_road", "ford_far"], "story": "m2_raiders", "requires": ["harel_road"] },

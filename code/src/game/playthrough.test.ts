@@ -244,6 +244,8 @@ describe('처음부터 끝까지', () => {
       // 바르트를 만나기 전(프롤로그·1장, 켈리 혼자)에는 한 번도 지지 않는다.
       const soloLosses = [0, 1].reduce((s, c) => s + (r.stats[c]?.storyLost ?? 0) + (r.stats[c]?.wildLost ?? 0), 0);
       expect(soloLosses, `#${seed} 바르트 전 패배`).toBe(0);
+      // 전투로 돈을 벌지 않고 의뢰도 안 해도 최종장에서 굶주림 악순환에 빠지지 않는다(숲 야영지·늑대 능선 채집).
+      expect(r.stats[6]?.starving ?? 0, `#${seed} 최종장 굶은 걸음`).toBeLessThanOrEqual(8);
     }
   });
 });
