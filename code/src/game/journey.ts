@@ -298,11 +298,20 @@ export function weatherName(save: SaveData): string {
   return save.journey.weather === 'rain' ? '비' : '맑음';
 }
 
+/** 이 마을에서 지팡이를 고치는 값. 고치지 않는 곳(쇠를 다루지 않는 숲 공방)이면 null. */
+export function staffRepairPrice(townId: string): number | null {
+  const town = WORLD.towns[townId];
+  if (!town?.facilities.includes('smith') || town.smithRepair === false) return null;
+  return town.repairPrice ?? ECONOMY.staffRepair;
+}
+
 /** 대장간: 지팡이 수리(내구도 전부, 금도 메운다). */
-export function repairStaff(save: SaveData): Result {
+export function repairStaff(save: SaveData, townId: string): Result {
+  const price = staffRepairPrice(townId);
+  if (price === null) return fail('이곳에서는 지팡이를 고치지 않는다');
   const max = GAME_DATA.characters.kelly.resources.staff;
   if (resourceOf(save, 'kelly', 'staff') >= max) return fail('지팡이는 멀쩡하다');
-  const r = pay(save, ECONOMY.staffRepair, '지팡이 수리');
+  const r = pay(save, price, '지팡이 수리');
   if (!r.ok) return r;
   save.members.kelly.resources.staff = max;
   return OK;

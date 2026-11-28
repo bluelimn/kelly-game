@@ -46,7 +46,7 @@
     "shop": ["food", "potion", "offering", "reagent", "contract"],
     "smith": ["ironHarpoon", "reciterPole", "birdQuilt", "otterVest", "shellTally", "netNeedle"],
     "smithName": "소아레 공방",
-    "smithRepair": false,
+    "repairPrice": 30,
     "names": { "board": "마을의 청", "inn": "오나네" }
   }
 }

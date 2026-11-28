@@ -139,7 +139,7 @@ function maintain(save: SaveData, rng: Rng): void {
     for (const [id, n] of Object.entries(j.items)) {
       if (n > 0 && GAME_DATA.items[id]?.kind === 'material' && !['herb', 'scrap'].includes(id)) for (let k = 0; k < n; k++) sell(save, id);
     }
-    if (resourceOf(save, 'kelly', 'staff') < 50 && j.money >= 40) repairStaff(save);
+    if (resourceOf(save, 'kelly', 'staff') < 50 && j.money >= 40) repairStaff(save, t);
     while (j.food < 10 && buy(save, 'food', t).ok);
     // 시약은 싸다(3돈) — 바르트가 있으면 다섯까지 채운다.
     while (joinedIds(save).includes('bart') && resourceOf(save, 'bart', 'reagent') < 5 && j.money >= 20 && buy(save, 'reagent', t).ok);
@@ -201,9 +201,16 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
         const hopNode = node(hop);
         if (hop === target && hopNode.story && !j.cleared.includes(hop) && (lowHp(save, 0.7) || lowGear(save))) {
           const here = node(j.node);
-          if (lowHp(save, 0.7) && here.type === 'town' && here.town && j.money >= WORLD.towns[here.town].innPrice) rest(save, here.town, rng);
-          else camp(save, rng);
-          continue;
+          const inn = here.type === 'town' && here.town && j.money >= WORLD.towns[here.town].innPrice ? here.town : undefined;
+          if (inn && lowHp(save, 0.7)) {
+            rest(save, inn, rng);
+            continue;
+          }
+          // 여관이 있는 마을에서는 야영 손질을 못 한다 — 지팡이·시약만 모자라면 그대로 나선다.
+          if (!inn) {
+            camp(save, rng);
+            continue;
+          }
         }
         if (!stepsLeft(save).normal) {
           const here = node(j.node);

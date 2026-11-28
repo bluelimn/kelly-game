@@ -20,6 +20,8 @@ export interface TownDef {
   smithName?: string;
   /** false 면 지팡이를 고치지 않는다(쇠를 다루지 않는 곳) */
   smithRepair?: boolean;
+  /** 이 마을의 지팡이 수리 값(없으면 ECONOMY.staffRepair). 소아레는 늪이라 쇠가 비싸다. */
+  repairPrice?: number;
   /** 시설 이름을 이 마을에서만 바꿔 부른다(소아레: 의뢰소 → 「마을의 청」, 여관 → 「오나네」) */
   names?: Partial<Record<Facility, string>>;
   /**

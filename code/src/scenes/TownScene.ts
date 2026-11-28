@@ -23,6 +23,7 @@ import {
   recipesShown,
   removeLumps,
   repairStaff,
+  staffRepairPrice,
   rest,
   sell,
   turnIn,
@@ -535,13 +536,14 @@ export class TownScene extends Phaser.Scene {
   private drawSmith(): void {
     const town = WORLD.towns[this.townId];
     this.title(this.facilityName('smith'), '장착: 가방 또는 「동료 · 술법」 → 장비');
-    const repair = town.smithRepair !== false;
+    const repairPrice = staffRepairPrice(this.townId);
+    const repair = repairPrice !== null;
     // 줄이 10개를 넘으면 촘촘히(아래 알림 줄과 겹치지 않게)
     const rows = (town.smith ?? []).length + (repair ? 1 : 0);
     const fit = rows > 10 ? { y0: 61, step: 15 } : {};
     if (repair) {
       const staff = resourceOf(this.save, 'kelly', 'staff');
-      this.row(0, `지팡이 수리 — 지금 ${staff}/100${staff === 0 ? ' (금이 갔다)' : ''}`, formatMoney(ECONOMY.staffRepair), () => this.done(repairStaff(this.save), '지팡이를 고쳤다 — 금도 메웠다'), fit);
+      this.row(0, `지팡이 수리 — 지금 ${staff}/100${staff === 0 ? ' (금이 갔다)' : ''}`, formatMoney(repairPrice), () => this.done(repairStaff(this.save, this.townId), '지팡이를 고쳤다 — 금도 메웠다'), fit);
     }
     (town.smith ?? []).forEach((id, i) => {
       const def = GAME_DATA.items[id];

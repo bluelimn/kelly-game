@@ -26,10 +26,12 @@ import {
   questsOfTown,
   recipesShown,
   removeLumps,
+  repairStaff,
   rest,
   sell,
   SHARE_TASK,
   shareTasks,
+  staffRepairPrice,
   stepsLeft,
   storyTravel,
   turnIn,
@@ -344,6 +346,17 @@ describe('지도와 의뢰', () => {
     expect(questsOfTown('tarsil', save)).toContain('q_paper');
     expect(itemVisible(save, 'contract')).toBe(true);
     expect(recipesShown(save)).toContain('r_waterproof');
+  });
+
+  it('지팡이 수리: 타르실·로엔 대장간 20돈, 소아레 공방 30돈. 실베인 숲 공방은 쇠를 다루지 않아 못 고친다', () => {
+    expect(['tarsil', 'roen', 'soare', 'sylvain'].map(staffRepairPrice)).toEqual([20, 20, 30, null]);
+    const save = newVeteranSave();
+    save.journey.money = 100;
+    save.members.kelly.resources.staff = 0;
+    expect(repairStaff(save, 'sylvain').ok).toBe(false);
+    expect(repairStaff(save, 'soare').ok).toBe(true);
+    expect(save.journey.money).toBe(70);
+    expect(resourceOf(save, 'kelly', 'staff')).toBe(100);
   });
 
   it('바르트가 있으면 야영 때 시약 +2·켈리 지팡이 +15를 손질한다(가득이면 그대로). 바르트를 만나기 전에는 없고, 켈리 혼자면 식량 1로 잔다', () => {
