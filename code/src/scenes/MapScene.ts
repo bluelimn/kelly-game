@@ -3,7 +3,7 @@ import { playBgm, playSfx } from '../audio';
 import { averageLevel, canTame } from '../battle/engine';
 import { GAME_DATA } from '../battle/data';
 import { COLORS, GAME_WIDTH } from '../config';
-import { arriveEffects, beforeEffects, chapterCardKey, chapterName, interludeKey, lockReason, nodeOpen, revealed, type EffectNotes } from '../game/chapter';
+import { arriveEffects, beforeEffects, chapterCardKey, chapterName, interludeKey, lockReason, nextGoal, nodeOpen, revealed, type EffectNotes } from '../game/chapter';
 import {
   camp,
   campFoodCost,
@@ -24,6 +24,7 @@ import {
   shareDone,
   shareTasks,
   stepsLeft,
+  storyTravel,
   talk,
   talkAt,
   type Arrival,
@@ -163,13 +164,61 @@ export class MapScene extends Phaser.Scene {
     if (here.story && j.cleared.includes(j.node)) await this.play(`story.${j.node}.after`);
     // 막간(국가 이야기)은 장 카드보다 먼저 — 「그 무렵 —」
     if (here.story && j.cleared.includes(j.node)) await this.play(interludeKey(here.onWin));
+    const newChapter = !seenScene(this.save, chapterCardKey(j.chapter));
     await this.play(chapterCardKey(j.chapter));
-    if (here.story && !j.cleared.includes(j.node)) notes.push(...(await this.beforeScene(j.node)));
+    // 이야기가 일행을 옮긴다(여울 건너편 → 실베인 마을): 새 장이 시작되는 곳으로
+    const moved = storyTravel(this.save, Math.random);
+    if (moved) {
+      storeSave(this.save);
+      notes.push(moved.note);
+      this.placeMarker(j.node);
+      this.centerOn(node(j.node).x, node(j.node).y);
+      this.cameras.main.flash(300, 20, 16, 10);
+    }
+    if (here.story && !j.cleared.includes(j.node) && !moved) notes.push(...(await this.beforeScene(j.node)));
+    this.redraw();
+    // 장이 넘어가면 다음 목적지가 화면 밖일 때 그쪽을 한 번 비춰 준다.
+    if (newChapter) await this.showGoal(false);
     this.busy = false;
     if (notes.length) this.note = notes.join(' · ');
     this.redraw();
     this.drawPanel();
     if (!this.pending && firstArrival) await this.offerTask();
+  }
+
+  /** 다음 목적지(장의 다음 할 일)를 비춘다. force 가 아니면 이미 화면 안일 때는 그대로 둔다. 다 보면 일행 쪽으로 돌아온다. */
+  private async showGoal(force: boolean): Promise<void> {
+    const goal = nextGoal(this.save);
+    if (!goal) return;
+    const n = node(goal);
+    const s = this.scroll;
+    const inView = n.x >= s.x + 24 && n.x <= s.x + VIEW.w - 24 && n.y >= s.y + 24 && n.y <= s.y + VIEW.h - 30;
+    if (inView && !force) return;
+    const wasBusy = this.busy;
+    this.busy = true;
+    const back = { x: s.x, y: s.y };
+    await this.panTo(n.x - VIEW.w / 2, n.y - VIEW.h / 2);
+    this.floatAt(n.x, n.y - 30, `다음 ▶ ${n.name}`, COLORS.accent);
+    await new Promise((r) => this.time.delayedCall(1100, r));
+    await this.panTo(back.x, back.y);
+    this.busy = wasBusy;
+  }
+
+  private panTo(x: number, y: number): Promise<void> {
+    const from = { x: this.scroll.x, y: this.scroll.y };
+    return new Promise((resolve) => {
+      this.tweens.addCounter({
+        from: 0,
+        to: 1,
+        duration: 700,
+        ease: 'Sine.easeInOut',
+        onUpdate: (tw) => {
+          const t = tw.getValue() ?? 1;
+          this.setScroll(from.x + (x - from.x) * t, from.y + (y - from.y) * t);
+        },
+        onComplete: () => resolve(),
+      });
+    });
   }
 
   private async play(key: string): Promise<void> {
@@ -385,7 +434,17 @@ export class MapScene extends Phaser.Scene {
     const L = this.layer;
     drawJourneyBar(this, this.save, this.hud);
     const j = this.save.journey;
-    this.hud.add(addText(this, 8, 4, chapterName(j.chapter), { size: 'small', color: COLORS.accent, bold: true }));
+    const title = addText(this, 8, 4, chapterName(j.chapter), { size: 'small', color: COLORS.accent, bold: true });
+    this.hud.add(title);
+    // 다음 목적지: 누르면 지도가 그쪽을 비춘다.
+    const goal = nextGoal(this.save);
+    if (goal) {
+      const next = addText(this, 8 + title.width + 8, 4, `다음 ▶ ${node(goal).name}`, { size: 'small', color: COLORS.silver });
+      next.setInteractive({ useHandCursor: true }).on('pointerup', () => {
+        if (!this.busy && !this.walking) void this.showGoal(true);
+      });
+      this.hud.add(next);
+    }
     const nodes = WORLD.map.nodes;
     const idle = !this.walking && !this.midRoad && !this.busy;
     const reach = idle ? neighbors(this.save) : [];
@@ -439,6 +498,7 @@ export class MapScene extends Phaser.Scene {
       if (!open) marks.push(lockReason(this.save, id)?.startsWith('지나온') ? '지나옴' : '잠김');
       else {
         if (n.type === 'boss') marks.push(cleared ? '✓' : '★');
+        if (id === goal && n.type !== 'boss') marks.push('▶');
         if (questAt(this.save, id)) marks.push('!의뢰');
         if (talkAt(this.save, id)) marks.push('!교섭');
         if (n.town && Object.entries(j.quests).some(([q, st]) => st.status !== 'active' && WORLD.quests[q].town === n.town)) marks.push('보고');
@@ -590,9 +650,13 @@ export class MapScene extends Phaser.Scene {
   }
 
   private floatText(text: string, color: string): void {
-    const t = addText(this, this.marker.x, this.marker.y - 26, text, { size: 'small', color, bold: true, originX: 0.5 });
+    this.floatAt(this.marker.x, this.marker.y - 26, text, color, 500);
+  }
+
+  private floatAt(x: number, y: number, text: string, color: string, delay = 900): void {
+    const t = addText(this, x, y, text, { size: 'small', color, bold: true, originX: 0.5 });
     this.world.add(t);
-    this.tweens.add({ targets: t, y: t.y - 14, alpha: 0, delay: 500, duration: 700, onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, y: t.y - 14, alpha: 0, delay, duration: 700, onComplete: () => t.destroy() });
   }
 
   /** 하루 걸음을 다 썼으면 강행군을 할지 묻는다. */

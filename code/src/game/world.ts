@@ -102,6 +102,11 @@ export interface StoryEffect {
   items?: Record<string, number>;
   /** 동료의 침식이 는다(고슈가 백로가 되어 길을 안내 — 반나절) */
   erosion?: Record<string, number>;
+  /**
+   * 이야기가 일행을 옮긴다(onWin — 여울 건너편을 이기면 피란민과 함께 실베인 마을로). 뒷이야기·막간·장 카드를 본 뒤
+   * 지도가 열릴 때 한 번 옮기고 하루(days)가 지난다(journey.ts storyTravel). 이미 다음 장의 칸에 닿은 저장본은 옮기지 않는다.
+   */
+  travel?: { node: string; days?: number; note?: string };
 }
 
 /** 지도 장식: 땅 덩어리(자플랜·대치 회랑·경계의 숲·실베인 늪지·벨류엔)·강·글씨. 위쪽이 북이다. */

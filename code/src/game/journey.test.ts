@@ -31,12 +31,13 @@ import {
   SHARE_TASK,
   shareTasks,
   stepsLeft,
+  storyTravel,
   turnIn,
   type BattleSummary,
 } from './journey';
 import { battleSetup, gearBonus, hpOf, isJoined, itemStatsFor, maxHpOf, newSave, newVeteranSave, normalize, resourceOf } from './progress';
 import { enemyExp } from '../battle/engine';
-import { arriveEffects, chapterCardKey, chapterName, lockReason, nodeOpen } from './chapter';
+import { arriveEffects, chapterCardKey, chapterName, lockReason, nextGoal, nodeOpen } from './chapter';
 import { endChapter, WORLD } from './world';
 import manifest from '../../../img/manifest.json';
 
@@ -650,5 +651,32 @@ describe('7·8장 — 접경의 몫·빨래터·어귀', () => {
     const save = newVeteranSave();
     save.journey.seen.push('end.7');
     expect(normalize(JSON.parse(JSON.stringify(save))).journey.seen).toContain('interlude.ep6');
+  });
+
+  it('여울 건너편을 이기면 피란민과 함께 실베인 마을로 옮겨 하루가 지나고(한 번만), 다음 목적지는 나루터 → 접경 둔덕 → 옛길 늪', () => {
+    const save = newVeteranSave();
+    save.journey.node = 'ford_far';
+    applyBattle(save, summary(save, { encounter: 'm2_exo' }), { mode: 'journey', story: 'ford_far', node: 'ford_far' });
+    const day = save.journey.day;
+    expect(nextGoal(save)).toBe('ferry');
+    expect(storyTravel(save, fixed(0.9))?.to).toBe('sylvain');
+    expect(save.journey).toMatchObject({ node: 'sylvain', lastTown: 'sylvain', day: day + 1, steps: 0 });
+    expect(storyTravel(save, fixed(0.9))).toBeNull();
+    expect(neighbors(save)).toContain('ferry');
+
+    save.journey.cleared.push('ferry');
+    expect(nextGoal(save)).toBe('border');
+    save.journey.seen.push('done.border');
+    expect(nextGoal(save)).toBe('old_road');
+
+    // 이미 7장 칸까지 걸어간 저장본(옮기기가 생기기 전)은 옮기지 않는다
+    const walked = sylvanSave(7, 'border');
+    walked.journey.seen.push('arrive.ferry');
+    expect(storyTravel(walked, fixed(0.9))).toBeNull();
+    expect(walked.journey.node).toBe('border');
+
+    // 이야기 끝이면 다음 목적지가 없다
+    walked.journey.chapter = endChapter();
+    expect(nextGoal(walked)).toBeNull();
   });
 });

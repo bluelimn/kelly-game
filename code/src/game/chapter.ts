@@ -43,6 +43,27 @@ export function doneKey(id: string): string {
   return `done.${id}`;
 }
 
+/**
+ * 이 장에서 다음에 할 일이 있는 칸 — 지도 위쪽에 「다음 ▶」로 보인다. 이야기 끝이면 null.
+ * 지도 데이터의 칸 순서(이야기 순서)대로, 이 장의 칸 가운데 아직 이기지 않은 이야기 전투·마치지 않은 일(몫)·
+ * 처음 닿을 때 일이 있는데(합류·막간·물건·장 넘김) 아직 닿지 않은 칸의 첫째.
+ */
+export function nextGoal(save: SaveData): string | null {
+  const j = save.journey;
+  if (j.chapter >= endChapter()) return null;
+  for (const [id, n] of Object.entries(WORLD.map.nodes)) {
+    if ((n.chapter ?? 0) !== j.chapter) continue;
+    if (n.story) {
+      if (!j.cleared.includes(id)) return id;
+    } else if (n.task) {
+      if (!nodeDone(save, id)) return id;
+    } else if (n.onArrive && !j.seen.includes(`event.arrive.${id}`)) {
+      return id;
+    }
+  }
+  return null;
+}
+
 /** 지금 갈 수 있는가: 장·지나온 곳(프롤로그)·먼저 끝내야 할 칸·합류해야 할 동료 */
 export function nodeOpen(save: SaveData, id: string): boolean {
   const n = WORLD.map.nodes[id];

@@ -667,6 +667,36 @@ export function goshScents(save: SaveData): boolean {
   return inFront(save, 'gosh');
 }
 
+/**
+ * 이야기가 일행을 옮긴다(이야기 효과 travel — 여울 건너편을 이기면 피란민과 함께 실베인 마을로, 하루).
+ * 지도가 열릴 때 뒷이야기·막간·장 카드를 본 뒤 한 번 부른다. 그 뒤 장의 칸에 이미 닿은(걸어간) 저장본은 옮기지 않는다.
+ */
+export function storyTravel(save: SaveData, rng: Rng): { to: string; note: string } | null {
+  const j = save.journey;
+  for (const [id, n] of Object.entries(WORLD.map.nodes)) {
+    const t = n.onWin?.travel;
+    const key = `event.travel.${id}`;
+    if (!t || !j.cleared.includes(id) || j.seen.includes(key)) continue;
+    j.seen.push(key);
+    const from = n.chapter ?? 0;
+    const ahead = Object.entries(WORLD.map.nodes).some(
+      ([other, m]) => (m.chapter ?? 0) > from && (j.cleared.includes(other) || j.seen.includes(`arrive.${other}`)),
+    );
+    if (ahead || j.node === t.node) return null;
+    const dest = node(t.node);
+    j.node = t.node;
+    j.prevNode = t.node;
+    if (dest.type === 'town') j.lastTown = t.node;
+    for (let d = 0; d < (t.days ?? 1); d++) newDay(save, rng);
+    j.forecast = {};
+    const how = t.note ?? `${dest.name}까지 갔다`;
+    log(save, `${how} — ${dest.name}`);
+    const days = t.days ?? 1;
+    return { to: t.node, note: `${how} — ${dest.name}${days ? ` (${days === 1 ? '하루' : `${days}일`}가 지났다)` : ''}` };
+  }
+  return null;
+}
+
 /** 이웃 노드의 습격을 미리 정해 둔다(고슈가 출전 중이면 냄새로 보인다). */
 export function refreshForecast(save: SaveData, rng: Rng): void {
   const j = save.journey;

@@ -20,6 +20,7 @@ import {
   sell,
   shareDone,
   stepsLeft,
+  storyTravel,
   type BattleContext,
   type BattleSummary,
   type Rng,
@@ -183,6 +184,8 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
           }
           // 접경의 몫: 니카의 몫은 린이 진다(원작대로).
           if (n.task === 'share' && !shareDone(save)) doShare(save, 'rin');
+          // 지도가 열릴 때처럼: 이야기가 일행을 옮긴다(여울 건너편 → 실베인 마을)
+          storyTravel(save, rng);
           break;
         }
         maintain(save, rng);
