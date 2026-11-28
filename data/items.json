@@ -12,6 +12,10 @@
   "scrap": { "name": "고철", "desc": "폐허에서 줍는다. 시약·방수 먹임의 재료.", "price": 0, "sell": 4, "kind": "material" },
   "hide": { "name": "가죽", "desc": "짐승을 잡으면 나온다. 팔 수 있다.", "price": 0, "sell": 6, "kind": "material" },
   "fang": { "name": "엄니", "desc": "우두머리를 잡으면 나온다. 비싸게 팔린다.", "price": 0, "sell": 15, "kind": "material" },
+  "rustyBlade": { "name": "녹슨 날붙이", "desc": "사람 적이 떨어뜨린 칼날·창끝. 쓸 데는 없고 시장에 판다.", "price": 0, "sell": 4, "kind": "material" },
+  "crackedFocus": { "name": "금 간 촉매석", "desc": "탈영 마법사가 지니던 돌. 금이 가서 술법에는 못 쓴다. 시장에 판다.", "price": 0, "sell": 8, "kind": "material" },
+  "ironCog": { "name": "쇠틀 톱니", "desc": "쇠틀에서 떨어져 나온 톱니바퀴. 시장에 판다.", "price": 0, "sell": 8, "kind": "material" },
+  "brassBadge": { "name": "놋쇠 휘장", "desc": "우두머리가 달고 있던 휘장. 녹여 쓰려는 사람이 비싸게 산다.", "price": 0, "sell": 15, "kind": "material" },
 
   "dagger": { "name": "단검", "desc": "공격 +3.", "price": 15, "sell": 7, "kind": "equipment", "slot": "weapon", "stats": { "atk": 3 }, "notFor": ["kelly", "rin", "obel"] },
   "ironClub": { "name": "쇠 몽둥이", "desc": "공격 +6, 속도 -1.", "price": 35, "sell": 17, "kind": "equipment", "slot": "weapon", "stats": { "atk": 6, "spd": -1 }, "notFor": ["kelly", "rin", "obel", "nika"] },

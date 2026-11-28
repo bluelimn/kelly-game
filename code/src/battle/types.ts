@@ -355,8 +355,8 @@ export interface EnemyDef {
   hungry?: boolean;
   /** 회유할 수 없다 */
   noPacify?: boolean;
-  /** 쓰러뜨리면 남기는 것(레벨 1 기준 돈, 고기=식량, 재료) */
-  loot?: { money?: number; food?: number; items?: Record<string, number> };
+  /** 쓰러뜨리면 남기는 것: 고기(식량)와 물건(재료·팔 것). 전투로는 돈을 주지 않는다. */
+  loot?: { food?: number; items?: Record<string, number> };
   /** 무너진 이 요괴와 계약하면(빈 계약지) 오벨이 이 술법을 얻는다 */
   capture?: string;
   /** 전투를 시작할 때부터 걸려 있는 상태(까마귀·이삭 할미의 날램 등) */

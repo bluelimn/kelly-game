@@ -4,8 +4,10 @@ import { COLORS, GAME_WIDTH } from '../config';
 import { formatMoney } from '../game/journey';
 import { favorStage, hpOf, inFront, isJoined, joinedIds, loadSave, luckStage, maxHpOf, resourceOf } from '../game/progress';
 import { chapterName } from '../game/chapter';
+import { STORY } from '../game/story';
 import { WORLD } from '../game/world';
 import { addButton } from '../ui/button';
+import { playLines } from '../ui/dialogue';
 import { addPanel } from '../ui/panel';
 import { addText } from '../ui/text';
 import { fitCamera } from '../viewport';
@@ -90,11 +92,39 @@ export class LedgerScene extends Phaser.Scene {
     });
 
     addButton(this, 50, 258, '돌아가기', () => this.scene.start(this.back.scene, this.back.data), { width: 80, height: 18 });
+    // 막간(국가 이야기): 본 것만 다시 본다
+    const seenInterludes = WORLD.chapters.interludes.filter((it) => j.seen.includes(`interlude.${it.id}`));
+    addButton(this, 430, 258, `막간 ${seenInterludes.length}`, () => this.showInterludes(), {
+      width: 72,
+      height: 16,
+      size: 'small',
+      disabled: !seenInterludes.length,
+      onDisabledTap: () => undefined,
+    });
     if (pages > 1) {
       addText(this, 300, 258, `${this.page + 1}/${pages}`, { size: 'small', color: COLORS.dim, originX: 0.5, originY: 0.5 });
       addButton(this, 260, 258, '◀ 최근', () => this.turn(-1, pages), { width: 52, height: 16, size: 'small', disabled: this.page === 0 });
       addButton(this, 340, 258, '이전 ▶', () => this.turn(1, pages), { width: 52, height: 16, size: 'small', disabled: this.page >= pages - 1 });
     }
+  }
+
+  /** 막간 다시 보기: 본 막간의 목록 — 누르면 그 장면을 다시 본다(본 기록은 바뀌지 않는다). */
+  private showInterludes(): void {
+    const save = loadSave();
+    const list = WORLD.chapters.interludes.filter((it) => save.journey.seen.includes(`interlude.${it.id}`));
+    const root = this.add.container(0, 0).setDepth(900);
+    root.add(this.add.rectangle(0, 0, GAME_WIDTH, 270, 0x000000, 0.6).setOrigin(0).setInteractive());
+    root.add(addPanel(this, 90, 30, 300, 210, 0.97));
+    root.add(addText(this, 102, 36, '막간 — 그 무렵, 다른 곳에서', { color: COLORS.accent }));
+    list.forEach((it, i) => {
+      root.add(
+        addButton(this, 240, 66 + i * 21, `${i + 1}. ${it.title}`, () => {
+          const lines = STORY.scenes[`interlude.${it.id}`];
+          if (lines) void playLines(this, lines, save);
+        }, { width: 276, height: 18, size: 'small', align: 'left' }),
+      );
+    });
+    root.add(addButton(this, 240, 226, '닫기', () => root.destroy(), { width: 80, height: 16, size: 'small' }));
   }
 
   private turn(d: number, pages: number): void {

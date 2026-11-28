@@ -151,6 +151,24 @@ export interface LevelUp {
 
 const DEFAULT_FORMATION = ['kelly', 'bart', 'nika', 'obel'];
 
+/**
+ * 막간(국가 이야기)이 생기기 전의 저장본을 알아보는 표시. 이 표시가 없는 저장본은 이미 지나간 막간을 「본 것」으로 쳐서
+ * 뒤늦게 튀어나오지 않게 한다(장부 「막간」에서 다시 볼 수 있다).
+ */
+const INTERLUDE_MARK = 'migrate.interludes';
+
+/** 이 저장본에서 이미 지나간 막간의 장면 열쇠: 이긴 이야기 전투(onWin)·닿은 칸(onArrive) */
+function passedInterludes(journey: Pick<JourneyState, 'cleared' | 'seen'>): string[] {
+  const keys: string[] = [];
+  for (const [id, n] of Object.entries(WORLD.map.nodes)) {
+    if (n.onWin?.interlude && journey.cleared.includes(id)) keys.push(`interlude.${n.onWin.interlude}`);
+    if (n.onArrive?.interlude && (journey.seen.includes(`arrive.${id}`) || journey.seen.includes(`event.arrive.${id}`))) {
+      keys.push(`interlude.${n.onArrive.interlude}`);
+    }
+  }
+  return keys;
+}
+
 function newJourney(): JourneyState {
   const start = WORLD.map.start;
   return {
@@ -173,7 +191,7 @@ function newJourney(): JourneyState {
     backfires: {},
     forecast: {},
     gathered: {},
-    seen: [],
+    seen: [INTERLUDE_MARK],
     steps: 0,
     chapter: 0,
     joined: ['kelly'],
@@ -227,6 +245,7 @@ function scenesBefore(chapter: number): string[] {
     if ((n.chapter ?? 0) >= chapter) continue;
     keys.push(`arrive.${id}`, `event.arrive.${id}`);
     if (n.story) keys.push(`story.${id}.before`, `story.${id}.after`, `event.before.${id}`);
+    for (const eff of [n.onArrive, n.onWin]) if (eff?.interlude) keys.push(`interlude.${eff.interlude}`);
   }
   return keys;
 }
@@ -400,6 +419,10 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
     gambleWins: Math.max(0, Math.floor(num(j.gambleWins))),
   });
   if (!save.journey.joined.includes('kelly')) save.journey.joined.unshift('kelly');
+  // 막간이 생기기 전의 저장본: 이미 지나간 막간은 본 것으로 친다(뒤늦게 엉뚱한 때 나오지 않게).
+  if (!strings(j.seen).includes(INTERLUDE_MARK)) {
+    save.journey.seen = [...new Set([...save.journey.seen, ...passedInterludes(save.journey), INTERLUDE_MARK])];
+  }
 
   const src = rawSave.members ?? {};
   // M4 전반까지의 저장본은 완만한 경험치 표로 쌓였다 — 같은 레벨·같은 진행도가 되도록 새 표로 옮긴다.

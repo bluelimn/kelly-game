@@ -90,6 +90,8 @@ export interface StoryEffect {
   money?: number;
   /** 합류한 동료의 HP를 최대 HP의 이 비율만큼 채운다(1 = 가득) */
   heal?: number;
+  /** 이 일 뒤에 막간(국가 이야기) interlude.<id> 를 한 번 보여 준다 — 장 카드보다 먼저 */
+  interlude?: string;
 }
 
 /** 지도 장식: 땅 덩어리(자플랜·대치 회랑·경계의 숲·벨류엔)·강·글씨. 위쪽이 북이다. */
@@ -140,6 +142,8 @@ export interface ChapterDef {
 export interface ChapterList {
   chapters: ChapterDef[];
   end: ChapterDef;
+  /** 막간(국가 이야기): 장면 열쇠 interlude.<id>. 지도 칸의 이야기 효과 interlude 가 부른다. 장부에서 다시 본다(이 순서로). */
+  interludes: Array<{ id: string; title: string; novel?: string }>;
 }
 
 export const WORLD = {

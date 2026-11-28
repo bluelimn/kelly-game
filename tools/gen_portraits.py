@@ -509,6 +509,52 @@ def gavril(expr):
 
 PEOPLE = {'kelly': kelly, 'bart': bart, 'nika': nika, 'obel': obel, 'rin': rin, 'gosh': gosh, 'gavril': gavril}
 
+# 비앙카 세렌(10_외형설정): 검은 머리를 목덜미에서 짧게 묶었다(한 올도 흐트러짐 없이), 옅은 회청색 눈, 표정이 적다.
+# 몸에 맞게 재단한 남색 집검관 코트, 어깨 가죽 갑주, 가슴에 작은 은색 문장(켈리 것의 4분의 1).
+BIANCA = dict(skin=(232, 206, 188), hair=(28, 26, 34), hair_hi=(62, 60, 76), eye=(150, 170, 186), coat=(31, 42, 74), coat_dk=(20, 28, 52),
+              coat_hi=(52, 66, 108), leather=(92, 66, 48), silver=(184, 194, 208))
+
+
+def bianca(expr):
+    p = BIANCA
+    cv = Canvas()
+    torso(cv, p['coat'])
+    # 높이 여민 깃과 가운데 여밈선
+    cv.sym(36, 20, 23, p['coat_dk'])
+    cv.sym(37, 19, 22, p['coat_hi'])
+    for y in range(38, 48):
+        cv.span(y, 23, 24, p['coat_dk'])
+    # 어깨 가죽 갑주
+    for y in range(38, 45):
+        cv.sym(y, 9, 14, p['leather'])
+    cv.sym(38, 10, 13, shade(p['leather'], 1.2))
+    # 작은 은색 문장(계급장) — 켈리의 큰 문장과 달리 두 칸 남짓
+    cv.dot(28, 42, p['silver']), cv.dot(29, 42, p['silver']), cv.dot(28, 43, p['silver']), cv.dot(29, 41, p['silver'])
+    neck(cv, p['skin'], x0=21, y0=30, y1=36)
+    face(cv, p['skin'], [5, 7, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 8, 8, 7, 7, 6, 5, 4, 3], top=12)
+    # 표정이 적다 — 웃음 칸도 보통 얼굴 그대로
+    eyes(cv, 'normal' if expr == 'smile' else expr, p['eye'], y=21)
+    brows(cv, expr, p['hair'], y=18, w=4)
+    nose(cv, p['skin'], y=25)
+    mouth(cv, 'normal' if expr == 'smile' else expr, y=28, w=2)
+    # 뒤로 단정히 넘겨 목덜미에서 묶은 머리: 이마가 드러나고 옆선이 곧다
+    for y in range(8, 14):
+        cv.sym(y, 15 + max(0, 10 - y), 23, p['hair'])
+    for y in range(14, 17):
+        cv.sym(y, 14, 16, p['hair'])
+    for y in range(17, 27):
+        cv.dot(14, y, p['hair']), cv.dot(33, y, p['hair'])
+    # 가르마와 머리 윤기
+    cv.dot(20, 9, p['hair_hi']), cv.dot(21, 10, p['hair_hi']), cv.dot(26, 9, p['hair_hi']), cv.dot(27, 10, p['hair_hi'])
+    # 목덜미의 묶은 머리 끝(왼쪽 뒤로 살짝 보인다)
+    for x, y in ((12, 27), (12, 28), (13, 28), (12, 29), (13, 29), (13, 30)):
+        cv.dot(x, y, p['hair'])
+    cv.outline()
+    return cv.img
+
+
+PEOPLE['bianca'] = bianca
+
 # 에필로그 뒤 켈리: 짝이 안 맞는 옷 — 갈색 외투, 황토 조끼, 붉은 목수건, 녹색 속옷 깃
 FREE = {
     KELLY['robe']: (128, 96, 62),

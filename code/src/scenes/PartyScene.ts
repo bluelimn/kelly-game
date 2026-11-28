@@ -3,7 +3,7 @@ import { GAME_DATA } from '../battle/data';
 import { ELEMENT_NAMES, lumpPenalty } from '../battle/engine';
 import { slotsAt, statsAt } from '../battle/growth';
 import type { SkillDef } from '../battle/types';
-import { COLORS } from '../config';
+import { COLORS, DEV_MODE } from '../config';
 import { equipGear, unequipGear, type Result } from '../game/journey';
 import { portraitKey } from '../game/story';
 import {
@@ -76,6 +76,7 @@ export class PartyScene extends Phaser.Scene {
     this.redraw();
 
     addButton(this, 46, 255, '돌아가기', () => this.scene.start(this.backTo.scene, this.backTo.data), { width: 80, height: 18 });
+    if (!DEV_MODE) return;
     addButton(this, 140, 255, '시험용: 혹 떼기', () => this.devLumps(), { width: 92, height: 18, size: 'small' });
     addButton(this, 236, 255, '시험용: Lv +1', () => this.devLevel([this.memberId]), { width: 92, height: 18, size: 'small' });
     addButton(this, 332, 255, '시험용: 전원 Lv +1', () => this.devLevel(joinedIds(this.save)), {

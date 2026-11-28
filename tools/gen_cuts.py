@@ -45,6 +45,15 @@ CUTS = [
     {'name': 'clothes', 'src': 33, 'zoom': 1.0, 'fy': 0.2},
     {'name': 'candle', 'src': 12, 'zoom': 1.0, 'fy': 0.3},
     {'name': 'mist', 'src': 52, 'zoom': 1.0, 'fy': 0.67},
+    # 막간(국가 이야기) — 등잔 아래 서류(8장), 비앙카의 칼(12장), 참호의 망치(16장), 잡보 한 장(21장),
+    # 어전의 지도(25장), 젖은 나무다리(29장), 수레바퀴 옆의 요른(31장)
+    {'name': 'int_ch8', 'src': 8, 'zoom': 1.0, 'fy': 0.35},
+    {'name': 'int_ch12', 'src': 12, 'zoom': 1.0, 'fy': 0.05},
+    {'name': 'int_ch16', 'src': 16, 'zoom': 1.0, 'fy': 0.35},
+    {'name': 'int_ch21', 'src': 21, 'zoom': 1.0, 'fy': 0.2},
+    {'name': 'int_ch25', 'src': 25, 'zoom': 1.0, 'fy': 0.3},
+    {'name': 'int_ch29', 'src': 29, 'zoom': 1.0, 'fy': 0.1},
+    {'name': 'int_ch31', 'src': 31, 'zoom': 1.0, 'fy': 0.62},
 ]
 
 

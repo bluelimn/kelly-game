@@ -50,8 +50,6 @@ export const ECONOMY = {
   maxQuests: 3,
   gamblePlays: 3,
   gambleBets: [10, 20, 30, 40, 50],
-  /** 적이 남기는 돈: 레벨마다 +10% */
-  lootPerLevel: 0.1,
   /** 숲의 호의 1단계부터 습격 -10% */
   favorEncounterCut: 0.1,
   /** 하루에 걸을 수 있는 칸. 다 걸으면 강행군 한 칸(전원 피로 +1)까지만 더 간다. */
@@ -314,6 +312,23 @@ export function removeLumps(save: SaveData): Result {
   return { ok: true, note: `혹 ${lumps}개를 뗐다 — 남은 질량이 시약 ${lumps - lost}로 돌아왔다.` };
 }
 
+/** 조합 결과가 동료의 자원(시약 등)으로 바로 들어가는 것이면, 다 들어갈 자리가 있어야 한다(넘쳐서 버려지지 않게). */
+export function craftRoom(save: SaveData, recipeId: string): Result {
+  for (const [id, n] of Object.entries(WORLD.recipes[recipeId].output)) {
+    const s = GAME_DATA.items[id]?.supply;
+    if (!s?.member) continue;
+    const max = GAME_DATA.characters[s.member].resources[s.resource] ?? 0;
+    const cur = resourceOf(save, s.member, s.resource);
+    const gain = n * s.amount;
+    if (cur + gain > max) {
+      const who = GAME_DATA.characters[s.member].name;
+      const name = GAME_DATA.items[id].name;
+      return fail(`${who}의 ${name} 자리가 모자라다 — 지금 ${cur}/${max}, ${gain}개가 다 들어가려면 ${max - gain} 이하일 때 만든다`);
+    }
+  }
+  return OK;
+}
+
 /** 바르트의 조합대. */
 export function craft(save: SaveData, recipeId: string): Result {
   const recipe = WORLD.recipes[recipeId];
@@ -321,6 +336,8 @@ export function craft(save: SaveData, recipeId: string): Result {
   for (const [id, n] of Object.entries(recipe.inputs)) {
     if ((save.journey.items[id] ?? 0) < n) return fail(`${josa(GAME_DATA.items[id].name, '이')} ${n}개 필요하다`);
   }
+  const room = craftRoom(save, recipeId);
+  if (!room.ok) return room;
   for (const [id, n] of Object.entries(recipe.inputs)) save.journey.items[id] -= n;
   addItems(save, recipe.output);
   log(save, `조합: ${recipe.name}`);
@@ -680,14 +697,16 @@ export interface BattleReport {
   chapter?: number;
 }
 
-/** 쓰러뜨린 적이 남긴 것(회유·도주·계약한 적은 남기지 않는다). 돈은 적 레벨마다 +10%. */
+/**
+ * 쓰러뜨린 적이 남긴 것(회유·도주·계약한 적은 남기지 않는다): 고기(식량)와 물건. 전투로는 돈을 주지 않는다 —
+ * 사람·쇠틀 적이 남긴 물건(녹슨 날붙이·톱니 등)은 시장에 판다(2026-11-28, 후반에 돈이 남아돌지 않게). money 는 늘 0.
+ */
 export function battleLoot(s: BattleSummary): BattleReport['loot'] {
   const loot = { money: 0, food: 0, items: {} as Record<string, number> };
   for (const e of s.enemies) {
     if (e.away || !e.ko) continue;
     const l = GAME_DATA.enemies[e.defId]?.loot;
     if (!l) continue;
-    loot.money += Math.round((l.money ?? 0) * (1 + ECONOMY.lootPerLevel * (e.level - 1)));
     loot.food += l.food ?? 0;
     for (const [id, n] of Object.entries(l.items ?? {})) loot.items[id] = (loot.items[id] ?? 0) + n;
   }

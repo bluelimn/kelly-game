@@ -48,6 +48,24 @@ describe('여정 이야기', () => {
     for (const id of Object.keys(GAME_DATA.characters)) expect(images[walkSprite(save, id)], id).toBeDefined();
   });
 
+  it('막간: 새 저장본은 지나온 막간이 없고, 막간이 생기기 전의 저장본은 이미 지나간 막간을 본 것으로 친다(뒤늦게 나오지 않는다)', () => {
+    expect(portraitKey('비앙카')).toBe('portrait.bianca');
+    const fresh = normalize(JSON.parse(JSON.stringify(newSave())));
+    expect(fresh.journey.seen.filter((k) => k.startsWith('interlude.'))).toEqual([]);
+    expect(takeScene(fresh, 'interlude.ch8')?.[0]).toEqual([CUT, 'cut.int_ch8']);
+
+    const old = JSON.parse(JSON.stringify(newSave()));
+    old.journey.chapter = 4;
+    old.journey.cleared = ['front_trench', 'front_breach', 'dry_creek', 'ruins', 'tarsil_alley', 'tarsil_docks'];
+    old.journey.seen = ['prologue', 'arrive.tarsil'];
+    const loaded = normalize(old);
+    for (const k of ['interlude.ch8', 'interlude.ch12', 'interlude.ch16', 'interlude.ch21']) expect(loaded.journey.seen, k).toContain(k);
+    expect(loaded.journey.seen).not.toContain('interlude.ch25');
+    // 한 번 옮긴 저장본은 다시 옮기지 않는다 — 앞으로 지나는 막간은 제때 나온다
+    loaded.journey.cleared.push('roen_granary');
+    expect(normalize(JSON.parse(JSON.stringify(loaded))).journey.seen).not.toContain('interlude.ch25');
+  });
+
   it('여울 건너편을 이긴 뒤 켈리는 난민이 정해 준 옷(짝이 안 맞는 옷)으로 그려진다', () => {
     const images = (manifest as { images: Record<string, unknown> }).images;
     const save = newVeteranSave();
@@ -87,7 +105,7 @@ describe('여정 이야기', () => {
 
   it('옛 저장본: 최종장 직전까지 온 일행은 프롤로그와 지난 장면을 본 것으로 친다', () => {
     expect(normalize({ version: 2, journey: { day: 3 } }).journey.seen).toEqual(expect.arrayContaining(['prologue', 'arrive.roen', 'story.ruins.after']));
-    expect(newSave().journey.seen).toEqual([]);
+    expect(newSave().journey.seen.filter((k) => k in STORY.scenes)).toEqual([]);
   });
 
   it('대사 데이터: 칸·이야기 전투·의뢰·시설·장마다 장면이 있고, 열쇠와 말하는 사람이 올바르다', () => {
@@ -104,6 +122,10 @@ describe('여정 이야기', () => {
       if (q.encounter) keys.add(`quest.${id}.battle`);
     }
     for (const [id, t] of Object.entries(WORLD.towns)) for (const f of t.facilities) keys.add(`facility.${id}.${f}`);
+    // 막간: 목록에 있는 것마다 장면이 있고, 지도의 칸 하나가 그 막간을 부른다
+    const called = Object.values(nodes).flatMap((n) => [n.onArrive?.interlude, n.onWin?.interlude, n.onBefore?.interlude].filter((x): x is string => !!x));
+    expect([...called].sort()).toEqual(WORLD.chapters.interludes.map((it) => it.id).sort());
+    for (const it of WORLD.chapters.interludes) keys.add(`interlude.${it.id}`);
 
     expect([...keys].filter((k) => !STORY.scenes[k])).toEqual([]);
     expect(Object.keys(STORY.scenes).filter((k) => !keys.has(k))).toEqual([]);

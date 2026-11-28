@@ -18,6 +18,11 @@ export function chapterCardKey(chapter: number): string {
   return chapter >= endChapter() ? `end.${chapter}` : `chapter.${chapter}`;
 }
 
+/** 막간(국가 이야기)의 장면 열쇠 — 이야기 효과에 막간이 없으면 빈 글자(장면이 없으니 아무것도 나오지 않는다) */
+export function interludeKey(eff: StoryEffect | undefined): string {
+  return eff?.interlude ? `interlude.${eff.interlude}` : '';
+}
+
 /** 지도에 보이는가(이 장에 이르렀다). 지나온 프롤로그 칸도 보이기는 한다. */
 export function revealed(save: SaveData, id: string): boolean {
   return (WORLD.map.nodes[id]?.chapter ?? 0) <= save.journey.chapter;

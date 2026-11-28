@@ -8,6 +8,7 @@ import {
   campFoodCost,
   canTurnIn,
   craft,
+  craftRoom,
   ECONOMY,
   formatMoney,
   gamble,
@@ -26,7 +27,7 @@ import {
 import { hpOf, inFront, isJoined, joinedIds, loadSave, maxHpOf, MAX_FRONT, memberSprite, resourceOf, storeSave, townWalkers, walkSprite, type SaveData } from '../game/progress';
 import { WORLD, type Facility } from '../game/world';
 import { takeScene } from '../game/story';
-import { arriveEffects } from '../game/chapter';
+import { arriveEffects, interludeKey } from '../game/chapter';
 import { playBgm, playSfx } from '../audio';
 import { addButton } from '../ui/button';
 import { playLines } from '../ui/dialogue';
@@ -179,6 +180,7 @@ export class TownScene extends Phaser.Scene {
     const eff = arriveEffects(this.save, nodeId);
     if (eff) storeSave(this.save);
     await this.play(`arrive.${nodeId}`);
+    await this.play(interludeKey(WORLD.map.nodes[nodeId]?.onArrive));
     if (eff?.notes.length) {
       if (eff.joined.length) {
         playSfx('levelup');
@@ -380,26 +382,22 @@ export class TownScene extends Phaser.Scene {
       return;
     }
 
-    // 시설 안·바로 가기: 거리를 어둡게 덮고(눌리지 않게) 왼쪽에 시설 단추
+    // 바로 가기: 거리를 어둡게 덮고(눌리지 않게) 왼쪽에 시설 단추 — 고르면 걷지 않고 그 시설에 들어간다.
     L.add(this.add.rectangle(0, 32, GAME_WIDTH, 218, 0x0d0f1a, this.mode === 'quick' ? 0.35 : 0.5).setOrigin(0).setInteractive());
-    town.facilities.forEach((f, i) =>
-      L.add(
-        addButton(this, 54, 44 + i * 21, this.facilityName(f), () => this.open(f), {
-          width: 96,
-          height: 18,
-          size: 'small',
-          highlight: this.mode === 'facility' && f === this.facility,
-        }),
-      ),
-    );
-    const below = 44 + town.facilities.length * 21 + 6;
-    L.add(addButton(this, 54, below, '◀ 거리로', () => this.toStreet(), { width: 96, height: 18, size: 'small' }));
-    L.add(addButton(this, 54, below + 21, '마을 나가기 ▶', () => this.leave(), { width: 96, height: 18, size: 'small' }));
     if (this.mode === 'quick') {
+      town.facilities.forEach((f, i) =>
+        L.add(addButton(this, 54, 44 + i * 21, this.facilityName(f), () => this.open(f), { width: 96, height: 18, size: 'small' })),
+      );
+      const below = 44 + town.facilities.length * 21 + 6;
+      L.add(addButton(this, 54, below, '◀ 거리로', () => this.toStreet(), { width: 96, height: 18, size: 'small' }));
+      L.add(addButton(this, 54, below + 21, '마을 나가기 ▶', () => this.leave(), { width: 96, height: 18, size: 'small' }));
       L.add(addText(this, 110, 44, '◀ 갈 곳을 고른다 — 걷지 않고 바로 들어간다', { size: 'small', color: COLORS.silver }));
       return;
     }
 
+    // 시설 안: 시설 창과 「거리로」뿐 — 다른 시설은 거리로 나와서 걸어간다(또는 거리의 바로 가기).
+    L.add(addButton(this, 54, 46, '◀ 거리로', () => this.toStreet(), { width: 96, height: 22, highlight: true }));
+    L.add(addText(this, 54, 62, this.facilityName(this.facility), { size: 'small', color: COLORS.accent, originX: 0.5 }));
     L.add(addPanel(this, 108, 36, 366, 212, 0.9));
     switch (this.facility) {
       case 'shop':
@@ -648,7 +646,8 @@ export class TownScene extends Phaser.Scene {
       const r = WORLD.recipes[id];
       const inputs = Object.entries(r.inputs).map(([it, n]) => `${GAME_DATA.items[it].name} ${this.save.journey.items[it] ?? 0}/${n}`).join(', ');
       const out = Object.entries(r.output).map(([it, n]) => `${GAME_DATA.items[it].name} ${n}`).join(', ');
-      this.row(i, `${r.name}: ${inputs} → ${out}`, '만들기', () => this.done(craft(this.save, id), `${josa(out, '을')} 만들었다`));
+      const room = craftRoom(this.save, id);
+      this.row(i, `${r.name}: ${inputs} → ${out}`, room.ok ? '만들기' : '자리 없음', () => this.done(craft(this.save, id), `${josa(out, '을')} 만들었다`), { disabled: !room.ok });
     });
     if (recipes.includes('r_waterproof')) {
       this.layer.add(addText(this, 116, 66 + recipes.length * 17 + 8, '방수 먹임: 비 오는 날 전투마다 하나씩 저절로 써서 오벨의 계약서가 젖지 않는다.', { size: 'small', color: COLORS.dim }).setWordWrapWidth(352, true));

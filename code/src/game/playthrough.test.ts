@@ -7,7 +7,7 @@ import { GAME_DATA } from '../battle/data';
 import { mulberry32 } from '../battle/rng';
 import type { Combatant, Outcome } from '../battle/types';
 import { arriveEffects, beforeEffects, nodeOpen } from './chapter';
-import { applyBattle, buy, camp, gather, moveTo, node, repairStaff, rest, stepsLeft, type BattleContext, type BattleSummary, type Rng } from './journey';
+import { applyBattle, buy, camp, gather, moveTo, node, repairStaff, rest, sell, stepsLeft, type BattleContext, type BattleSummary, type Rng } from './journey';
 import { battleSetup, hpOf, isStarving, joinedIds, maxHpOf, newSave, resourceOf, type SaveData } from './progress';
 import { endChapter, WORLD } from './world';
 
@@ -112,8 +112,14 @@ function maintain(save: SaveData, rng: Rng): void {
   if (here.gather && j.gathered[j.node] !== j.day) gather(save, rng);
   if (here.type === 'town' && here.town) {
     const t = here.town;
+    // 팔 것(가죽·엄니·사람 적이 남긴 물건)은 시장에 판다 — 전투로는 돈을 주지 않는다.
+    for (const [id, n] of Object.entries(j.items)) {
+      if (n > 0 && GAME_DATA.items[id]?.kind === 'material' && !['herb', 'scrap'].includes(id)) for (let k = 0; k < n; k++) sell(save, id);
+    }
     if (resourceOf(save, 'kelly', 'staff') < 50 && j.money >= 40) repairStaff(save);
     while (j.food < 10 && buy(save, 'food', t).ok);
+    // 시약은 싸다(3돈) — 바르트가 있으면 다섯까지 채운다.
+    while (joinedIds(save).includes('bart') && resourceOf(save, 'bart', 'reagent') < 5 && j.money >= 20 && buy(save, 'reagent', t).ok);
     while ((j.items.potion ?? 0) < 2 && j.money > 60 && buy(save, 'potion', t).ok);
     if (lowHp(save, 0.7) || joinedIds(save).some((id) => save.members[id].fatigue > 0)) rest(save, t, rng);
   } else if (lowHp(save, 0.45)) camp(save, rng);
@@ -164,11 +170,11 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
         const goal = resupply ?? target;
         const hop = nextHop(save, goal);
         if (!hop) throw new Error(`길이 없다: ${j.node} → ${target} (${j.chapter}장)`);
-        // 이야기 전투 앞에서는 몸을 추스르고 들어간다.
+        // 이야기 전투 앞에서는 몸을 추스르고 들어간다. 다쳤으면 여관(돈이 없으면 야영), 지팡이·시약만 모자라면 야영 손질.
         const hopNode = node(hop);
         if (hop === target && hopNode.story && !j.cleared.includes(hop) && (lowHp(save, 0.7) || lowGear(save))) {
           const here = node(j.node);
-          if (here.type === 'town' && here.town && j.money >= WORLD.towns[here.town].innPrice) rest(save, here.town, rng);
+          if (lowHp(save, 0.7) && here.type === 'town' && here.town && j.money >= WORLD.towns[here.town].innPrice) rest(save, here.town, rng);
           else camp(save, rng);
           continue;
         }

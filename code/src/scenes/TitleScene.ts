@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { getSoundSettings, playBgm, toggleMuted } from '../audio';
-import { COLORS, GAME_HEIGHT, GAME_WIDTH, VERSION } from '../config';
+import { COLORS, DEV_MODE, GAME_HEIGHT, GAME_WIDTH, VERSION } from '../config';
 import { activeSlot, hasSlot, readSlot } from '../game/storage';
 import { addButton } from '../ui/button';
 import { goJourney } from '../ui/journey';
@@ -32,8 +32,8 @@ export class TitleScene extends Phaser.Scene {
       ['이어하기', () => this.leave(() => goJourney(this)), canContinue],
       ['새로 시작', () => this.leave(() => this.scene.start('Slots', { mode: 'new', back: { scene: 'Title' } })), true],
       ['불러오기 · 슬롯', () => this.leave(() => this.scene.start('Slots', { mode: 'load', back: { scene: 'Title' } })), true],
-      ['전투 시험', () => this.leave(() => this.scene.start('BattleSelect')), true],
     ];
+    if (DEV_MODE) menu.push(['전투 시험', () => this.leave(() => this.scene.start('BattleSelect')), true]);
     menu.forEach(([label, onTap, enabled], i) =>
       addButton(this, 76, 150 + i * 24, label, onTap, {
         width: 120,
@@ -57,8 +57,10 @@ export class TitleScene extends Phaser.Scene {
 
     this.cameras.main.fadeIn(600, 0, 0, 0);
     playBgm('title');
-    const dev = addText(this, GAME_WIDTH - 6, 6, '개발 확인', { size: 'small', color: COLORS.dim, originX: 1 });
-    dev.setInteractive({ useHandCursor: true }).on('pointerup', () => this.leave(() => this.scene.start('DevCheck')));
+    if (DEV_MODE) {
+      const dev = addText(this, GAME_WIDTH - 6, 6, '개발 확인', { size: 'small', color: COLORS.dim, originX: 1 });
+      dev.setInteractive({ useHandCursor: true }).on('pointerup', () => this.leave(() => this.scene.start('DevCheck')));
+    }
     const soundLabel = () => (getSoundSettings().muted ? '소리 끔' : '소리 켬');
     const sound = addButton(this, GAME_WIDTH - 90, 10, soundLabel(), () => {
       toggleMuted();

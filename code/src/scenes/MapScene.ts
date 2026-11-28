@@ -3,7 +3,7 @@ import { playBgm, playSfx } from '../audio';
 import { averageLevel, canTame } from '../battle/engine';
 import { GAME_DATA } from '../battle/data';
 import { COLORS, GAME_WIDTH } from '../config';
-import { arriveEffects, beforeEffects, chapterCardKey, chapterName, lockReason, nodeOpen, revealed, type EffectNotes } from '../game/chapter';
+import { arriveEffects, beforeEffects, chapterCardKey, chapterName, interludeKey, lockReason, nodeOpen, revealed, type EffectNotes } from '../game/chapter';
 import {
   camp,
   campFoodCost,
@@ -155,6 +155,8 @@ export class MapScene extends Phaser.Scene {
     const notes: string[] = [];
     if (here.type !== 'town') notes.push(...(await this.arriveScene(j.node)));
     if (here.story && j.cleared.includes(j.node)) await this.play(`story.${j.node}.after`);
+    // 막간(국가 이야기)은 장 카드보다 먼저 — 「그 무렵 —」
+    if (here.story && j.cleared.includes(j.node)) await this.play(interludeKey(here.onWin));
     await this.play(chapterCardKey(j.chapter));
     if (here.story && !j.cleared.includes(j.node)) notes.push(...(await this.beforeScene(j.node)));
     this.busy = false;
@@ -176,6 +178,7 @@ export class MapScene extends Phaser.Scene {
     const eff = arriveEffects(this.save, id);
     if (eff) storeSave(this.save);
     await this.play(`arrive.${id}`);
+    await this.play(interludeKey(node(id).onArrive));
     return this.effectNotes(eff);
   }
 

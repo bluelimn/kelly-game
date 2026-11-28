@@ -9,36 +9,36 @@
   "nodes": {
     "front_camp": { "name": "북부전선 막사", "type": "camp", "level": 1, "x": 705, "y": 118, "chapter": 0, "until": 0, "links": ["front_trench"] },
     "front_trench": { "name": "참호선", "type": "boss", "level": 1, "x": 648, "y": 82, "chapter": 0, "until": 0, "links": ["front_camp", "front_breach"], "story": "p_trench" },
-    "front_breach": { "name": "무너진 전선", "type": "boss", "level": 2, "x": 585, "y": 120, "chapter": 0, "until": 0, "links": ["front_trench", "corridor_edge"], "story": "p_breach", "requires": ["front_trench"], "onWin": { "chapter": 1, "heal": 1 } },
+    "front_breach": { "name": "무너진 전선", "type": "boss", "level": 2, "x": 585, "y": 120, "chapter": 0, "until": 0, "links": ["front_trench", "corridor_edge"], "story": "p_breach", "requires": ["front_trench"], "onWin": { "chapter": 1, "heal": 1, "interlude": "ch8" } },
 
     "corridor_edge": { "name": "회랑 끝자락", "type": "road", "level": 2, "x": 515, "y": 162, "chapter": 1, "links": ["front_breach", "old_well", "dry_creek"], "wild": ["w_dog1"], "gather": { "food": [1, 2] } },
     "old_well": { "name": "마른 우물", "type": "camp", "level": 2, "x": 468, "y": 214, "chapter": 1, "links": ["corridor_edge", "dry_creek"], "gather": { "food": [1, 2] } },
-    "dry_creek": { "name": "마른 개울", "type": "boss", "level": 2, "x": 420, "y": 166, "chapter": 1, "links": ["corridor_edge", "old_well", "scrap_basin"], "story": "c1_hunger", "onWin": { "chapter": 2 } },
+    "dry_creek": { "name": "마른 개울", "type": "boss", "level": 2, "x": 420, "y": 166, "chapter": 1, "links": ["corridor_edge", "old_well", "scrap_basin"], "story": "c1_hunger", "onWin": { "chapter": 2, "interlude": "ch12" } },
 
     "scrap_basin": { "name": "고철 분지", "type": "camp", "level": 3, "x": 352, "y": 205, "chapter": 2, "links": ["dry_creek", "ruin_path", "tarsil"], "gather": { "scrap": [1, 2], "food": [1, 2] }, "onArrive": { "join": ["bart"], "food": 6 } },
     "ruin_path": { "name": "폐허 길", "type": "road", "level": 3, "x": 290, "y": 168, "chapter": 2, "links": ["scrap_basin", "ruins", "cart_site"], "wild": ["w_dogs2", "w_crows"], "gather": { "scrap": [1, 2], "food": [0, 1] } },
     "cart_site": { "name": "쇠뇌 수레 터", "type": "site", "level": 5, "x": 318, "y": 110, "chapter": 2, "links": ["ruin_path"], "gather": { "scrap": [1, 3] } },
     "ruins": { "name": "무너진 담", "type": "boss", "level": 4, "x": 232, "y": 134, "chapter": 2, "links": ["ruin_path"], "story": "m1_bandits", "onWin": { "chapter": 3 } },
 
-    "tarsil": { "name": "타르실", "type": "town", "level": 5, "town": "tarsil", "x": 420, "y": 322, "chapter": 3, "links": ["scrap_basin", "tarsil_alley", "tarsil_warehouse", "tarsil_docks", "tarsil_cellar", "high_road"] },
+    "tarsil": { "name": "타르실", "type": "town", "level": 5, "town": "tarsil", "x": 420, "y": 322, "chapter": 3, "links": ["scrap_basin", "tarsil_alley", "tarsil_warehouse", "tarsil_docks", "tarsil_cellar", "high_road"], "onArrive": { "interlude": "ch16" } },
     "tarsil_alley": { "name": "도박장 뒷골목", "type": "boss", "level": 5, "x": 478, "y": 288, "chapter": 3, "inTown": true, "links": ["tarsil"], "story": "c3_casino", "onBefore": { "join": ["nika"] }, "onWin": { "join": ["obel"] } },
     "tarsil_warehouse": { "name": "곡물 거리", "type": "site", "level": 5, "x": 502, "y": 336, "chapter": 3, "inTown": true, "links": ["tarsil"] },
-    "tarsil_docks": { "name": "부두 창고", "type": "boss", "level": 6, "x": 462, "y": 374, "chapter": 3, "inTown": true, "links": ["tarsil"], "story": "c3_vanguard", "requires": ["tarsil_alley"], "onWin": { "chapter": 4 } },
+    "tarsil_docks": { "name": "부두 창고", "type": "boss", "level": 6, "x": 462, "y": 374, "chapter": 3, "inTown": true, "links": ["tarsil"], "story": "c3_vanguard", "requires": ["tarsil_alley"], "onWin": { "chapter": 4, "interlude": "ch21" } },
     "tarsil_cellar": { "name": "지하 서고", "type": "site", "level": 6, "x": 392, "y": 380, "chapter": 3, "inTown": true, "links": ["tarsil"] },
 
     "high_road": { "name": "큰길", "type": "road", "level": 6, "x": 335, "y": 348, "chapter": 4, "links": ["tarsil", "roen"], "wild": ["m1_dogs", "w_boar"] },
     "roen": { "name": "로엔 마을", "type": "town", "level": 7, "town": "roen", "x": 255, "y": 345, "chapter": 4, "links": ["high_road", "wheat", "mill", "roen_granary", "harel_road"], "onArrive": { "join": ["rin"] } },
     "wheat": { "name": "밀밭", "type": "road", "level": 7, "x": 240, "y": 405, "chapter": 4, "links": ["roen", "mill", "south_mud"], "wild": ["m1_dogs", "w_boar"], "gather": { "herb": [1, 2] } },
     "mill": { "name": "물레방앗간", "type": "boss", "level": 7, "x": 312, "y": 420, "chapter": 4, "links": ["roen", "wheat"], "story": "c4_isak" },
-    "roen_granary": { "name": "곡물 창고", "type": "boss", "level": 7, "x": 205, "y": 302, "chapter": 4, "inTown": true, "links": ["roen"], "story": "c4_collectors", "requires": ["mill"], "onBefore": { "unlock": ["share"] }, "onWin": { "chapter": 5, "claimPct": 0.3 } },
+    "roen_granary": { "name": "곡물 창고", "type": "boss", "level": 7, "x": 205, "y": 302, "chapter": 4, "inTown": true, "links": ["roen"], "story": "c4_collectors", "requires": ["mill"], "onBefore": { "unlock": ["share"] }, "onWin": { "chapter": 5, "claimPct": 0.3, "interlude": "ch25" } },
 
-    "south_mud": { "name": "젖은 남쪽 길", "type": "road", "level": 8, "x": 185, "y": 450, "chapter": 5, "links": ["wheat", "forest", "sylvain"], "wild": ["m1_dogs", "w_boar"], "gather": { "food": [0, 1] } },
+    "south_mud": { "name": "젖은 남쪽 길", "type": "road", "level": 8, "x": 185, "y": 450, "chapter": 5, "links": ["wheat", "forest", "sylvain"], "wild": ["m1_dogs", "w_boar"], "gather": { "food": [0, 1] }, "onArrive": { "interlude": "ch29" } },
     "forest": { "name": "숲 야영지", "type": "camp", "level": 9, "x": 122, "y": 428, "chapter": 5, "links": ["south_mud", "swamp", "wolf_ridge"], "wild": ["m2_wolves"] },
     "swamp": { "name": "실베인 늪", "type": "site", "level": 9, "x": 62, "y": 392, "chapter": 5, "links": ["forest", "sylvain"], "wild": ["m2_wisps"], "gather": { "herb": [2, 3] }, "onArrive": { "join": ["gosh"] } },
     "sylvain": { "name": "실베인 마을", "type": "town", "level": 9, "town": "sylvain", "x": 70, "y": 470, "chapter": 5, "links": ["south_mud", "swamp"] },
     "wolf_ridge": { "name": "늑대 능선", "type": "boss", "level": 9, "x": 100, "y": 345, "chapter": 5, "links": ["forest", "harel_road"], "story": "c5_pack", "needs": ["gosh"], "onWin": { "chapter": 6, "unlock": ["soemeogi"] } },
 
-    "harel_road": { "name": "하렐 가도", "type": "boss", "level": 10, "x": 160, "y": 288, "chapter": 6, "links": ["roen", "wolf_ridge", "ford"], "story": "c6_escort" },
+    "harel_road": { "name": "하렐 가도", "type": "boss", "level": 10, "x": 160, "y": 288, "chapter": 6, "links": ["roen", "wolf_ridge", "ford"], "story": "c6_escort", "onWin": { "interlude": "ch31" } },
     "ford": { "name": "말뚝 여울", "type": "boss", "level": 10, "x": 118, "y": 236, "chapter": 6, "links": ["harel_road", "ford_far"], "story": "m2_raiders", "requires": ["harel_road"] },
     "ford_far": { "name": "여울 건너편", "type": "boss", "level": 10, "x": 92, "y": 186, "chapter": 6, "links": ["ford"], "story": "m2_exo", "requires": ["ford"], "onBefore": { "unlock": ["blast"] }, "onWin": { "chapter": 7 } }
   },

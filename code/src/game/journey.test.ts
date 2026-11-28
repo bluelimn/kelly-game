@@ -7,6 +7,7 @@ import {
   buy,
   camp,
   campFoodCost,
+  craft,
   equipGear,
   formatMoney,
   gamble,
@@ -118,6 +119,18 @@ describe('돈과 상점', () => {
     const loaded = normalize(old);
     expect(loaded.members.gosh.gear).toEqual({});
     expect(loaded.journey.items.leatherVest).toBe(1);
+  });
+
+  it('조합대: 시약 정제는 시약 3개가 다 들어갈 자리가 있을 때만 — 고철만 사라지는 일이 없다', () => {
+    const save = newVeteranSave();
+    save.journey.items.scrap = 4;
+    save.members.bart.resources.reagent = 9;
+    expect(craft(save, 'r_reagent')).toMatchObject({ ok: false, reason: expect.stringContaining('9/10') });
+    expect(save.journey.items.scrap).toBe(4);
+    save.members.bart.resources.reagent = 7;
+    expect(craft(save, 'r_reagent').ok).toBe(true);
+    expect(resourceOf(save, 'bart', 'reagent')).toBe(10);
+    expect(save.journey.items.scrap).toBe(2);
   });
 
   it('여관은 전원 회복·피로·침식 0, 야영은 식량 2로 HP +25%. 의원에서 혹을 떼면 시약으로 돌아온다', () => {
@@ -348,6 +361,20 @@ describe('지도와 의뢰', () => {
 });
 
 describe('전투 정산(여정)', () => {
+  it('전투로는 돈을 주지 않는다 — 사람·쇠틀 적은 팔 물건을 남긴다(돈은 시장에서)', () => {
+    const save = newVeteranSave();
+    const money = save.journey.money;
+    const report = applyBattle(
+      save,
+      summary(save, { encounter: 'm1_bandits', enemies: [{ defId: 'ruin_bandit', level: 5, away: null, ko: true }, { defId: 'bandit_boss', level: 6, away: null, ko: true }] }),
+      { mode: 'journey' },
+    );
+    expect(report.loot.money).toBe(0);
+    expect(save.journey.money).toBe(money);
+    expect(report.loot.items).toEqual({ rustyBlade: 1, brassBadge: 1 });
+    expect(Object.values(GAME_DATA.enemies).every((e) => !(e.loot && 'money' in e.loot))).toBe(true);
+  });
+
   it('HP·자원·피로가 이어지고, 쓰러졌던 동료는 HP 1로 일어난다. 쓰러뜨린 짐승은 고기·가죽을 남긴다', () => {
     const save = newVeteranSave();
     const s = summary(save, {
