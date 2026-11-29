@@ -59,8 +59,10 @@ export interface StatusDef {
   lucky?: number;
   /** 요괴를 부를 수 없다(종이좀이 계약서를 갉았다) */
   noSummon?: boolean;
-  /** 지팡이를 쓰는 술법을 쓸 수 없다(흔한 막대기 — 천에 감긴 지팡이). 「천 풀기」만 쓸 수 있다 */
+  /** 지팡이를 쓰는 술법을 쓸 수 없다(흔한 막대기 — 천에 감긴 지팡이 · 후반동). 「천 풀기」 같은 free 술법만 쓸 수 있다 */
   sealStaff?: boolean;
+  /** 지팡이 술법이 막힌 까닭(없으면 「천에 감겨 있다」) */
+  sealReason?: string;
   bad?: boolean;
 }
 
@@ -91,7 +93,7 @@ export interface StrikeDef {
 
 export interface SkillEffect {
   /** unwrap = 천에 감긴 지팡이를 푼다(흔한 막대기 전투에서만 생기는 「천 풀기」) */
-  type: 'damage' | 'status' | 'heal' | 'barrier' | 'resupply' | 'pacify' | 'scheduled' | 'field' | 'ironEat' | 'unwrap';
+  type: 'damage' | 'status' | 'heal' | 'barrier' | 'resupply' | 'pacify' | 'scheduled' | 'field' | 'ironEat' | 'unwrap' | 'call' | 'bank';
   stat?: 'atk' | 'mag';
   power?: Scalable;
   hits?: number;
@@ -187,6 +189,8 @@ export interface SkillDef {
   summon?: string;
   /** 린: 이 원소가 전장에 있어야 빌릴 수 있다 */
   elements?: Element[];
+  /** 지팡이 술법을 막는 상태(천에 감김 · 후반동)에서도 쓸 수 있다 — 천 풀기 · 보고 · 다시 줍기 */
+  free?: boolean;
 }
 
 export interface CharacterDef {
@@ -238,6 +242,8 @@ export interface PartyMemberSetup {
   fatigue?: number;
   /** 장비가 더해 주는 능력치 */
   bonus?: Partial<Record<'hp' | Stat, number>>;
+  /** 자원 최대치를 바꾼다(쇠 테가 갈라진 지팡이 — 70) */
+  maxResources?: Record<string, number>;
   /** 이야기로 옷이 바뀌었을 때의 전투 그림(없으면 동료 정의의 그림) */
   sprite?: string;
 }
@@ -366,8 +372,10 @@ export interface EnemyDef {
   capture?: string;
   /** 전투를 시작할 때부터 걸려 있는 상태(까마귀·이삭 할미의 날램 등) */
   startStatus?: Array<{ status: string; value?: number }>;
-  /** 버팀만 있는 것(저울 수레): HP 피해를 받지 않고, 칠 때마다 버팀이 적어도 1 깎인다. 행동하지 않는다. */
+  /** 버팀만 있는 것(저울 수레): HP 피해를 받지 않고, 칠 때마다 버팀이 적어도 1 깎인다. 행동하지 않는다(stopOnBreak 이면 행동한다). */
   breakOnly?: boolean;
+  /** 버팀이 다 빠지면 멈춘다(조사대 외골격 — 멈춘 쇠). ▲ 상성으로 치면 버팀 2칸 */
+  stopOnBreak?: boolean;
   actions: EnemyAction[];
 }
 
@@ -433,8 +441,42 @@ export interface EncounterDef {
   /** 흔한 막대기: 켈리의 지팡이가 천에 감긴 채 시작한다(막대기로 치면 부러지며 소문이 난다) */
   stick?: boolean;
   /** 전투를 시작할 때 출전 동료에게 거는 상태(옛길 늪 — 무게 순서대로 빠짐) */
-  partyStatus?: Record<string, { status: string; rounds: number }>;
+  partyStatus?: Record<string, { status: string; rounds: number; bench?: boolean }>;
   swamp?: SwampDef;
+  /** 잿빛 땅: 물이 대답하지 않는다 — 비가 와도 전장 원소에 물이 없다 */
+  ashen?: boolean;
+  /** 적이 이 동료를 노리지 않는다(산 채로 데려가려는 켈리). 이 동료만 남으면 진다(쇠 테는 방패로 넘어간다) */
+  spare?: string;
+  /** 이 동료는 출전에서 뺄 수 없다(쇠 테의 켈리) */
+  forceFront?: string[];
+  /** 전투를 시작할 때 동료에게 더해 주는 술법(후반동의 켈리 「보고」) */
+  grant?: Record<string, string[]>;
+  /** 이 동료는 계량할 수 없다 — 「달아서」를 골라도 늘 「급히」(저울 없이) */
+  noScale?: string;
+  escape?: EscapeDef;
+  rout?: RoutDef;
+  /** 이 라운드가 끝나면 늑대 울음 — 짐승은 모두 끌려가고 냄새를 잃은 사람은 물러간다(이긴다) */
+  wolfHowl?: number;
+  /** 이 동료가 강화(눈금 술법)를 쓰지 않고 이기면 상처가 하루 더 아물고, 쓰면 피로 +2(지금은 안 써) */
+  restraint?: string;
+}
+
+/** 빠져나가는 전투(기록에 없는): rounds 라운드를 버티면 빠져나간다. skill(서기)을 쓰면 그 라운드가 끝날 때 빠져나간다. */
+export interface EscapeDef {
+  rounds: number;
+  skill?: string;
+}
+
+/**
+ * 지는 전투(쇠 테): stopper 가 멈추거나, rounds 라운드가 끝나거나, spare 말고 출전 동료가 모두 쓰러지면 방패 —
+ * spare(켈리)가 지팡이를 떨구고 명령판에 bank(둑 치기) 하나만 남는다. 쓰면 패주(routed).
+ */
+export interface RoutDef {
+  stopper: string;
+  rounds: number;
+  bank: string;
+  /** 고슈 「…내가」: 1라운드가 끝나면 by(합류해 있으면 대기석에서도)가 enemy 를 count 만큼 끌고 간다 — back 라운드에 돌아온다. by 는 돌아오지 않는다 */
+  lure?: { by: string; enemy: string; count: number; back: number };
 }
 
 export interface LevelsDef {
@@ -524,7 +566,7 @@ export interface Combatant {
   /** 남은 연료(외골격). null 이면 연료가 없는 적 */
   fuel: number | null;
   /** 전장을 떠났다(회유되어 돌아감 / 겁먹고 달아남 / 계약해 오벨에게 감 / 늪에 빠져 물러남) */
-  away: 'pacified' | 'fled' | 'captured' | 'sunk' | null;
+  away: 'pacified' | 'fled' | 'captured' | 'sunk' | 'lured' | 'gone' | null;
   /** 동행(가브릴) — 동료가 아니라서 조작할 수 없고 저절로 싸운다 */
   guest?: boolean;
   /** 지켜야 하는 것(수레) — 움직이지 않는다 */
@@ -533,7 +575,7 @@ export interface Combatant {
   loot?: { food: number; money: number; items: string[] };
 }
 
-export type Outcome = 'win' | 'lose' | 'fled' | 'failed';
+export type Outcome = 'win' | 'lose' | 'fled' | 'failed' | 'routed';
 export type Affinity = 'strong' | 'weak' | null;
 export type MeasureMode = 'careful' | 'hasty';
 export type MeasureResult = 'careful' | 'exact' | 'surplus' | 'deficit';
@@ -609,7 +651,7 @@ export type BattleEvent =
   | { t: 'fieldOff'; field: string }
   | { t: 'peck'; who: string; amount: number; hp: number }
   | { t: 'pacify'; who: string; target: string; chance: number; ok: boolean }
-  | { t: 'leave'; who: string; reason: 'pacified' | 'fled' | 'captured' | 'sunk' }
+  | { t: 'leave'; who: string; reason: 'pacified' | 'fled' | 'captured' | 'sunk' | 'lured' | 'gone' }
   /** 흔한 막대기가 부러졌다 — 소문이 난다(rumor = 소문이 난 적이 있으면 true) */
   | { t: 'stickSnap'; who: string; rumor: boolean }
   | { t: 'unwrap'; who: string }
@@ -620,6 +662,22 @@ export type BattleEvent =
   | { t: 'steal'; who: string; what: 'item' | 'food' | 'money' | 'contract' | 'gnaw'; item?: string; amount: number }
   | { t: 'recover'; who: string; food: number; money: number; items: string[] }
   | { t: 'holdOut'; rounds: number }
+  /** 빠져나갔다(기록에 없는): 라운드를 버텼거나(rounds) 서기가 적는 동안(scribe) */
+  | { t: 'escape'; by: 'rounds' | 'scribe' }
+  /** 서기가 「본 것을 적어라」 — 적이 이번 라운드 남은 행동을 잃는다 */
+  | { t: 'scribe'; who: string }
+  /** 고슈 「…내가」: 늑대가 되어 적을 숲으로 끌고 간다(돌아오지 않는다) / 끌려갔던 적이 돌아왔다 */
+  | { t: 'lure'; who: string; enemies: string[]; back: number }
+  | { t: 'return'; who: string[] }
+  /** 멈춘 쇠(조사대 외골격) */
+  | { t: 'stopped'; who: string }
+  /** 방패: 켈리가 지팡이를 떨군다(「예. 알겠습니다.」) / 둑을 쳤다 — 쇠 테가 갈라진다 */
+  | { t: 'shield'; who: string; by: 'stopped' | 'rounds' | 'alone' }
+  | { t: 'bank'; who: string }
+  /** 늑대 울음: 짐승이 끌려가고 사람은 물러간다 */
+  | { t: 'howl'; beasts: string[] }
+  /** 저울 없이 — 「달아서」를 골랐어도 급히 쓴다 */
+  | { t: 'noScale'; who: string }
   | { t: 'item'; who: string; item: string; target: string; left: number }
   | { t: 'delayBill'; who: string; status: string; arriveRound: number }
   | { t: 'capture'; who: string; target: string; chance: number; ok: boolean; skill?: string }

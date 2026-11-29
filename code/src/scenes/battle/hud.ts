@@ -50,8 +50,9 @@ export function drawOrderBar(scene: Phaser.Scene, layer: Phaser.GameObjects.Cont
   for (const id of preview.next) unitChip(battle.byId(id), true, false);
 }
 
-/** 동료마다 고유 자원: 지팡이·시약/혹·예물·침식/식량·부른 요괴. */
+/** 동료마다 고유 자원: 지팡이·시약/혹·예물·침식/식량·부른 요괴. 숲으로 간 동료(고슈 — 늑대)는 「숲으로」. */
 function resourceLine(battle: Battle, c: Combatant): string {
+  if (c.away === 'gone') return '숲으로 — 돌아오지 않는다';
   if ('staff' in c.resources) return `지팡이 ${c.resources.staff}${c.cracked ? ' 금' : ''}`;
   if ('reagent' in c.resources) return `시약 ${c.resources.reagent} 혹${c.lumps}`;
   if ('offering' in c.resources) return `예물 ${c.resources.offering}${c.offeringDebt ? ' 외상' : ''}`;

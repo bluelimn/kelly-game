@@ -67,6 +67,8 @@ export interface MapNode {
   chapter?: number;
   /** 이 장까지만 갈 수 있다(프롤로그 — 다시 돌아갈 수 없다) */
   until?: number;
+  /** until 이 지나 막혔을 때의 까닭(없으면 「지나온 곳 — 돌아갈 수 없다」) */
+  untilNote?: string;
   /** 이 칸들을 먼저 끝내야 갈 수 있다(이야기 전투는 이겨야, 그 밖의 칸은 그 칸의 일을 마쳐야 — chapter.ts nodeDone) */
   requires?: string[];
   /** 이 동료가 합류해 있어야 갈 수 있다 */
@@ -75,6 +77,10 @@ export interface MapNode {
   task?: 'share';
   /** 여기서 야영하면 식량이 들지 않는다(어귀 — 이슬이 선 바깥에만 내린다) */
   freeCamp?: boolean;
+  /** 여기서 야영하면 상처가 하루 더 아문다(비탈 쉼터 — 오벨의 간병) */
+  nurse?: boolean;
+  /** 이야기 전투 앞에 들보 받치기(옛 돌산 구덩이 — ui/beam.ts) */
+  beam?: boolean;
   /** 처음 닿았을 때 */
   onArrive?: StoryEffect;
   /** 이야기 전투 직전(앞 장면이 끝날 때) */
@@ -109,17 +115,38 @@ export interface StoryEffect {
    * 지도가 열릴 때 한 번 옮기고 하루(days)가 지난다(journey.ts storyTravel). 이미 다음 장의 칸에 닿은 저장본은 옮기지 않는다.
    */
   travel?: { node: string; days?: number; note?: string };
+  /** 오래 가는 상처(쇠 테 뒤의 청구서) — 동료마다. 합류한 동료에게만 */
+  wounds?: Record<string, Wound>;
+  /** 동료가 멀리 간다(고슈 — 늑대). 편성에서 빠진다 */
+  away?: string[];
+  /** 멀리 있는 늑대의 거리(동료 화면) */
+  wolf?: string;
+  /** 동료의 자원이 바뀐다(린 예물 -2 — 불을 두 번 빌렸다) */
+  resources?: Record<string, Record<string, number>>;
 }
 
-/** 지도 장식: 땅 덩어리(자플랜·대치 회랑·경계의 숲·실베인 늪지·벨류엔)·강·글씨. 위쪽이 북이다. */
+/** 오래 가는 상처: 능력치 비율(-0.3 = 30% 깎임)과 속도(칸). 하루가 지날 때마다 하루씩 아문다. */
+export interface Wound {
+  name: string;
+  days: number;
+  atk?: number;
+  mag?: number;
+  hp?: number;
+  spd?: number;
+  /** 아무는 날 오는 값 — 린의 손 「그거 나중에 와」(피로) */
+  later?: { fatigue: number; note: string };
+}
+
+/** 지도 장식: 땅 덩어리(자플랜·대치 회랑·경계의 숲·실베인 늪지·벨류엔·옛 돌산·드란)·강·글씨. 위쪽이 북이다. */
 export interface MapDecor {
   regions: Array<{
-    kind: 'zaflan' | 'corridor' | 'forest' | 'wetland' | 'belluen';
+    kind: 'zaflan' | 'corridor' | 'forest' | 'wetland' | 'belluen' | 'mountain' | 'dran';
     label: string;
     labelAt: [number, number];
     points: Array<[number, number]>;
   }>;
-  rivers: Array<{ points: Array<[number, number]> }>;
+  /** ashen = 잿빛 개울(윗늪) — 회색으로 그린다 */
+  rivers: Array<{ points: Array<[number, number]>; ashen?: boolean }>;
   notes: Array<{ text: string; x: number; y: number; originX?: number }>;
 }
 

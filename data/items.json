@@ -41,5 +41,7 @@
   "otterVest": { "name": "수달 가죽 조끼", "desc": "방어 +10, 속도 -1. 소아레 공방. 물이 스미지 않는다.", "price": 90, "sell": 45, "kind": "equipment", "slot": "armor", "stats": { "def": 10, "spd": -1 }, "notFor": ["nika", "gosh"] },
   "shellTally": { "name": "조개 내기패", "desc": "속도 +3. 소아레 공방. 아이들이 「아직」에 거는 조개 — 니카가 끼면 속도 +3·술력 +2 더.", "price": 70, "sell": 35, "kind": "equipment", "slot": "accessory", "stats": { "spd": 3 }, "fits": { "nika": { "spd": 3, "mag": 2 } } },
   "netNeedle": { "name": "그물 바늘", "desc": "술력 +4. 소아레 공방. 매듭 이천사백열둘 — 오벨이 끼면 술력 +4 더.", "price": 70, "sell": 35, "kind": "equipment", "slot": "accessory", "stats": { "mag": 4 }, "fits": { "obel": { "mag": 4 } } },
-  "alderLadle": { "name": "늪오리나무 국자", "desc": "HP +12. 모라의 젊은이가 준 국자. 손잡이 끝에 목이 짧은 새 — 켈리가 쥐어도 부러지지 않는다(켈리가 끼면 공격 +3·방어 +3 더). 팔 수 없다.", "price": 0, "kind": "equipment", "slot": "accessory", "stats": { "hp": 12 }, "fits": { "kelly": { "atk": 3, "def": 3 } } }
+  "alderLadle": { "name": "늪오리나무 국자", "desc": "HP +12. 모라의 젊은이가 준 국자. 손잡이 끝에 목이 짧은 새 — 켈리가 쥐어도 부러지지 않는다(켈리가 끼면 공격 +3·방어 +3 더). 팔 수 없다.", "price": 0, "kind": "equipment", "slot": "accessory", "stats": { "hp": 12 }, "fits": { "kelly": { "atk": 3, "def": 3 } } },
+  "greyCloth": { "name": "회색 천", "desc": "조사대가 코와 입을 감던 천. 깃발도 계급장도 없는 사람들의 것. 시장에 판다.", "price": 0, "sell": 10, "kind": "material" },
+  "boltBundle": { "name": "쇠살 묶음", "desc": "조사대 쇠뇌의 쇠살. 촉이 곱다. 시장에 판다.", "price": 0, "sell": 7, "kind": "material" }
 }

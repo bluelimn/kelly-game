@@ -48,5 +48,16 @@
     "smithName": "소아레 공방",
     "repairPrice": 30,
     "names": { "board": "마을의 청", "inn": "오나네" }
+  },
+  "upper": {
+    "name": "윗늪",
+    "desc": "늪 북쪽 끝, 장대 집 아홉. 개울 양쪽 한 뼘씩 누런 풀이 자를 대고 그은 듯 죽어 있다. 이 길의 마지막 가게다.",
+    "bg": "town.sylvain",
+    "street": { "bg": "street.upper", "width": 640, "gate": 34, "doors": { "shop": 220, "inn": 420 } },
+    "node": "upper_swamp",
+    "innPrice": 20,
+    "facilities": ["shop", "inn"],
+    "shop": ["food", "potion", "reagent", "offering"],
+    "names": { "shop": "광주리", "inn": "외는 이의 마루" }
   }
 }

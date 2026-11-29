@@ -5,6 +5,8 @@ import {
   acceptQuest,
   applyBattle,
   battleLoot,
+  beam,
+  beamJudge,
   buy,
   camp,
   campFoodCost,
@@ -37,7 +39,7 @@ import {
   turnIn,
   type BattleSummary,
 } from './journey';
-import { battleSetup, gearBonus, hpOf, isJoined, itemStatsFor, maxHpOf, newSave, newVeteranSave, normalize, resourceOf } from './progress';
+import { battleSetup, gearBonus, hpOf, isAway, isJoined, itemStatsFor, maxHpOf, newSave, newVeteranSave, normalize, resourceMax, resourceOf, toggleFormation, woundBonus } from './progress';
 import { enemyExp } from '../battle/engine';
 import { arriveEffects, chapterCardKey, chapterName, lockReason, nextGoal, nodeOpen } from './chapter';
 import { endChapter, WORLD } from './world';
@@ -266,19 +268,19 @@ describe('지도와 의뢰', () => {
     trial.journey.node = 'sylvain';
     expect(neighbors(normalize(JSON.parse(JSON.stringify(trial))))).toContain('ferry');
 
-    // 지금 이야기의 끝(큰 마루)에 닿은 저장본도 뒤에 덧붙인 장에서 그대로 이어진다.
+    // 지금 이야기의 끝(산마루)에 닿은 저장본도 뒤에 덧붙인 장에서 그대로 이어진다.
     const save = newVeteranSave();
-    save.journey.chapter = 8;
-    save.journey.node = 'great_hall';
-    arriveEffects(save, 'great_hall');
+    save.journey.chapter = 10;
+    save.journey.node = 'ridge';
+    arriveEffects(save, 'ridge');
     const end = endChapter();
     expect(save.journey.chapter).toBe(end);
     expect(chapterCardKey(end)).toBe(`end.${end}`);
     const stored = JSON.parse(JSON.stringify(save));
 
     WORLD.chapters.chapters.push({ name: '시험 장' });
-    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 60, y: 160, chapter: end, links: ['great_hall'] };
-    WORLD.map.nodes.great_hall.links.push('test_next');
+    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 30, y: 460, chapter: end, links: ['ridge'] };
+    WORLD.map.nodes.ridge.links.push('test_next');
     try {
       const loaded = normalize(stored);
       expect(loaded.journey.chapter).toBe(end);
@@ -289,7 +291,7 @@ describe('지도와 의뢰', () => {
     } finally {
       WORLD.chapters.chapters.pop();
       delete WORLD.map.nodes.test_next;
-      WORLD.map.nodes.great_hall.links.pop();
+      WORLD.map.nodes.ridge.links.pop();
     }
   });
 
@@ -691,5 +693,89 @@ describe('7·8장 — 접경의 몫·빨래터·어귀', () => {
     // 이야기 끝이면 다음 목적지가 없다
     walked.journey.chapter = endChapter();
     expect(nextGoal(walked)).toBeNull();
+  });
+});
+
+describe('9·10장 — 청구서', () => {
+  it('쇠 테(패주): 경험치는 받고 전리품은 없다. 10장 · 고슈는 늑대로 멀리 · 쇠 테 갈라짐(지팡이 70) · 상처 · 린 예물 -2 · 바위 밑으로 옮긴다', () => {
+    const save = newVeteranSave();
+    Object.assign(save.journey, { chapter: 9, node: 'root_hollow', prevNode: 'old_pit', items: {} });
+    save.formation = ['kelly', 'bart', 'nika', 'rin'];
+    const r = applyBattle(
+      save,
+      summary(save, { encounter: 'c9_root', outcome: 'routed', enemies: [{ defId: 'survey_exo', level: 15, away: null, ko: true }] }),
+      { mode: 'journey', story: 'root_hollow', node: 'root_hollow' },
+    );
+    expect(r.loot).toEqual({ money: 0, food: 0, items: {} });
+    expect(Object.values(r.expBy).some((n) => n > 0)).toBe(true);
+    expect(save.journey.cleared).toContain('root_hollow');
+    expect(save.journey.chapter).toBe(10);
+    expect(isAway(save, 'gosh')).toBe(true);
+    expect(save.members.gosh.erosion).toBe(100);
+    expect(toggleFormation(save, 'gosh').ok).toBe(false);
+    expect(battleSetup(save).opts.bench?.map((m) => m.id)).not.toContain('gosh');
+    expect(resourceMax(save, 'kelly', 'staff')).toBe(70);
+    expect(battleSetup(save).front.find((m) => m.id === 'kelly')?.maxResources).toEqual({ staff: 70 });
+    expect(save.members.bart.wound).toMatchObject({ name: '옆구리', days: 4 });
+    expect(woundBonus(save, 'bart').hp).toBeLessThan(0);
+    expect(save.members.rin.resources.offering).toBe(GAME_DATA.characters.rin.resources.offering - 2);
+    expect(storyTravel(save, fixed(0.9))?.to).toBe('rock_shelter');
+    expect(save.journey.lastTown).toBe('rock_shelter');
+    // 9장 칸은 막힌다 — 마을로 가면 마을이 값을 낸다
+    expect(nodeOpen(save, 'root_hollow')).toBe(false);
+    expect(lockReason(save, 'upper_swamp')).toContain('조사대');
+  });
+
+  it('상처는 하루씩 아문다. 린의 손은 아무는 날 「나중에」 피로 +2. 비탈 쉼터에서는 하루 더. 멀리 있는 늑대가 토끼를 두고 간다', () => {
+    const save = newVeteranSave();
+    Object.assign(save.journey, { chapter: 10, node: 'rock_shelter', away: ['gosh'], food: 10 });
+    save.members.rin.wound = { name: '손', days: 2, later: { fatigue: 2, note: '그거 나중에 와' } };
+    save.members.kelly.wound = { name: '팔', days: 3, atk: -0.3, mag: -0.3 };
+    expect(woundBonus(save, 'kelly').atk).toBeLessThan(0);
+    expect(camp(save, fixed(0.9)).note).toContain('토끼');
+    expect(save.journey.food).toBe(10 - 2 + 1);
+    expect(save.members.rin.wound?.days).toBe(1);
+    camp(save, fixed(0.9));
+    expect(save.members.rin.wound).toBeNull();
+    expect(save.members.rin.fatigue).toBe(2);
+    save.journey.node = 'rest_slope';
+    save.members.kelly.wound = { name: '팔', days: 3, atk: -0.3, mag: -0.3 };
+    camp(save, fixed(0.9));
+    expect(save.members.kelly.wound?.days).toBe(1);
+  });
+
+  it('지금은 안 써: 켈리가 강화를 쓰지 않고 이기면 팔이 하루 더 아물고, 쓰면 피로 +2', () => {
+    const run = (gaugeUses: Record<string, number>) => {
+      const save = newVeteranSave();
+      Object.assign(save.journey, { chapter: 10, node: 'ravine' });
+      save.formation = ['kelly', 'bart', 'nika', 'obel'];
+      save.members.kelly.wound = { name: '팔', days: 3, atk: -0.3 };
+      applyBattle(save, summary(save, { encounter: 'c10_ravine', gaugeUses }), { mode: 'journey', story: 'ravine', node: 'ravine' });
+      return save.members.kelly;
+    };
+    expect(run({}).wound?.days).toBe(2);
+    const used = run({ kelly: 2 });
+    expect(used.wound?.days).toBe(3);
+    expect(used.fatigue).toBe(2);
+  });
+
+  it('들보 받치기: 켈리의 눈금(4~6)에서 맞고, 받치기는 4~5만. 어긋날 때마다 켈리 HP -15%. 한 번만', () => {
+    expect([3, 3.5, 6].map((l) => beamJudge(0, l))).toEqual([false, true, true]);
+    expect([4.5, 5, 5.2].map((l) => beamJudge(2, l))).toEqual([true, true, false]);
+    const save = newVeteranSave();
+    const max = maxHpOf(save, 'kelly');
+    expect(beam(save, 'old_pit', [true, true, true])).toMatchObject({ ok: true, saved: true });
+    expect(hpOf(save, 'kelly')).toBe(max);
+    expect(beam(save, 'old_pit', [false, false, false]).ok).toBe(false);
+    const other = newVeteranSave();
+    expect(beam(other, 'old_pit', [true, false, false]).saved).toBe(false);
+    expect(hpOf(other, 'kelly')).toBe(max - Math.round(max * 0.15 * 2));
+  });
+
+  it('10장에서 전멸하면 막힌 마을 대신 바위 밑에서 깨어난다', () => {
+    const save = newVeteranSave();
+    Object.assign(save.journey, { chapter: 10, node: 'mountain_path', lastTown: 'upper_swamp' });
+    applyBattle(save, summary(save, { encounter: 'w_patrol', outcome: 'lose' }), { mode: 'journey', node: 'mountain_path' });
+    expect(save.journey.node).toBe('rock_shelter');
   });
 });

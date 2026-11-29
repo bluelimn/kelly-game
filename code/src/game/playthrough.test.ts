@@ -9,6 +9,8 @@ import type { Combatant, Outcome } from '../battle/types';
 import { arriveEffects, beforeEffects, nodeOpen } from './chapter';
 import {
   applyBattle,
+  beam,
+  beamDone,
   buy,
   camp,
   doShare,
@@ -33,6 +35,7 @@ const ROUTE = [
   'front_trench', 'front_breach', 'dry_creek', 'scrap_basin', 'ruins', 'tarsil', 'tarsil_alley', 'tarsil_docks', 'roen', 'mill', 'roen_granary',
   'swamp', 'wolf_ridge', 'harel_road', 'ford', 'ford_far',
   'ferry', 'border', 'old_road', 'soare', 'mora', 'ona_house', 'forest_mouth', 'great_hall',
+  'upper_swamp', 'ash_creek', 'thicket', 'old_pit', 'root_hollow', 'ravine', 'rest_slope', 'ridge',
 ];
 
 function act(b: Battle, actor: Combatant): void {
@@ -47,6 +50,9 @@ function act(b: Battle, actor: Combatant): void {
       return false;
     }
   };
+  // 쇠 테: 지팡이를 떨궜으면 다시 줍고 둑을 친다. 기록에 없는: 쇠뇌가 장전하면 「보고」.
+  if (b.skillCheck(actor, 'kelly_bank').ok && tryCmd({ type: 'skill', skill: 'kelly_bank' })) return;
+  if (b.skillCheck(actor, 'kelly_call').ok && foes.some((e) => e.charged) && tryCmd({ type: 'skill', skill: 'kelly_call' })) return;
   // 흔한 막대기: 막대기로 한 번 쳐서 소문을 낸 뒤 천을 푼다.
   if (b.skillCheck(actor, UNWRAP_SKILL).ok && !b.findStatus(actor, 'stick') && tryCmd({ type: 'skill', skill: UNWRAP_SKILL })) return;
   if (hurt.length && b.itemCheck(actor, 'potion').ok && tryCmd({ type: 'item', item: 'potion', target: hurt[0].id })) return;
@@ -86,7 +92,7 @@ function fight(save: SaveData, encId: string, ctx: BattleContext, rng: Rng): { o
     encounter: encId,
     outcome: b.outcome,
     lines: b.settle(),
-    exp: b.outcome === 'win' ? b.expEarned() : 0,
+    exp: b.outcome === 'win' || b.outcome === 'routed' ? b.expEarned() : 0,
     enemies: b.fought(),
     food: b.food,
     items: { ...b.items },
@@ -95,6 +101,7 @@ function fight(save: SaveData, encId: string, ctx: BattleContext, rng: Rng): { o
     summoned: [...b.summoned],
     moneyLost: b.moneyLost,
     wreck: b.stats.wreck,
+    gaugeUses: { ...b.stats.gaugeUses },
   };
   const report = applyBattle(save, summary, ctx, rng);
   return { outcome: b.outcome, wiped: report.wiped };
@@ -175,8 +182,10 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
           const n = node(target);
           if (n.story && !j.cleared.includes(target)) {
             beforeEffects(save, target);
+            // 구덩이: 들보 받치기 — 받치기(세 번째)를 한 번 놓친다고 친다.
+            if (n.beam && !beamDone(save, target)) beam(save, target, [true, true, false]);
             const r = fight(save, n.story, { mode: 'journey', story: target, node: target }, rng);
-            if (r.outcome !== 'win') {
+            if (r.outcome !== 'win' && r.outcome !== 'routed') {
               st().storyLost++;
               if (r.outcome === 'failed') camp(save, rng);
             }

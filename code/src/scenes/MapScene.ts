@@ -5,6 +5,8 @@ import { GAME_DATA } from '../battle/data';
 import { COLORS, GAME_WIDTH } from '../config';
 import { arriveEffects, beforeEffects, chapterCardKey, chapterName, interludeKey, lockReason, nextGoal, nodeOpen, revealed, type EffectNotes } from '../game/chapter';
 import {
+  beam,
+  beamDone,
   camp,
   campFoodCost,
   doShare,
@@ -41,6 +43,7 @@ import { addPanel } from '../ui/panel';
 import { addText } from '../ui/text';
 import { askShare } from '../ui/share';
 import { askTame } from '../ui/tame';
+import { playBeam } from '../ui/beam';
 import { fitCamera } from '../viewport';
 
 const NODE_COLORS: Record<MapNode['type'], number> = {
@@ -174,6 +177,14 @@ export class MapScene extends Phaser.Scene {
       this.placeMarker(j.node);
       this.centerOn(node(j.node).x, node(j.node).y);
       this.cameras.main.flash(300, 20, 16, 10);
+      // 옮겨 간 칸의 도착 장면, 거기가 이야기 전투면 앞이야기까지(구덩이 → 뿌리 밑)
+      const now = node(j.node);
+      if (now.type !== 'town') notes.push(...(await this.arriveScene(j.node)));
+      if (now.story && !j.cleared.includes(j.node)) {
+        notes.push(...(await this.beforeScene(j.node)));
+        this.pending = { kind: 'story', encounter: now.story };
+        notes.push(`이야기 전투: ${GAME_DATA.encounters[now.story].name} — 도주할 수 없다. 편성하고 싸우거나 물러난다.`);
+      }
     }
     if (here.story && !j.cleared.includes(j.node) && !moved) notes.push(...(await this.beforeScene(j.node)));
     this.redraw();
@@ -265,12 +276,22 @@ export class MapScene extends Phaser.Scene {
     this.drawPanel();
   }
 
-  /** 이야기 전투 앞: 효과(합류·배움)를 적용하고 앞이야기를 본다. */
+  /** 이야기 전투 앞: 효과(합류·배움)를 적용하고 앞이야기를 본다. 구덩이면 들보 받치기 → 결과 → 포위. */
   private async beforeScene(id: string): Promise<string[]> {
     const eff = beforeEffects(this.save, id);
     if (eff) storeSave(this.save);
     await this.play(`story.${id}.before`);
-    return this.effectNotes(eff);
+    const notes = this.effectNotes(eff);
+    if (node(id).beam && !beamDone(this.save, id)) {
+      this.stopBubbles?.();
+      const hits = await playBeam(this);
+      const r = beam(this.save, id, hits);
+      storeSave(this.save);
+      await this.play(`story.${id}.${r.saved ? 'saved' : 'helped'}`);
+      if (r.note) notes.push(r.note);
+    }
+    await this.play(`story.${id}.surround`);
+    return notes;
   }
 
   private effectNotes(eff: EffectNotes | null): string[] {
@@ -410,9 +431,33 @@ export class MapScene extends Phaser.Scene {
             g.fillStyle(0x3e3352, 0.85).fillRect(tx - 3, ty - 8, 6, 8).fillTriangle(tx - 4, ty - 8, tx, ty - 13, tx + 4, ty - 8);
           }
           break;
+        case 'mountain':
+          // 옛 돌산: 허연 흙 — 바위 봉우리
+          g.fillStyle(0xb7ab92, 0.5).fillPoints(poly(r.points), true);
+          for (let y = y0 + 10; y < y1; y += 14) {
+            for (let x = x0 + 6; x < x1 - 8; x += 17) {
+              const jx = x + (rnd() - 0.5) * 6;
+              if (!inside(r.points, jx + 6, y)) continue;
+              const h = 5 + rnd() * 6;
+              g.fillStyle(0x7d735f, 0.75).fillTriangle(jx, y, jx + 6, y - h, jx + 12, y);
+              g.fillStyle(0xe6dfcf, 0.7).fillTriangle(jx + 4, y - h + 2, jx + 6, y - h, jx + 8, y - h + 2);
+            }
+          }
+          break;
+        case 'dran':
+          // 드란: 무릎 높이 돌담의 계단밭
+          g.fillStyle(0x9a8d6c, 0.45).fillPoints(poly(r.points), true);
+          g.lineStyle(1, 0x5f5640, 0.7);
+          for (let y = y0 + 6; y < y1; y += 6) {
+            const row: number[] = [];
+            for (let x = x0; x <= x1; x += 2) if (inside(r.points, x, y)) row.push(x);
+            if (row.length > 1) g.lineBetween(row[0] + 2, y, row[row.length - 1] - 2, y);
+          }
+          break;
       }
-      const color = r.kind === 'forest' ? '#d8e6c8' : r.kind === 'belluen' ? '#3a2a52' : r.kind === 'wetland' ? '#2c4030' : '#2f2a24';
-      const originX = r.kind === 'belluen' ? 1 : 0.5;
+      const color =
+        r.kind === 'forest' ? '#d8e6c8' : r.kind === 'belluen' ? '#3a2a52' : r.kind === 'wetland' ? '#2c4030' : r.kind === 'dran' ? '#3d3526' : '#2f2a24';
+      const originX = r.kind === 'belluen' ? 1 : r.kind === 'dran' ? 0 : 0.5;
       const label = addText(this, r.labelAt[0], r.labelAt[1], r.label, { size: 'tiny', color, bold: true, shadow: false, originX });
       if (r.kind === 'forest') label.setAlign('center').setLineSpacing(-1);
       this.world.add(label);
@@ -420,8 +465,9 @@ export class MapScene extends Phaser.Scene {
 
     for (const river of d.rivers) {
       const pts = poly(river.points);
-      g.lineStyle(6, 0x5f86b8, 0.5).strokePoints(pts);
-      g.lineStyle(2, 0xa9c7e2, 0.6).strokePoints(pts);
+      // 윗늪 개울: 잿빛 — 돌마다 재를 풀어 가라앉힌 빛
+      g.lineStyle(6, river.ashen ? 0x8a8a86 : 0x5f86b8, 0.5).strokePoints(pts);
+      g.lineStyle(2, river.ashen ? 0xc2c0b6 : 0xa9c7e2, 0.6).strokePoints(pts);
     }
     for (const n of d.notes) this.world.add(addText(this, n.x, n.y, n.text, { size: 'tiny', color: '#5a4126', shadow: false, originX: n.originX ?? 0 }));
   }

@@ -10,8 +10,8 @@ import {
   devLevelUp,
   devRemoveLumps,
   bodyLine,
+  bodyBonus,
   expToNext,
-  gearBonus,
   hpOf,
   isJoined,
   itemStatsFor,
@@ -156,7 +156,8 @@ export class PartyScene extends Phaser.Scene {
     );
 
     const slow = lumpPenalty(m.lumps);
-    const bonus = gearBonus(this.save, id);
+    // 장비가 더하고 상처가 깎는 능력치 — 「(+3)」「(−5)」
+    const bonus = bodyBonus(this.save, id);
     const plus = (k: keyof typeof bonus) => (bonus[k] ? ` (${bonus[k]! > 0 ? '+' : ''}${bonus[k]})` : '');
     const body = bodyLine(this.save, id);
     const rows: Array<[string, string, string?]> = [

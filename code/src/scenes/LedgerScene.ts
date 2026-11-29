@@ -56,7 +56,13 @@ export class LedgerScene extends Phaser.Scene {
       const res = Object.entries(def.resources)
         .map(([k, max]) => `${({ staff: '지팡이', reagent: '시약', offering: '예물' } as Record<string, string>)[k] ?? k} ${resourceOf(save, id, k)}/${max}`)
         .join(' ');
-      const marks = [m.lumps ? `혹 ${m.lumps}` : '', def.erodes ? `침식 ${m.erosion}` : '', m.offeringDebt ? '예물 외상' : '']
+      const marks = [
+        m.lumps ? `혹 ${m.lumps}` : '',
+        def.erodes ? `침식 ${m.erosion}` : '',
+        m.offeringDebt ? '예물 외상' : '',
+        m.wound ? `${m.wound.name} ${m.wound.days}일` : '',
+        save.journey.away.includes(id) ? save.journey.wolf || '멀리' : '',
+      ]
         .filter((s) => s)
         .join(' · ');
       const cells = [def.name, `${m.level}`, `${hpOf(save, id)}/${maxHpOf(save, id)}`, m.fatigue ? `${m.fatigue}` : '-', res || '-', marks || '-', `${j.backfires[id] ?? 0}`];

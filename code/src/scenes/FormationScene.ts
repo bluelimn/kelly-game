@@ -3,7 +3,7 @@ import { GAME_DATA } from '../battle/data';
 import { ELEMENT_NAMES, lumpPenalty } from '../battle/engine';
 import type { Element, Kind } from '../battle/types';
 import { COLORS, GAME_WIDTH } from '../config';
-import { bodyLine, encounterPreview, hpOf, joinedIds, loadSave, MAX_FRONT, maxHpOf, memberSprite, storeSave, toggleFormation, type SaveData } from '../game/progress';
+import { bodyLine, encounterPreview, hpOf, isAway, joinedIds, loadSave, MAX_FRONT, maxHpOf, memberSprite, storeSave, toggleFormation, type SaveData } from '../game/progress';
 import type { BattleContext } from '../game/journey';
 import { affinityBadge } from '../ui/affinity';
 import { addButton } from '../ui/button';
@@ -78,6 +78,13 @@ export class FormationScene extends Phaser.Scene {
     }
 
     this.layer = this.add.container(0, 0);
+    // 반드시 나가야 하는 동료(쇠 테의 켈리)는 처음부터 출전에 넣어 둔다.
+    for (const fid of enc?.forceFront ?? []) {
+      if (this.save.formation.includes(fid) || !joinedIds(this.save).includes(fid) || isAway(this.save, fid)) continue;
+      this.save.formation = [fid, ...this.save.formation].slice(0, MAX_FRONT);
+      storeSave(this.save);
+      this.note = `${GAME_DATA.characters[fid].name} — 이 싸움에서는 빠질 수 없다`;
+    }
     this.redraw();
 
     const here: { scene: string; data: FormationSceneData } = {
@@ -127,8 +134,9 @@ export class FormationScene extends Phaser.Scene {
       card.setStrokeStyle(1, slot >= 0 ? COLORS.accentHex : COLORS.border);
       card.on('pointerup', () => this.toggle(id));
       L.add(card);
+      const away = isAway(this.save, id);
       L.add(
-        addText(this, cx, y + 4, slot >= 0 ? `출전 ${slot + 1}` : '대기', {
+        addText(this, cx, y + 4, away ? '멀리' : slot >= 0 ? `출전 ${slot + 1}` : '대기', {
           size: 'small',
           color: slot >= 0 ? COLORS.accent : COLORS.dim,
           originX: 0.5,
@@ -137,7 +145,7 @@ export class FormationScene extends Phaser.Scene {
       const look = memberSprite(this.save, id);
       const sprite = this.add.sprite(cx, y + 66, look).setOrigin(0.5, 1).setScale(narrow ? 1.25 : 1.5);
       if (this.anims.exists(`${look}.idle`)) sprite.play(`${look}.idle`);
-      if (slot < 0) sprite.setAlpha(0.55);
+      if (slot < 0) sprite.setAlpha(away ? 0.25 : 0.55);
       L.add(sprite);
       L.add(addText(this, cx, y + 70, `${def.name} Lv${m.level}`, { size: noteSize, originX: 0.5, bold: true }));
       // 여정에서는 지금 몸 그대로 나간다(전투 시험은 가득 찬 채로).
@@ -151,16 +159,20 @@ export class FormationScene extends Phaser.Scene {
       L.add(addText(this, cx, by, badge.label, { size: noteSize, color: badge.color, originX: 0.5 }));
 
       const notes: Array<[string, string]> = [];
-      // 동료마다 몸 상태(지팡이·시약·예물·침식·쉬는 요괴) — 카드가 좁아 최대치는 뺀다
+      // 동료마다 몸 상태(지팡이·시약·예물·침식·쉬는 요괴·늑대) — 카드가 좁아 최대치·혹·상처는 따로 짧게
       const body = bodyLine(this.save, id);
-      if (body && !def.oddsReader && !(body.label === '쉬는 요괴' && body.value === '없음')) {
-        notes.push([`${body.label === '쉬는 요괴' ? '쉼' : body.label} ${body.value.replace(/\/\d+/, '')}`, body.bad ? COLORS.bad : COLORS.silver]);
+      const w = m.wound;
+      if (w) notes.push([`${w.name} ${w.days}일`, COLORS.bad]);
+      if (body && !def.oddsReader && !(body.label === '쉬는 요괴' && body.value === '없음') && !(body.label === '상처')) {
+        const label = body.label === '쉬는 요괴' ? '쉼 ' : body.label === '늑대' ? '' : `${body.label} `;
+        const value = body.value.split(' · ')[0].replace(/\/\d+/, '');
+        notes.push([`${label}${value}${m.offeringDebt ? ' 외상' : ''}`, body.bad && !w ? COLORS.bad : COLORS.silver]);
       }
       if (lumpPenalty(m.lumps) > 0) notes.push([`혹 · 속도 −${lumpPenalty(m.lumps)}`, COLORS.bad]);
       if (def.noHumans) notes.push(['사람은 안 겨눈다', COLORS.dim]);
       if (def.oddsReader) notes.push(['확률이 보인다', COLORS.dim]);
-      notes.slice(0, journey ? 2 : 3).forEach(([text, color], k) => {
-        L.add(addText(this, cx, by + 16 + k * 12, text, { size: noteSize, color, originX: 0.5 }));
+      notes.slice(0, 3).forEach(([text, color], k) => {
+        L.add(addText(this, cx, by + 13 + k * 10.5, text, { size: noteSize, color, originX: 0.5 }));
       });
     });
 
@@ -205,7 +217,7 @@ export class FormationScene extends Phaser.Scene {
   }
 
   private toggle(id: string): void {
-    const r = toggleFormation(this.save, id);
+    const r = toggleFormation(this.save, id, this.encounterId ?? undefined);
     this.note = r.ok ? '' : (r.reason ?? '');
     if (r.ok) storeSave(this.save);
     this.redraw();

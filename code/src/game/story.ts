@@ -1,7 +1,7 @@
 import storyJson from '../../../data/story.json';
 import { GAME_DATA } from '../battle/data';
 import type { Weather } from '../battle/types';
-import { favorStage, isJoined, isStarving, wearsFreeClothes, type SaveData } from './progress';
+import { favorStage, isAway, isJoined, isStarving, wearsFreeClothes, type SaveData } from './progress';
 import type { Rng } from './journey';
 
 /**
@@ -29,6 +29,10 @@ const NPC_PORTRAITS: Record<string, string> = {
   하벨: 'havel',
   '모라의 외는 이': 'mora_reciter',
   숲지기: 'keeper',
+  '윗늪의 외는 이': 'upper_reciter',
+  사냥꾼: 'hunter',
+  지휘자: 'survey_chief',
+  '회색 외투': 'grey_coat',
 };
 
 /** "kelly:smile" → 말하는 사람 id 와 표정 칸 */
@@ -58,6 +62,8 @@ export interface BanterDef {
     notCleared?: string[];
     /** 숲의 호의 단계 이상 */
     favor?: number;
+    /** 이 장부터 */
+    chapter?: number;
   };
 }
 
@@ -78,10 +84,10 @@ export function seenScene(save: SaveData, key: string): boolean {
   return save.journey.seen.includes(key);
 }
 
-/** 대사의 말하는 사람이 동료라면 이미 일행에 들어 있어야 한다(아직 만나지 않은 동료의 말은 뺀다). */
+/** 대사의 말하는 사람이 동료라면 이미 일행에 들어 있어야 한다(아직 만나지 않은 동료·멀리 있는 동료의 말은 뺀다). */
 function speaks(save: SaveData, who: string): boolean {
   const { id } = parseSpeaker(who);
-  return !GAME_DATA.characters[id] || isJoined(save, id);
+  return !GAME_DATA.characters[id] || (isJoined(save, id) && !isAway(save, id));
 }
 
 /** 아직 보지 않은 장면이면 대사를 돌려주고 본 것으로 적는다. 없거나 봤으면 null. 아직 만나지 않은 동료의 대사는 빠진다. */
@@ -102,6 +108,7 @@ function banterOk(save: SaveData, b: BanterDef): boolean {
   if (w.cleared && !w.cleared.every((n) => j.cleared.includes(n))) return false;
   if (w.notCleared && w.notCleared.some((n) => j.cleared.includes(n))) return false;
   if (w.favor !== undefined && favorStage(j.favor) < w.favor) return false;
+  if (w.chapter !== undefined && j.chapter < w.chapter) return false;
   return true;
 }
 

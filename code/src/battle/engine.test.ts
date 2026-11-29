@@ -877,6 +877,142 @@ describe('7·8장의 전투 규칙', () => {
   });
 });
 
+describe('9·10장의 전투 규칙', () => {
+  const tough = (b: Battle) => {
+    for (const p of b.members) p.maxHp = p.hp = 99999;
+  };
+
+  it('잿빛: 비가 와도 물이 없다. 앓는 짐승은 회유되지 않고, 물리면 멈춘 상처 — 회복이 0', () => {
+    const b = new Battle(GAME_DATA.encounters.w_sick_boar, fixed(0.5), GAME_DATA, [lv('gosh', 12, ['gosh_pacify']), lv('bart', 12, ['bart_salve'])], {
+      weather: 'rain',
+      areaLevel: 14,
+    });
+    expect(b.elements).not.toContain('water');
+    tough(b);
+    turnOf(b, 'gosh');
+    expect(b.enemyTargets(b.byId('gosh'), 'gosh_pacify')).toEqual([]);
+    expect(b.skillCheck(b.byId('gosh'), 'gosh_pacify').ok).toBe(false);
+    const bart = b.byId('bart');
+    bart.hp = 5000;
+    bart.statuses.push({ id: 'stagnant', rounds: 3 });
+    b.submit({ type: 'guard' });
+    turnOf(b, 'bart');
+    const ev = b.submit({ type: 'skill', skill: 'bart_salve', target: 'bart', measure: 'hasty' });
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'heal', who: 'bart', amount: 0 }));
+  });
+
+  it('기록에 없는: 켈리는 후반동(지팡이 술법 막힘)이지만 「보고」는 쓴다. 적은 켈리를 노리지 않고, 5라운드를 버티면 빠져나간다', () => {
+    const b = new Battle(GAME_DATA.encounters.c9_pit, fixed(0.3), GAME_DATA, [lv('kelly', 14, ['kelly_speed']), lv('bart', 14, [])], { areaLevel: 15 });
+    tough(b);
+    const kelly = b.byId('kelly');
+    const ev = turnOf(b, 'kelly');
+    expect(b.skillCheck(kelly, 'kelly_speed')).toMatchObject({ ok: false, reason: expect.stringContaining('후반동') });
+    expect(b.submit({ type: 'skill', skill: 'kelly_call' })).toContainEqual(expect.objectContaining({ t: 'statusOn', who: 'bart', status: 'braced' }));
+    while (!b.outcome) {
+      const s = b.step();
+      if (s.kind === 'events') ev.push(...s.events);
+      if (s.kind === 'playerTurn') ev.push(...b.submit({ type: 'guard' }));
+    }
+    expect(ev.some((e) => e.t === 'damage' && e.who === 'kelly')).toBe(false);
+    expect(ev).toContainEqual({ t: 'escape', by: 'rounds' });
+    expect(b.outcome).toBe('win');
+    expect(b.round).toBe(5);
+  });
+
+  it('기록에 없는: 오벨이 서기를 부르면 그 라운드에 조사대가 행동을 잃고, 라운드가 끝나면 빠져나간다', () => {
+    const b = new Battle(GAME_DATA.encounters.c9_pit, fixed(0.3), GAME_DATA, [lv('obel', 14, ['obel_seogi']), lv('kelly', 14, [])], { areaLevel: 15 });
+    tough(b);
+    turnOf(b, 'obel');
+    expect(b.submit({ type: 'skill', skill: 'obel_seogi', target: 'e1' })).toContainEqual({ t: 'scribe', who: 'obel' });
+    const ev: BattleEvent[] = [];
+    while (!b.outcome) {
+      const s = b.step();
+      if (s.kind === 'events') ev.push(...s.events);
+      if (s.kind === 'playerTurn') ev.push(...b.submit({ type: 'guard' }));
+    }
+    expect(ev.some((e) => e.t === 'act' && e.who.startsWith('e'))).toBe(false);
+    expect(ev).toContainEqual({ t: 'escape', by: 'scribe' });
+    expect(b.round).toBe(1);
+  });
+
+  it('쇠 테: 1라운드가 끝나면 고슈가 쇠뇌병 둘을 끌고 숲으로(돌아오지 않는다 — 쇠뇌병은 4라운드에), 바르트는 저울 없이', () => {
+    const b = new Battle(
+      GAME_DATA.encounters.c9_root,
+      fixed(0.5),
+      GAME_DATA,
+      [lv('kelly', 14, []), lv('bart', 14, ['bart_corrode'])],
+      { areaLevel: 15, bench: [lv('gosh', 14, [])] },
+    );
+    tough(b);
+    turnOf(b, 'bart');
+    const careful = b.submit({ type: 'skill', skill: 'bart_corrode', target: 'e1', measure: 'careful' });
+    expect(careful).toContainEqual({ t: 'noScale', who: 'bart' });
+    expect(careful.some((e) => e.t === 'deferred')).toBe(false);
+    const ev: BattleEvent[] = [];
+    for (let guard = 0; guard < 100 && b.round < 4; guard++) {
+      const s = b.step();
+      if (s.kind === 'events') ev.push(...s.events);
+      if (s.kind === 'playerTurn') ev.push(...b.submit({ type: 'guard' }));
+    }
+    expect(ev).toContainEqual({ t: 'lure', who: 'gosh', enemies: ['e0', 'e3'], back: 4 });
+    expect(b.byId('gosh').away).toBe('gone');
+    expect(b.livingBench()).toEqual([]);
+    expect(ev).toContainEqual({ t: 'return', who: ['e0', 'e3'] });
+  });
+
+  it('쇠 테: 외골격은 버팀만 — 다 빠지면 멈추고(쓰러뜨린 것처럼), 방패 → 켈리는 「다시 줍기」뿐 → 패주', () => {
+    const b = new Battle(GAME_DATA.encounters.c9_root, fixed(0.5), GAME_DATA, [lv('kelly', 14, []), lv('bart', 14, [])], { areaLevel: 15 });
+    tough(b);
+    turnOf(b, 'bart');
+    const exo = b.byId('e1');
+    const hp = exo.hp;
+    exo.breakPts = 2;
+    const ev = b.submit({ type: 'attack', target: 'e1' });
+    expect(exo.hp).toBe(hp);
+    expect(ev).toContainEqual({ t: 'stopped', who: 'e1' });
+    expect(ev).toContainEqual({ t: 'shield', who: 'kelly', by: 'stopped' });
+    expect(b.fought().find((e) => e.defId === 'survey_exo')?.ko).toBe(true);
+    turnOf(b, 'kelly');
+    const kelly = b.byId('kelly');
+    expect(kelly.skills).toEqual(['kelly_bank']);
+    expect(b.attackCheck(kelly).ok).toBe(false);
+    expect(b.swapCheck(kelly).ok).toBe(false);
+    expect(b.submit({ type: 'skill', skill: 'kelly_bank' })).toContainEqual({ t: 'bank', who: 'kelly' });
+    expect(b.outcome).toBe('routed');
+  });
+
+  it('쇠 테: 버티기만 해도 4라운드가 끝나면 방패로 넘어간다 — 이길 수 없다', () => {
+    const b = new Battle(GAME_DATA.encounters.c9_root, fixed(0.5), GAME_DATA, [lv('kelly', 14, []), lv('rin', 14, [])], { areaLevel: 15 });
+    tough(b);
+    const ev: BattleEvent[] = [];
+    for (let guard = 0; guard < 200 && !b.shieldRaised; guard++) {
+      const s = b.step();
+      if (s.kind === 'events') ev.push(...s.events);
+      if (s.kind === 'playerTurn') ev.push(...b.submit({ type: 'guard' }));
+    }
+    expect(ev).toContainEqual({ t: 'shield', who: 'kelly', by: 'rounds' });
+    expect(b.round).toBe(GAME_DATA.encounters.c9_root.rout!.rounds);
+  });
+
+  it('지금은 안 써: 3라운드가 끝나면 늑대 울음 — 사냥개는 끌려가고 사람은 물러가서 이긴다. 켈리의 강화 횟수를 센다', () => {
+    const b = new Battle(GAME_DATA.encounters.c10_ravine, fixed(0.5), GAME_DATA, [lv('kelly', 15, ['kelly_speed']), lv('bart', 15, [])], { areaLevel: 16 });
+    tough(b);
+    turnOf(b, 'kelly');
+    b.submit({ type: 'skill', skill: 'kelly_speed', gauge: 4, target: 'e1' });
+    const ev: BattleEvent[] = [];
+    while (!b.outcome) {
+      const s = b.step();
+      if (s.kind === 'events') ev.push(...s.events);
+      if (s.kind === 'playerTurn') ev.push(...b.submit({ type: 'guard' }));
+    }
+    expect(ev).toContainEqual({ t: 'howl', beasts: ['e0', 'e3'] });
+    expect(b.outcome).toBe('win');
+    expect(b.round).toBe(3);
+    expect(b.enemies.filter((e) => e.defId === 'hound').every((e) => e.away === 'lured')).toBe(true);
+    expect(b.stats.gaugeUses.kelly).toBe(1);
+  });
+});
+
 describe('완주', () => {
   it('데이터가 부르는 그림 키(적·배경·동행·수레·동료·요괴·변신)는 모두 img/manifest.json 에 있다', () => {
     const keys = new Set(Object.keys(manifest.images));
@@ -918,9 +1054,9 @@ describe('완주', () => {
           }
           const usable = actor.skills.filter((k) => b.skillCheck(actor, k).ok);
           const r = pickRng();
-          if (b.swapCheck().ok && r < 0.06) {
+          if (b.swapCheck(actor).ok && r < 0.06) {
             const ins = b.livingBench();
-            b.submit({ type: 'swap', out: actor.id, in: ins[Math.floor(pickRng() * ins.length)].id });
+            b.submit({ type: 'swap', out: b.swapOuts(actor)[0].id, in: ins[Math.floor(pickRng() * ins.length)].id });
           } else if (usable.length && r < 0.65) {
             const skill = usable[Math.floor(pickRng() * usable.length)];
             const sk = GAME_DATA.skills[skill];
@@ -944,7 +1080,8 @@ describe('완주', () => {
             b.submit({ type: 'guard' });
           }
         }
-        expect(enc.escort || enc.swamp ? ['win', 'lose', 'failed'] : ['win', 'lose']).toContain(b.outcome);
+        const outcomes = enc.rout ? ['routed', 'lose'] : enc.escort || enc.swamp ? ['win', 'lose', 'failed'] : ['win', 'lose'];
+        expect(outcomes).toContain(b.outcome);
         for (const c of [...b.members, ...b.enemies]) expect(c.hp).toBeGreaterThanOrEqual(0);
       }
     }

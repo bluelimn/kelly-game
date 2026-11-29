@@ -71,5 +71,12 @@
   "clung": { "name": "거머리", "short": "거머리", "desc": "거머리가 달라붙어 피를 빤다. 받는 회복이 30% 줄고 방어가 15% 떨어진다.", "healTaken": 0.7, "mods": { "def": 0.85 }, "bad": true },
   "venom": { "name": "독", "short": "독", "desc": "물뱀 독에 팔이 저리다. 공격·술력이 25% 떨어진다.", "mods": { "atk": 0.75, "mag": 0.75 }, "bad": true },
   "hooked": { "name": "갈고리에 걸림", "short": "걸림", "desc": "갈고리에 옷이 걸려 끌려간다. 속도가 40% 떨어진다.", "mods": { "spd": 0.6 }, "bad": true },
-  "orders": { "name": "적힌 길", "short": "명령", "desc": "「작전도에 있소!」 — 적힌 길로만 간다. 공격이 20% 오른다.", "mods": { "atk": 1.2 } }
+  "orders": { "name": "적힌 길", "short": "명령", "desc": "「작전도에 있소!」 — 적힌 길로만 간다. 공격이 20% 오른다.", "mods": { "atk": 1.2 } },
+  "afterburn": { "name": "후반동", "short": "후반동", "desc": "구덩이에서 이미 값을 냈다 — 손가락이 가운데 마디까지만 닫힌다. 지팡이 술법을 쓸 수 없고 공격이 절반이 된다.", "mods": { "atk": 0.5 }, "sealStaff": true, "sealReason": "후반동 — 손가락이 닫히지 않는다. 지팡이 술법을 쓸 수 없다", "bad": true },
+  "braced": { "name": "엎드림", "short": "엎드림", "desc": "「엎드려요!」 — 이번 라운드 받는 피해가 절반이 된다.", "damageTaken": 0.5 },
+  "stagnant": { "name": "멈춘 상처", "short": "멈춘 상처", "desc": "아물지도 썩지도 않는다. 회복을 받지 못한다.", "healTaken": 0, "bad": true },
+  "marked": { "name": "재어 봄", "short": "재어 봄", "desc": "재어 본 눈이 붙었다. 받는 피해가 30% 는다.", "damageTaken": 1.3, "bad": true },
+  "bound": { "name": "포박", "short": "포박", "desc": "「묶으시오.」 — 묶였다. 차례 하나를 건너뛴다.", "skipTurn": true, "bad": true },
+  "dropped": { "name": "떨군 지팡이", "short": "떨굼", "desc": "「예. 알겠습니다.」 — 지팡이를 떨궜다. 「다시 줍기 — 둑을 친다」뿐이다.", "sealStaff": true, "sealReason": "지팡이를 떨궜다 — 「다시 줍기」뿐", "bad": true },
+  "stopped": { "name": "멈춤", "short": "멈춤", "desc": "관절이 몇 해 치 녹을 몇 숨에 먹었다 — 무릎을 꿇고 김이 빠졌다. 멈춘 쇠다." }
 }

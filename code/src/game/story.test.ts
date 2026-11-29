@@ -118,6 +118,8 @@ describe('여정 이야기', () => {
     for (const [id, n] of Object.entries(nodes)) {
       if (id !== WORLD.map.start) keys.add(`arrive.${id}`);
       if (n.story) keys.add(`story.${id}.before`).add(`story.${id}.after`);
+      // 들보 받치기(구덩이): 다 받쳤을 때 · 어긋났을 때 · 포위
+      if (n.beam) keys.add(`story.${id}.saved`).add(`story.${id}.helped`).add(`story.${id}.surround`);
       // 접경의 몫: 켈리의 「때리는 거요?」, 니카의 몫을 진 동료마다 한 마디, 걸쭉해진 죽
       if (n.task === 'share') {
         keys.add('share.kelly.hit').add('share.done');

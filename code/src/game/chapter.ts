@@ -1,7 +1,7 @@
 import { GAME_DATA } from '../battle/data';
 import { EROSION } from '../battle/engine';
 import { josa } from '../ui/josa';
-import { hpOf, isJoined, joinedIds, joinMember, maxHpOf, type SaveData } from './progress';
+import { hpOf, isJoined, joinedIds, joinMember, maxHpOf, RING_CRACKED_STAFF, type SaveData } from './progress';
 import { WORLD, endChapter, type MapNode, type StoryEffect } from './world';
 
 /**
@@ -78,7 +78,7 @@ export function nodeOpen(save: SaveData, id: string): boolean {
 export function lockReason(save: SaveData, id: string): string | null {
   const n = WORLD.map.nodes[id];
   if (!n) return null;
-  if (n.until !== undefined && save.journey.chapter > n.until) return '지나온 곳 — 돌아갈 수 없다';
+  if (n.until !== undefined && save.journey.chapter > n.until) return n.untilNote ?? '지나온 곳 — 돌아갈 수 없다';
   const r = n.requires?.find((x) => !nodeDone(save, x));
   if (r) return `먼저 「${WORLD.map.nodes[r].name}」에서 할 일이 있다`;
   const m = n.needs?.find((x) => !isJoined(save, x));
@@ -101,6 +101,7 @@ const UNLOCK_NAMES: Record<string, string> = {
   soemeogi: '오벨의 요괴 「쇠먹이」 — 동료·술법에서 장착',
   grassLine: '소문 둘째 줄 「풀 고를 줄 안대」 — 실베인 땅(7·8장)에서 켈리가 출전해 있으면 먹을 것 채집 +1',
   shareBear: '「어귀의 말」 — 나눠 진 몫은 받는 쪽에 1라운드 늦게 오고, 동료가 덜 거절한다(HP 15%·청구서 넷 넘게일 때만)',
+  ringCracked: `쇠 테가 갈라졌다 — 켈리의 지팡이는 ${RING_CRACKED_STAFF}까지만 찬다(수리해도)`,
 };
 
 /** 이야기 효과를 저장본에 적용한다. 장은 앞으로만 넘어간다. */
@@ -111,7 +112,9 @@ export function applyEffect(save: SaveData, eff: StoryEffect | undefined): Effec
   if (eff.chapter !== undefined && eff.chapter > j.chapter) {
     j.chapter = eff.chapter;
     out.chapter = eff.chapter;
-    out.notes.push(`${chapterName(eff.chapter)} — 새 길이 열렸다`);
+    out.notes.push(
+      eff.chapter >= endChapter() ? '이야기는 여기까지 — 다음 이야기에서 이어진다' : `${chapterName(eff.chapter)} — 새 길이 열렸다`,
+    );
   }
   for (const id of eff.join ?? []) {
     if (joinMember(save, id)) {
@@ -123,7 +126,8 @@ export function applyEffect(save: SaveData, eff: StoryEffect | undefined): Effec
     if (j.unlocks.includes(key)) continue;
     j.unlocks.push(key);
     out.unlocked.push(key);
-    out.notes.push(`배웠다: ${UNLOCK_NAMES[key] ?? key}`);
+    // 배움이 아닌 것(쇠 테 갈라짐)은 그대로 알린다
+    out.notes.push(key === 'ringCracked' ? UNLOCK_NAMES[key] : `배웠다: ${UNLOCK_NAMES[key] ?? key}`);
   }
   if (eff.food) {
     j.food += eff.food;
@@ -151,10 +155,39 @@ export function applyEffect(save: SaveData, eff: StoryEffect | undefined): Effec
     const m = save.members[id];
     if (!m || !isJoined(save, id)) continue;
     m.erosion = Math.min(EROSION.max, m.erosion + n);
-    out.notes.push(`${GAME_DATA.characters[id].name}의 침식 +${n} (${m.erosion})`);
+    // 멀리 가는 동료(늑대가 된 고슈)의 침식은 따로 알리지 않는다
+    if (!eff.away?.includes(id)) out.notes.push(`${GAME_DATA.characters[id].name}의 침식 +${n} (${m.erosion})`);
   }
+  for (const [id, change] of Object.entries(eff.resources ?? {})) {
+    const m = save.members[id];
+    if (!m || !isJoined(save, id)) continue;
+    for (const [res, delta] of Object.entries(change)) {
+      const max = GAME_DATA.characters[id].resources[res] ?? 0;
+      m.resources[res] = Math.min(max, Math.max(0, (m.resources[res] ?? max) + delta));
+      out.notes.push(`${GAME_DATA.characters[id].name}의 ${RESOURCE_NAMES[res] ?? res} ${delta > 0 ? '+' : ''}${delta}`);
+    }
+  }
+  const wounded: string[] = [];
+  for (const [id, w] of Object.entries(eff.wounds ?? {})) {
+    const m = save.members[id];
+    if (!m || !isJoined(save, id)) continue;
+    m.wound = { ...w, ...(w.later ? { later: { ...w.later } } : {}) };
+    m.hp = Math.min(hpOf(save, id), maxHpOf(save, id));
+    wounded.push(`${GAME_DATA.characters[id].name} ${w.name} ${w.days}일`);
+  }
+  if (wounded.length) out.notes.push(`청구서 — ${wounded.join(' · ')}`);
+  for (const id of eff.away ?? []) {
+    if (!isJoined(save, id) || j.away.includes(id)) continue;
+    j.away.push(id);
+    save.formation = save.formation.filter((x) => x !== id);
+    if (!save.formation.length) save.formation = ['kelly'];
+    out.notes.push(`${josa(GAME_DATA.characters[id].name, '은')} 멀리 있다 — 출전할 수 없다`);
+  }
+  if (eff.wolf) j.wolf = eff.wolf;
   return out;
 }
+
+const RESOURCE_NAMES: Record<string, string> = { staff: '지팡이', reagent: '시약', offering: '예물' };
 
 /** 한 번만 일어나는 일: 이미 일어났으면 null */
 function once(save: SaveData, key: string, eff: StoryEffect | undefined): EffectNotes | null {

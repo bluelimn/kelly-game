@@ -1,7 +1,7 @@
 export const GAME_WIDTH = 480;
 export const GAME_HEIGHT = 270;
 
-export const VERSION = '시험판 v0.7';
+export const VERSION = '시험판 v0.8';
 
 /**
  * 시험용 기능(타이틀의 전투 시험·개발 확인, 동료 화면의 시험용 레벨업 등)을 보이는가.

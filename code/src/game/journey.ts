@@ -7,11 +7,13 @@ import {
   grantExp,
   hpOf,
   inFront,
+  isAway,
   isJoined,
   joinedIds,
   maxHpOf,
   MAX_FRONT,
   memberExp,
+  resourceMax,
   resourceOf,
   carryOver,
   type GearSlot,
@@ -64,6 +66,8 @@ export const ECONOMY = {
   /** 야영 손질(바르트가 있을 때): 시약·켈리 지팡이 */
   campReagent: 2,
   campStaff: 15,
+  /** 멀리 있는 늑대(고슈)가 야영한 새벽에 두고 가는 토끼(식량) */
+  wolfRabbit: 1,
   /** 전멸하고 깨어나면 식량이 적어도 이만큼은 있다(구해 준 사람이 나눠 준다) */
   wipeFood: 3,
   /** 숲의 호의 4단계부터 이 마을(실베인) 상점 할인 */
@@ -204,8 +208,8 @@ export function unequipGear(save: SaveData, memberId: string, slot: GearSlot): R
 
 // ───────── 쉬기 ─────────
 
-/** 하루가 지난다: 날씨를 새로 정하고 도박 횟수·걸음을 되돌린다. */
-export function newDay(save: SaveData, rng: Rng): void {
+/** 하루가 지난다: 날씨를 새로 정하고 도박 횟수·걸음을 되돌린다. 상처는 하루씩 아문다(아문 것을 글로 돌려준다 — 밤새 달아난 날처럼 쉬지 못했으면 heal=false). */
+export function newDay(save: SaveData, rng: Rng, heal = true): string[] {
   const j = save.journey;
   j.day += 1;
   const rainy = WORLD.map.rainyChapter;
@@ -214,6 +218,31 @@ export function newDay(save: SaveData, rng: Rng): void {
   j.gamblePlays = 0;
   j.gambleDay = j.day;
   j.steps = 0;
+  return heal ? healWounds(save, 1) : [];
+}
+
+/**
+ * 상처가 n일 아문다. 다 아물면 상처가 사라지고, 「나중에 오는」 값(린의 손)이 있으면 그때 온다.
+ * 치유사가 없다 — 여관에서 자도 하루는 하루다.
+ */
+export function healWounds(save: SaveData, n: number): string[] {
+  const notes: string[] = [];
+  for (const id of joinedIds(save)) {
+    const m = save.members[id];
+    const w = m.wound;
+    if (!w) continue;
+    w.days -= n;
+    if (w.days > 0) continue;
+    m.wound = null;
+    const name = GAME_DATA.characters[id].name;
+    notes.push(`${name}의 ${josa(w.name, '이')} 아물었다`);
+    if (w.later) {
+      m.fatigue = Math.min(BODY.maxFatigue, m.fatigue + w.later.fatigue);
+      notes.push(`${w.later.note} — ${name} 피로 +${w.later.fatigue}`);
+    }
+    log(save, `${name}의 ${josa(w.name, '이')} 아물었다`);
+  }
+  return notes;
 }
 
 /** 오늘 더 걸을 수 있는가: normal 남은 칸, forced 남은 강행군 칸 */
@@ -238,7 +267,6 @@ export function rest(save: SaveData, townId: string, rng: Rng): Result {
   newDay(save, rng);
   return { ok: true, note: `푹 쉬었다 — 전원 회복, 피로·침식이 풀렸다. ${save.journey.day}일째, ${weatherName(save)}.` };
 }
-
 /** 야영에 드는 식량: 일행이면 2, 켈리 혼자면 1. 어귀처럼 식량이 들지 않는 곳이면 0. */
 export function campFoodCost(save: SaveData): number {
   if (WORLD.map.nodes[save.journey.node]?.freeCamp) return 0;
@@ -269,21 +297,34 @@ export function camp(save: SaveData, rng: Rng): Result {
   log(save, fed ? `${where} — 식량 ${cost}` : `${where} — 굶은 채`);
   // 바르트가 있으면 불가에서 시약을 정제하고 켈리 지팡이의 쇠 테를 손질한다(마을이 먼 초반에 술법이 바닥나지 않게).
   const mended = isJoined(save, 'bart') ? campMend(save) : '';
-  newDay(save, rng);
+  const healed = newDay(save, rng);
+  // 비탈 쉼터: 쉬는 날 — 오벨의 간병으로 상처가 하루 더 아문다.
+  if (here.nurse) healed.push(...healWounds(save, 1));
+  // 멀리 있는 늑대(고슈)가 새벽에 토끼를 두고 간다.
+  const rabbit = isAway(save, 'gosh') ? ECONOMY.wolfRabbit : 0;
+  j.food += rabbit;
   const how = !cost
     ? `불 없이 잤다 — 이슬이 선 바깥에만 내렸다(식량이 들지 않았다, HP +${Math.round(heal * 100)}%)`
     : fed
       ? `불을 피우고 잤다 — HP가 조금 올랐다(+${Math.round(heal * 100)}%)`
       : '먹지 못하고 잤다 — HP가 아주 조금 올랐다(+10%)';
-  return { ok: true, note: `${how}${mended}. ${j.day}일째, ${weatherName(save)}, 다시 ${ECONOMY.stepsPerDay}칸을 걸을 수 있다.` };
+  const extra = [
+    rabbit ? `새벽에 토끼 한 마리가 놓여 있었다 — 목만 깨끗이 물렸다(식량 +${rabbit})` : '',
+    here.nurse && joinedIds(save).some((id) => save.members[id].wound) ? '쉬는 날 — 오벨이 붕대를 갈았다(상처가 하루 더 아문다)' : '',
+    ...healed,
+  ].filter((s) => s);
+  return {
+    ok: true,
+    note: `${how}${mended}. ${j.day}일째, ${weatherName(save)}, 다시 ${ECONOMY.stepsPerDay}칸을 걸을 수 있다.${extra.length ? ` ${extra.join('. ')}.` : ''}`,
+  };
 }
 
 /** 야영 손질: 바르트의 시약 +2, 켈리 지팡이 +15(가득이면 그대로). 채운 것을 글로 돌려준다. */
 function campMend(save: SaveData): string {
   const got: string[] = [];
   const fill = (id: string, resource: string, amount: number, label: string) => {
-    if (!isJoined(save, id)) return;
-    const max = GAME_DATA.characters[id].resources[resource] ?? 0;
+    if (!isJoined(save, id) || isAway(save, id)) return;
+    const max = resourceMax(save, id, resource);
     const now = resourceOf(save, id, resource);
     const next = Math.min(max, now + amount);
     if (next <= now) return;
@@ -310,7 +351,7 @@ export function staffRepairPrice(townId: string): number | null {
 export function repairStaff(save: SaveData, townId: string): Result {
   const price = staffRepairPrice(townId);
   if (price === null) return fail('이곳에서는 지팡이를 고치지 않는다');
-  const max = GAME_DATA.characters.kelly.resources.staff;
+  const max = resourceMax(save, 'kelly', 'staff');
   if (resourceOf(save, 'kelly', 'staff') >= max) return fail('지팡이는 멀쩡하다');
   const r = pay(save, price, '지팡이 수리');
   if (!r.ok) return r;
@@ -530,6 +571,40 @@ export function laundry(save: SaveData, hits: LaundryHit[]): Result & { earned?:
   return { ok: true, earned: wage - fee, note: `${money}${learned}`, note2 };
 }
 
+// ───────── 들보 받치기 (옛 돌산 구덩이 — 9장) ─────────
+
+/**
+ * 들보 받치기: 켈리가 지팡이를 놓고 세 번 건다 — 속도(다리) · 근력(팔) · 받치기.
+ * 앞의 둘은 켈리의 눈금(4~6)에서, 받치기는 4~5에서만 맞는다(6이면 넘침이 들보로 간다, 3 이하면 힘이 모자란다).
+ * 어긋날 때마다 넘침이 손등으로 — 켈리 HP -15%. 어떻게 해도 인부는 구해진다(오른팔 띠 인부가 손으로 판다). 한 번만.
+ */
+export const BEAM = { tries: 3, lo: 4, hi: [6, 6, 5], missHp: 0.15 } as const;
+
+/** 눈금(0~6, 바늘 높이) → step 번째 걸기가 맞았는가 */
+export function beamJudge(step: number, level: number): boolean {
+  const n = Math.max(1, Math.ceil(level));
+  return n >= BEAM.lo && n <= (BEAM.hi[step] ?? BEAM.hi[BEAM.hi.length - 1]);
+}
+
+export function beamDone(save: SaveData, nodeId: string): boolean {
+  return save.journey.seen.includes(`beam.${nodeId}`);
+}
+
+/** 들보 받치기를 마친다. hits = 세 번의 걸기가 맞았는가. saved = 셋 다 맞아 켈리가 끝까지 받쳤다. */
+export function beam(save: SaveData, nodeId: string, hits: boolean[]): Result & { saved?: boolean } {
+  if (beamDone(save, nodeId)) return fail('이미 받쳤다');
+  save.journey.seen.push(`beam.${nodeId}`);
+  const misses = Array.from({ length: BEAM.tries }, (_, i) => !hits[i]).filter((m) => m).length;
+  const loss = misses ? Math.round(maxHpOf(save, 'kelly') * BEAM.missHp * misses) : 0;
+  if (loss) save.members.kelly.hp = Math.max(1, hpOf(save, 'kelly') - loss);
+  log(save, `구덩이 — 들보를 받쳤다${misses ? `(어긋남 ${misses})` : ''}`);
+  return {
+    ok: true,
+    saved: misses === 0,
+    note: misses ? `넘침이 손등으로 왔다 — 켈리 HP -${loss}. 인부 둘을 꺼냈다` : '끝까지 받쳤다 — 인부 둘을 꺼냈다',
+  };
+}
+
 // ───────── 의뢰 ─────────
 
 export function questsOfTown(townId: string, save?: SaveData): string[] {
@@ -692,12 +767,13 @@ export function storyTravel(save: SaveData, rng: Rng): { to: string; note: strin
     const ahead = Object.entries(WORLD.map.nodes).some(
       ([other, m]) => (m.chapter ?? 0) > from && (j.cleared.includes(other) || j.seen.includes(`arrive.${other}`)),
     );
-    if (ahead || j.node === t.node) return null;
+    if (ahead || j.node === t.node) continue;
     const dest = node(t.node);
     j.node = t.node;
-    j.prevNode = t.node;
-    if (dest.type === 'town') j.lastTown = t.node;
-    for (let d = 0; d < (t.days ?? 1); d++) newDay(save, rng);
+    // 옮겨 간 곳이 이야기 전투면 물러날 곳은 떠나온 칸(구덩이 → 뿌리 밑)
+    j.prevNode = dest.story && !j.cleared.includes(t.node) ? id : t.node;
+    if (dest.type === 'town' || dest.type === 'camp') j.lastTown = t.node;
+    for (let d = 0; d < (t.days ?? 1); d++) newDay(save, rng, false);
     j.forecast = {};
     const how = t.note ?? `${dest.name}까지 갔다`;
     log(save, `${how} — ${dest.name}`);
@@ -705,6 +781,16 @@ export function storyTravel(save: SaveData, rng: Rng): { to: string; note: strin
     return { to: t.node, note: `${how} — ${dest.name}${days ? ` (${days === 1 ? '하루' : `${days}일`}가 지났다)` : ''}` };
   }
   return null;
+}
+
+/**
+ * 전멸하면 깨어날 곳(마지막 마을이 봉쇄로 막혔을 때): 지금 장의 열린 야영지 가운데 데이터 순서로 첫째(10장 — 바위 밑).
+ * 그것도 없으면 지금 칸.
+ */
+export function wakeNode(save: SaveData): string {
+  const j = save.journey;
+  const camp = Object.entries(WORLD.map.nodes).find(([id, n]) => n.type === 'camp' && (n.chapter ?? 0) === j.chapter && nodeOpen(save, id));
+  return camp?.[0] ?? j.node;
 }
 
 /** 이웃 노드의 습격을 미리 정해 둔다(고슈가 출전 중이면 냄새로 보인다). */
@@ -862,6 +948,8 @@ export interface BattleSummary {
   carriedOff?: { food: number; items: string[] };
   /** 켈리가 강화·폭발로 부순 정도(마을 안이면 배상금) */
   wreck?: number;
+  /** 동료마다 강화(눈금 술법)를 쓴 횟수(지금은 안 써) */
+  gaugeUses?: Record<string, number>;
 }
 
 export interface BattleContext {
@@ -911,7 +999,9 @@ export function battleLoot(s: BattleSummary): BattleReport['loot'] {
  * HP·자원·피로·식량·가방·전리품·계약·숲의 호의·의뢰·이야기 진행. 지면 마을로 실려 간다.
  */
 export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext, rng: Rng = Math.random): BattleReport {
-  const won = s.outcome === 'win';
+  // 패주(쇠 테 — 지는 전투)는 살아서 진 것: 경험치는 이긴 것처럼, 전리품은 없다.
+  const routed = s.outcome === 'routed';
+  const won = s.outcome === 'win' || routed;
   const shares = expShares(s.lines, s.exp);
   // 동료마다 제 레벨로 셈한다 — 지나온 곳의 쉬운 적은 레벨이 높은 동료에게 경험치를 조금만 준다.
   const expBy = won ? memberExp(save, s.lines, s.enemies) : {};
@@ -983,6 +1073,8 @@ export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext
   if (s.outcome === 'lose') {
     const lost = Math.floor(j.money * ECONOMY.wipeLoss);
     j.money -= lost;
+    // 봉쇄된 장(10장 — 9장 칸에 돌아갈 수 없다)이면 이 장의 마지막 야영지에서 깨어난다.
+    if (!nodeOpen(save, j.lastTown)) j.lastTown = wakeNode(save);
     log(save, `전멸 — ${josa(node(j.lastTown).name, '으로')} 실려 갔다 (치료비)`, -lost);
     j.node = j.lastTown;
     j.prevNode = j.lastTown;
@@ -1012,21 +1104,43 @@ export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext
     report.notes.push(`${josa(enc.escort?.name ?? '지킬 것', '을')} 지키지 못했다 — 다시 도전할 수 있다`);
     return report;
   }
-  if (s.outcome !== 'win') {
+  if (s.outcome !== 'win' && !routed) {
     log(save, `${enc.name}에서 도망쳤다`);
     return report;
   }
 
-  const loot = battleLoot(s);
+  const loot = routed ? { money: 0, food: 0, items: {} } : battleLoot(s);
   report.loot = loot;
   if (loot.money) earn(save, loot.money, `${enc.name} 전리품`);
   j.food += loot.food;
   for (const [id, n] of Object.entries(loot.items)) j.items[id] = (j.items[id] ?? 0) + n;
-  if (!loot.money) log(save, `${enc.name}에서 이겼다`);
+  if (routed) {
+    log(save, `${enc.name} — 패주. 살아서 졌다`);
+    report.notes.push('패주 — 살아서 졌다. 얻은 것이 없다');
+  } else if (!loot.money) log(save, `${enc.name}에서 이겼다`);
+  // 지금은 안 써: 켈리가 강화를 쓰지 않고 이기면 걸지 않은 몸은 값을 청구하지 않는다 — 쓰면 내일이 없다.
+  const holder = enc.restraint;
+  if (holder && isJoined(save, holder) && s.lines.some((l) => l.id === holder && !l.bench)) {
+    const m = save.members[holder];
+    const name = GAME_DATA.characters[holder].name;
+    if ((s.gaugeUses?.[holder] ?? 0) > 0) {
+      m.fatigue = Math.min(BODY.maxFatigue, m.fatigue + 2);
+      report.notes.push(`써 버리면 내일 없어 — ${name} 피로 +2`);
+    } else if (m.wound) {
+      report.notes.push(`지금은 안 써 — 걸지 않은 몸은 값을 청구하지 않았다(${name}의 ${josa(m.wound.name, '이')} 하루 더 아문다)`);
+      const healed = m.wound.days <= 1;
+      m.wound.days -= 1;
+      if (healed) {
+        m.wound = null;
+        report.notes.push(`${name}의 상처가 아물었다`);
+      }
+    } else report.notes.push('지금은 안 써 — 걸지 않은 몸은 값을 청구하지 않았다');
+  }
 
   if (ctx.story && !j.cleared.includes(ctx.story)) {
     j.cleared.push(ctx.story);
-    report.notes.push(`이야기 전투를 이겼다 — ${josa(node(ctx.story).name, '을')} 지나갈 수 있다`);
+    if (enc.escape) report.notes.push('빠져나왔다 — 숲 가장자리를 따라 하류로');
+    else if (!routed) report.notes.push(`이야기 전투를 이겼다 — ${josa(node(ctx.story).name, '을')} 지나갈 수 있다`);
     const eff = winEffects(save, ctx.story);
     if (eff) {
       report.notes.push(...eff.notes);

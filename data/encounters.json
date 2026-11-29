@@ -293,5 +293,75 @@
     "elements": ["water"],
     "enemies": ["leech_swarm", "swamp_turtle", "leech_swarm"],
     "party": ["kelly", "rin", "gosh", "nika"]
+  },
+  "c9_pit": {
+    "name": "기록에 없는",
+    "desc": "옛 돌산 구덩이. 깃발 없는 천막. 「이 조사는 기록에 없소.」 쇠뇌가 둘레를 섰다 — 켈리는 「후반동」. 5라운드를 버티면 빠져나간다. 오벨의 서기가 현장을 적는 동안이면 바로.",
+    "bg": "bg.pit",
+    "elements": ["wind"],
+    "enemies": ["survey_crossbow", "survey_chief", "grey_coat", "survey_crossbow"],
+    "party": ["kelly", "bart", "obel", "rin"],
+    "noEscape": true,
+    "levelOffset": 1,
+    "ashen": true,
+    "spare": "kelly",
+    "grant": { "kelly": ["kelly_call"] },
+    "partyStatus": { "kelly": { "status": "afterburn", "rounds": 99, "bench": true } },
+    "escape": { "rounds": 5, "skill": "obel_seogi" }
+  },
+  "c9_root": {
+    "name": "쇠 테",
+    "desc": "뿌리 밑. 앞은 잿빛 개울, 뒤는 들어간 데로 다시 나오는 숲. 쉭 — 외골격이 누런 줄을 밟고 건너온다. 이길 수 없다. 외골격은 버팀만 있다 — 다 빠지면 멈춘다.",
+    "bg": "bg.root",
+    "elements": ["fire"],
+    "enemies": ["survey_crossbow", "survey_exo", "survey_chief", "survey_crossbow"],
+    "party": ["kelly", "bart", "nika", "rin"],
+    "noEscape": true,
+    "ashen": true,
+    "spare": "kelly",
+    "forceFront": ["kelly"],
+    "noScale": "bart",
+    "partyStatus": { "kelly": { "status": "afterburn", "rounds": 99, "bench": true } },
+    "rout": { "stopper": "survey_exo", "rounds": 4, "bank": "kelly_bank", "lure": { "by": "gosh", "enemy": "survey_crossbow", "count": 2, "back": 4 } }
+  },
+  "c10_ravine": {
+    "name": "지금은 안 써",
+    "desc": "계곡. 개 셋 — 아니, 둘이 앞섰다. 쇠뇌병과 회색 외투가 뒤따른다. 3라운드를 버티면 무언가가 개들을 데려간다. 켈리는 강화를 쓰지 않을 수도 있다.",
+    "bg": "bg.ravine",
+    "elements": ["water", "wind"],
+    "enemies": ["hound", "survey_crossbow", "grey_coat", "hound"],
+    "party": ["kelly", "bart", "nika", "obel"],
+    "noEscape": true,
+    "levelOffset": 1,
+    "spare": "kelly",
+    "wolfHowl": 3,
+    "restraint": "kelly"
+  },
+  "w_sick_wolves": {
+    "name": "앓는 늑대",
+    "desc": "누런 줄 안쪽. 털이 잿빛으로 빠진 늑대들이 물가를 맴돈다. 앞다리 헌데가 마르지 않았다 — 돌려보낼 수 없다.",
+    "bg": "bg.ash_creek",
+    "elements": ["wind"],
+    "enemies": ["sick_wolf", "sick_wolf", "sick_wolf"],
+    "party": ["kelly", "bart", "nika", "obel"],
+    "ashen": true
+  },
+  "w_sick_boar": {
+    "name": "앓는 멧돼지",
+    "desc": "잿빛 흙을 파헤치던 멧돼지. 눈이 흐리다. 늑대 하나가 그 뒤를 따른다 — 둘 다 물을 마셨다.",
+    "bg": "bg.ash_creek",
+    "elements": ["wind"],
+    "enemies": ["sick_boar", "sick_wolf"],
+    "party": ["kelly", "bart", "nika", "obel"],
+    "ashen": true
+  },
+  "w_patrol": {
+    "name": "추적대",
+    "desc": "산길. 목줄을 한 사냥개가 냄새를 맡으며 앞서고, 쇠뇌병이 그 뒤를 따른다. 켈리를 찾는다 — 산 채로.",
+    "bg": "bg.ravine",
+    "elements": ["wind"],
+    "enemies": ["hound", "survey_crossbow", "hound"],
+    "party": ["kelly", "bart", "nika", "obel"],
+    "spare": "kelly"
   }
 }

@@ -3,7 +3,7 @@ import { averageLevel, BENCH_EXP, BODY, encounterOutlook, EROSION, expFromEnemie
 import { expForLevel, learnedSkills, levelForExp, slotsAt, statsAt, type StatBlock } from '../battle/growth';
 import type { BattleOptions, CharacterDef, GameData, PartyMemberSetup, SettlementLine, Stat, Weather } from '../battle/types';
 import { readSlot, writeSlot, activeSlot } from './storage';
-import { encounterHomeLevel, endChapter, nodeLevel, WORLD } from './world';
+import { encounterHomeLevel, endChapter, nodeLevel, WORLD, type Wound } from './world';
 
 /**
  * 저장 한 벌(슬롯 하나): 동료의 성장(레벨·경험치·장착 술법·장비)과 몸에 남는 것(HP·자원·피로·혹·침식·외상),
@@ -28,6 +28,8 @@ export interface MemberSave {
   /** 피로 스택(최대 HP -10%씩, 여관에서 풀린다) */
   fatigue: number;
   gear: Partial<Record<GearSlot, string>>;
+  /** 오래 가는 상처(10장 청구서) — 하루가 지날 때마다 하루씩 아문다. 없으면 null */
+  wound: Wound | null;
 }
 
 export interface QuestState {
@@ -75,11 +77,15 @@ export interface JourneyState {
   seen: string[];
   /** 오늘 걸은 칸(하루 4칸 + 강행군 1칸) */
   steps: number;
-  /** 지금 장: 0 프롤로그 · 1 먹는 법 · 2 폐허의 사람 · 3 타르실 · 4 로엔 · 5 젖은 길 · 6 하렐 가도 · 7 흔한 막대기 · 8 스물세 번째 회의 · 9 이야기 끝 */
+  /** 지금 장: 0 프롤로그 · 1 먹는 법 · 2 폐허의 사람 · 3 타르실 · 4 로엔 · 5 젖은 길 · 6 하렐 가도 · 7 흔한 막대기 · 8 스물세 번째 회의 · 9 회색이 도는 땅 · 10 청구서 · 11 이야기 끝 */
   chapter: number;
   /** 합류한 동료(이 동료만 편성·대기석에 든다) */
   joined: string[];
-  /** 이야기로 배운 것: share 나눠 지기 · blast 접촉 폭발 · soemeogi 쇠먹이 · grassLine 풀 고를 줄 안대 · shareBear 어귀의 말 */
+  /** 합류했지만 멀리 있는 동료(쇠 테 뒤의 고슈 — 늑대). 편성·대기석에 들지 않는다 */
+  away: string[];
+  /** 멀리 있는 늑대(고슈)의 거리 — 동료 화면 「늑대」 줄(멀리 앉아 있음 → 개를 데려감 → 토끼 1 → 조금 가까이) */
+  wolf: string;
+  /** 이야기로 배운 것: share 나눠 지기 · blast 접촉 폭발 · soemeogi 쇠먹이 · grassLine 풀 고를 줄 안대 · shareBear 어귀의 말 · ringCracked 쇠 테 갈라짐 */
   unlocks: string[];
   /** 도박장에서 이긴 판(니카의 판 경험) */
   gambleWins: number;
@@ -199,6 +205,8 @@ function newJourney(): JourneyState {
     steps: 0,
     chapter: 0,
     joined: ['kelly'],
+    away: [],
+    wolf: '',
     unlocks: [],
     gambleWins: 0,
     laundryDay: 0,
@@ -221,6 +229,7 @@ export function newSave(name = '켈리 일행', data: GameData = GAME_DATA): Sav
       resources: {},
       fatigue: 0,
       gear: {},
+      wound: null,
     };
   }
   const save: SaveData = {
@@ -280,6 +289,16 @@ export function newVeteranSave(name = '켈리 일행', data: GameData = GAME_DAT
 }
 
 const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+
+/** 저장된 상처를 읽는다(모양이 틀리면 없는 것으로). */
+function readWound(raw: unknown): Wound | null {
+  const w = raw as Partial<Wound> | null | undefined;
+  if (!w || typeof w.name !== 'string' || num(w.days) <= 0) return null;
+  const out: Wound = { name: w.name, days: Math.floor(num(w.days)) };
+  for (const k of ['atk', 'mag', 'hp', 'spd'] as const) if (typeof w[k] === 'number') out[k] = w[k];
+  if (w.later && typeof w.later.note === 'string') out.later = { fatigue: Math.max(0, Math.floor(num(w.later.fatigue))), note: w.later.note };
+  return out;
+}
 
 /** 니카의 판 경험: 도박장 5승이면 1단계(판돈 올리기를 익힌다), 15승이면 2단계(판돈을 올려도 되돌아옴이 늘지 않는다). */
 export function luckStage(save: SaveData): number {
@@ -343,9 +362,19 @@ export function isJoined(save: SaveData, id: string): boolean {
   return save.journey.joined.includes(id);
 }
 
+/** 합류했지만 멀리 있다(쇠 테 뒤의 고슈) — 편성·대기석·회유·냄새 맡기에서 빠진다 */
+export function isAway(save: SaveData, id: string): boolean {
+  return save.journey.away.includes(id);
+}
+
 /** 합류한 동료(원래 순서대로) */
 export function joinedIds(save: SaveData): string[] {
   return Object.keys(save.members).filter((id) => isJoined(save, id));
+}
+
+/** 함께 다니는 동료(합류했고 멀리 있지 않은) — 편성·대기석에 든다 */
+export function presentIds(save: SaveData): string[] {
+  return joinedIds(save).filter((id) => !isAway(save, id));
 }
 
 /**
@@ -421,6 +450,8 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
     steps: Math.max(0, Math.floor(num(j.steps))),
     chapter,
     joined: current ? strings(j.joined).filter((id) => id in data.characters) : base.joined,
+    away: strings(j.away).filter((id) => id in data.characters && id !== 'kelly'),
+    wolf: typeof j.wolf === 'string' ? j.wolf : '',
     unlocks: [...new Set([...base.unlocks, ...strings(j.unlocks)])],
     gambleWins: Math.max(0, Math.floor(num(j.gambleWins))),
     laundryDay: Math.max(0, Math.floor(num(j.laundryDay))),
@@ -465,6 +496,7 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
       ),
       fatigue: Math.min(BODY.maxFatigue, Math.max(0, Math.floor(num(m.fatigue)))),
       gear,
+      wound: readWound(m.wound),
     });
     const known = knownSkills(save, id, data);
     const equipped = (Array.isArray(m.equipped) ? m.equipped : [])
@@ -476,7 +508,7 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
     const f = rawSave.formation.filter((id, i, all) => isJoined(save, id) && all.indexOf(id) === i).slice(0, MAX_FRONT);
     if (f.length) save.formation = f;
   }
-  save.formation = save.formation.filter((id) => isJoined(save, id));
+  save.formation = save.formation.filter((id) => isJoined(save, id) && !isAway(save, id));
   if (!save.formation.length) save.formation = ['kelly'];
   // 지난 전투에 부른 요괴: 예전 저장본은 하나(lastSummon), 지금은 여럿(lastSummons)
   const legacy = (raw ?? {}) as { lastSummon?: unknown };
@@ -521,14 +553,46 @@ export function gearBonus(save: SaveData, id: string, data: GameData = GAME_DATA
   return sum;
 }
 
+/** 상처가 깎는 능력치(장비까지 더한 값의 비율, 속도는 칸) — 음수 */
+export function woundBonus(save: SaveData, id: string, data: GameData = GAME_DATA): Partial<Record<'hp' | Stat, number>> {
+  const w = save.members[id].wound;
+  if (!w) return {};
+  const s = statsAt(data.characters[id], save.members[id].level);
+  const g = gearBonus(save, id, data);
+  const out: Partial<Record<'hp' | Stat, number>> = {};
+  for (const k of ['atk', 'mag', 'hp'] as const) if (w[k]) out[k] = Math.round((s[k] + (g[k] ?? 0)) * w[k]!);
+  if (w.spd) out.spd = w.spd;
+  return out;
+}
+
+/** 장비 + 상처가 더하고 깎는 능력치(전투·동료 화면) */
+export function bodyBonus(save: SaveData, id: string, data: GameData = GAME_DATA): Partial<Record<'hp' | Stat, number>> {
+  const sum = { ...gearBonus(save, id, data) };
+  for (const [k, v] of Object.entries(woundBonus(save, id, data))) {
+    const key = k as 'hp' | Stat;
+    sum[key] = (sum[key] ?? 0) + v;
+  }
+  return sum;
+}
+
+/** 쇠 테가 갈라진 켈리의 지팡이(10장 — M9 은실 테까지)는 이만큼만 찬다 */
+export const RING_CRACKED_STAFF = 70;
+
+/** 자원의 최대치(쇠 테가 갈라지면 지팡이 70) */
+export function resourceMax(save: SaveData, id: string, res: string, data: GameData = GAME_DATA): number {
+  const max = data.characters[id].resources[res] ?? 0;
+  if (res === 'staff' && save.journey.unlocks.includes('ringCracked')) return Math.min(max, RING_CRACKED_STAFF);
+  return max;
+}
+
 export function isStarving(save: SaveData): boolean {
   return save.journey.food <= 0;
 }
 
-/** 여정 중 최대 HP(장비 + 피로 + 굶주림) */
+/** 여정 중 최대 HP(장비 + 상처 + 피로 + 굶주림) */
 export function maxHpOf(save: SaveData, id: string, data: GameData = GAME_DATA): number {
   const m = save.members[id];
-  const base = statsAt(data.characters[id], m.level).hp + (gearBonus(save, id, data).hp ?? 0);
+  const base = statsAt(data.characters[id], m.level).hp + (bodyBonus(save, id, data).hp ?? 0);
   const mul = (1 - Math.min(BODY.maxFatigue, m.fatigue) * BODY.fatiguePct) * (isStarving(save) ? 1 - BODY.starvingPct : 1);
   return Math.max(1, Math.round(base * mul));
 }
@@ -540,15 +604,24 @@ export function hpOf(save: SaveData, id: string, data: GameData = GAME_DATA): nu
 }
 
 export function resourceOf(save: SaveData, id: string, res: string, data: GameData = GAME_DATA): number {
-  const max = data.characters[id].resources[res] ?? 0;
+  const max = resourceMax(save, id, res, data);
   return Math.min(max, save.members[id].resources[res] ?? max);
 }
 
-/** 동료마다 고유한 몸 상태 한 줄(동료·편성 화면): 지팡이 · 시약과 혹 · 예물과 외상 · 침식 · 쉬는 요괴 · 판 경험. */
+/** 동료마다 고유한 몸 상태 한 줄(동료·편성 화면): 지팡이 · 시약과 혹 · 예물과 외상 · 침식 · 쉬는 요괴 · 판 경험 · 상처 · 멀리 있는 늑대. */
 export function bodyLine(save: SaveData, id: string, data: GameData = GAME_DATA): { label: string; value: string; bad: boolean } | null {
+  const line = resourceLine(save, id, data);
+  const w = save.members[id].wound;
+  if (!w) return line;
+  const wound = `${w.name} ${w.days}일`;
+  return line ? { ...line, value: `${line.value} · ${wound}`, bad: true } : { label: '상처', value: wound, bad: true };
+}
+
+function resourceLine(save: SaveData, id: string, data: GameData): { label: string; value: string; bad: boolean } | null {
   const def = data.characters[id];
   const m = save.members[id];
-  const res = (k: string) => `${resourceOf(save, id, k, data)}/${def.resources[k]}`;
+  if (isAway(save, id)) return { label: '늑대', value: save.journey.wolf || '멀리 앉아 있음', bad: false };
+  const res = (k: string) => `${resourceOf(save, id, k, data)}/${resourceMax(save, id, k, data)}`;
   if ('staff' in def.resources) {
     const n = resourceOf(save, id, 'staff', data);
     return { label: '지팡이', value: `${res('staff')}${n === 0 ? ' · 금' : ''}`, bad: n < 30 };
@@ -575,6 +648,7 @@ export function partySetup(save: SaveData, ids: string[], fresh = false): PartyM
     const m = save.members[id];
     const body = fresh ? {} : { hp: hpOf(save, id), resources: { ...m.resources }, fatigue: m.fatigue };
     const sprite = memberSprite(save, id);
+    const ring = !fresh && 'staff' in GAME_DATA.characters[id].resources && resourceMax(save, id, 'staff') < GAME_DATA.characters[id].resources.staff;
     return {
       id,
       level: m.level,
@@ -582,7 +656,8 @@ export function partySetup(save: SaveData, ids: string[], fresh = false): PartyM
       lumps: m.lumps,
       erosion: m.erosion,
       offeringDebt: m.offeringDebt,
-      bonus: gearBonus(save, id),
+      bonus: fresh ? gearBonus(save, id) : bodyBonus(save, id),
+      ...(ring ? { maxResources: { staff: resourceMax(save, id, 'staff') } } : {}),
       ...(sprite !== GAME_DATA.characters[id].sprite ? { sprite } : {}),
       ...body,
     };
@@ -606,7 +681,7 @@ export function walkSprite(save: SaveData, id: string): string {
 
 /** 마을 거리를 함께 걷는 일행: 켈리가 앞장서고 출전 동료가 뒤따른다(넷까지). */
 export function townWalkers(save: SaveData): string[] {
-  const front = save.formation.slice(0, MAX_FRONT).filter((id) => id !== 'kelly' && isJoined(save, id));
+  const front = save.formation.slice(0, MAX_FRONT).filter((id) => id !== 'kelly' && isJoined(save, id) && !isAway(save, id));
   return ['kelly', ...front].slice(0, MAX_FRONT);
 }
 
@@ -627,9 +702,15 @@ export function battleSetup(
   opts: { formation?: string[]; fresh?: boolean; encounter?: string } = {},
 ): { front: PartyMemberSetup[]; opts: BattleOptions; useWaterproof: boolean } {
   const formation = opts.formation ?? save.formation;
-  const front = formation.filter((id) => id in save.members && isJoined(save, id)).slice(0, MAX_FRONT);
+  const front = formation.filter((id) => id in save.members && isJoined(save, id) && !isAway(save, id)).slice(0, MAX_FRONT);
   if (!front.length) front.push('kelly');
-  const bench = joinedIds(save).filter((id) => !front.includes(id));
+  // 반드시 나가야 하는 동료(쇠 테의 켈리): 출전에 없으면 마지막 자리를 내주고 들어간다.
+  for (const id of (opts.encounter && GAME_DATA.encounters[opts.encounter]?.forceFront) || []) {
+    if (front.includes(id) || !isJoined(save, id) || isAway(save, id)) continue;
+    if (front.length >= MAX_FRONT) front.pop();
+    front.unshift(id);
+  }
+  const bench = presentIds(save).filter((id) => !front.includes(id));
   const j = save.journey;
   const battleItems = Object.fromEntries(
     Object.entries(j.items).filter(([id, n]) => n > 0 && GAME_DATA.items[id]?.battle),
@@ -794,18 +875,22 @@ export function devRemoveLumps(save: SaveData, id: string): number {
 }
 
 /** 출전 칸을 켜고 끈다(최대 4명, 최소 1명). 켜면 맨 뒤 자리에 선다. 합류한 동료만. */
-export function toggleFormation(save: SaveData, id: string): { ok: boolean; reason?: string } {
+export function toggleFormation(save: SaveData, id: string, encounterId?: string): { ok: boolean; reason?: string } {
   if (save.formation.includes(id)) {
     if (save.formation.length <= 1) return { ok: false, reason: '한 명은 나가야 한다' };
+    if (encounterId && GAME_DATA.encounters[encounterId]?.forceFront?.includes(id)) {
+      return { ok: false, reason: `${GAME_DATA.characters[id].name}${id === 'kelly' ? '는' : '은'} 이 싸움에서 빠질 수 없다` };
+    }
     save.formation = save.formation.filter((x) => x !== id);
     return { ok: true };
   }
   if (!isJoined(save, id)) return { ok: false, reason: '아직 만나지 않았다' };
+  if (isAway(save, id)) return { ok: false, reason: '멀리 있다 — 늑대로 거리를 두고 따라온다' };
   if (save.formation.length >= MAX_FRONT) return { ok: false, reason: '출전은 4명까지 — 한 명을 먼저 뺀다' };
   save.formation = [...save.formation, id];
   return { ok: true };
 }
 
 export function inFront(save: SaveData, id: string): boolean {
-  return save.formation.slice(0, MAX_FRONT).includes(id);
+  return save.formation.slice(0, MAX_FRONT).includes(id) && !isAway(save, id);
 }

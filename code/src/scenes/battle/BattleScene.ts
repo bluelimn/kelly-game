@@ -138,6 +138,18 @@ function sfxFor(e: BattleEvent): SfxKey | null {
       return 'item';
     case 'propScale':
       return 'barrier';
+    case 'stopped':
+      return 'break';
+    case 'bank':
+      return 'staff.crack';
+    case 'shield':
+      return 'ui.error';
+    case 'scribe':
+    case 'lure':
+    case 'howl':
+      return 'summon';
+    case 'escape':
+      return 'flee';
     default:
       return null;
   }
@@ -283,14 +295,14 @@ export class BattleScene extends Phaser.Scene {
     this.clearMenu();
     this.turnCursor.setVisible(false);
     const failed = this.battle.encounter.swamp ? '막지 못했다 — 징발대가 둑을 건넜다' : '지키지 못했다';
-    this.say({ win: '승리', lose: '패배', fled: '도망쳤다', failed }[outcome]);
+    this.say({ win: '승리', lose: '패배', fled: '도망쳤다', failed, routed: '패주 — 살아서 졌다' }[outcome]);
     if (outcome === 'win') playJingle('victory');
     else playBgm(null);
 
     // 이긴 전투: 끝까지 서 있던 출전 동료는 제 레벨에 맞춘 경험치, 대기석은 절반. 몸에 남는 것(혹·침식·외상)은 결과와 상관없이 남는다.
-    // 여정이면 HP·자원·식량·가방·전리품·의뢰·이야기 진행까지 저장본에 남긴다(applyBattle).
+    // 여정이면 HP·자원·식량·가방·전리품·의뢰·이야기 진행까지 저장본에 남긴다(applyBattle). 패주는 경험치만.
     const lines = this.battle.settle();
-    const exp = outcome === 'win' ? this.battle.expEarned() : 0;
+    const exp = outcome === 'win' || outcome === 'routed' ? this.battle.expEarned() : 0;
     const summary: BattleSummary = {
       encounter: this.encounterId,
       outcome,
@@ -305,6 +317,7 @@ export class BattleScene extends Phaser.Scene {
       moneyLost: this.battle.moneyLost,
       carriedOff: this.battle.carriedOff,
       wreck: this.battle.stats.wreck,
+      gaugeUses: { ...this.battle.stats.gaugeUses },
     };
     const save = loadSave();
     const report = applyBattle(save, summary, this.ctx, Math.random);
@@ -657,7 +670,7 @@ export class BattleScene extends Phaser.Scene {
         const v = this.views.get(e.who);
         const c = this.views.get(e.who)?.c;
         const loot = c?.loot && (c.loot.food > 0 || c.loot.money > 0 || c.loot.items.length > 0);
-        const holdOut = this.lastEvent?.t === 'holdOut' || this.lastEvent?.t === 'leave';
+        const holdOut = this.lastEvent?.t === 'holdOut' || this.lastEvent?.t === 'leave' || this.lastEvent?.t === 'howl';
         const swamp = !!this.battle.encounter.swamp;
         const scale = swamp && this.battle.isBreakOnly(this.battle.byId(e.who));
         const why =
@@ -671,7 +684,13 @@ export class BattleScene extends Phaser.Scene {
                   ? scale
                     ? '늪으로 가라앉았다'
                     : '늪에 빠졌다 — 갑옷을 벗고 등으로 누워 물러났다'
-                  : { pacified: '숲으로 돌아갔다', fled: '겁먹고 달아났다', captured: '계약서 속으로 들어갔다' }[e.reason];
+                  : {
+                      pacified: '숲으로 돌아갔다',
+                      fled: holdOut && this.battle.encounter.wolfHowl !== undefined ? '냄새를 잃고 물러갔다' : '겁먹고 달아났다',
+                      captured: '계약서 속으로 들어갔다',
+                      lured: '무언가에 끌려 한 방향으로 멀어졌다',
+                      gone: '숲으로 들어갔다',
+                    }[e.reason];
         this.say(`${this.name(e.who)} — ${why}`);
         if (v) {
           v.label?.setVisible(false);
@@ -828,6 +847,83 @@ export class BattleScene extends Phaser.Scene {
         this.say(e.left <= 1 ? '기한 마지막 라운드 — 이번에 저울을 가라앉히지 못하면 둑을 건넌다!' : `기한 ${e.left}라운드 — 저울이 둑을 건너기 전에 가라앉혀라`);
         await this.wait(700);
         return;
+      case 'scribe':
+        this.popup(e.who, '본 것을 적어라', COLORS.accent, 'small');
+        this.say('「이 자리에서 본 것을 적어라. 내가 부르는 대로. 끝까지.」 — 「종이에」를 일부러 뺐다. 서기의 손이 소매와 가슴에 적는다');
+        this.cameras.main.flash(200, 230, 230, 255);
+        await this.wait(1400);
+        this.say('쇠뇌 열둘이 모두 서기의 손을 따라 돈다 — 이 라운드가 끝나면 빠져나간다');
+        await this.wait(1000);
+        return;
+      case 'escape':
+        this.say(e.by === 'scribe' ? '가슴에 「증인 6」 — 모두의 눈이 장교의 가슴에 가 있는 몇 숨. 고슈: 「…지금.」 흙더미 뒤로!' : '고슈: 「…지금.」 — 흙더미 뒤로 빠져나갔다');
+        this.cameras.main.flash(200, 255, 240, 200);
+        await this.wait(1400);
+        return;
+      case 'lure': {
+        this.say(`${this.name(e.who)}: 「…내가.」 — 털가죽 둘을 린에게 건네고 늑대가 된다. 쇠뇌병의 다리를 물고 등불을 떨어뜨린 뒤 숲으로`);
+        const gone = [e.who, ...e.enemies].map((id) => this.views.get(id)).filter((v): v is UnitView => !!v);
+        for (const v of gone) {
+          v.label?.setVisible(false);
+          v.statusText?.setVisible(false);
+        }
+        this.tweens.add({ targets: gone.flatMap((v) => [v.sprite, v.shadow]), alpha: 0, duration: 700 });
+        await this.wait(1800);
+        this.say(`늑대는 나오지 않는다 — 숲은 사람을 들이지 않았다. 짐승은 들였다. (쇠뇌병은 ${e.back}라운드에 돌아온다)`);
+        await this.wait(1400);
+        return;
+      }
+      case 'return': {
+        const back = e.who.map((id) => this.views.get(id)).filter((v): v is UnitView => !!v);
+        for (const v of back) {
+          v.label?.setVisible(true);
+          v.statusText?.setVisible(true);
+        }
+        this.tweens.add({ targets: back.flatMap((v) => [v.sprite, v.shadow]), alpha: 1, duration: 500 });
+        this.say('쇠뇌병들이 들어간 덤불로 그대로 나왔다');
+        await this.wait(1000);
+        return;
+      }
+      case 'stopped':
+        this.popup(e.who, '멈췄다', COLORS.good);
+        this.say(`몇 해 치 녹이 몇 숨에 — ${josa(this.name(e.who), '이')} 무릎을 꿇고 김이 빠졌다. 멈춘 쇠`);
+        this.shake(e.who, 3);
+        await this.wait(1200);
+        return;
+      case 'shield': {
+        const why = { stopped: '쇠틀 하나를 멈췄다. 숲에서 되돌아 나온 쇠뇌가 일행을 겨눈다', rounds: '숲에서 되돌아 나온 쇠뇌와 지휘자가 일행을 겨눈다', alone: '쓰러진 일행 앞 — 남은 것은 켈리뿐이다' }[e.by];
+        this.say(why);
+        await this.wait(1300);
+        this.say('지휘자: 「무기를 내려놓으시오.」');
+        await this.wait(1100);
+        this.popup(e.who, '예. 알겠습니다.', COLORS.bad, 'small');
+        this.say('켈리: 「예. 알겠습니다.」 — 지팡이가 떨어진 소리를 듣고서야 알았다');
+        await this.wait(1500);
+        this.say('켈리의 명령은 하나뿐 — 「다시 줍기 — 둑을 친다」');
+        await this.wait(900);
+        return;
+      }
+      case 'bank':
+        this.say('넷째 눈금 — 손가락이 닫힌다. 넘친 힘이 지팡이로 간다');
+        await this.wait(1100);
+        this.popup(e.who, '틱', COLORS.bad);
+        this.say('틱. — 쇠 테가 갈라지는 소리를 이번에는 켈리도 들었다');
+        this.cameras.main.shake(300, 0.01);
+        await this.wait(1500);
+        this.say('사람을 치지 않는다. 둑을 친다 — 잿빛 물과 진흙이 등불을 덮는다. 「물이다!」 저들이 만든 물이었다');
+        this.cameras.main.flash(300, 120, 120, 120);
+        await this.wait(1700);
+        return;
+      case 'howl':
+        this.say('길고 낮게 시작해 끝이 높아지는 소리 — 개들이 한 방향으로 멀어진다');
+        this.cameras.main.flash(200, 200, 200, 210);
+        await this.wait(1500);
+        return;
+      case 'noScale':
+        this.popup(e.who, '저울 없이', COLORS.bad, 'small');
+        this.say(`${josa(this.name(e.who), '은')} 저울 쪽을 열지 않는다 — 달지 않고 바로 쓴다`);
+        await this.wait(800);
+        return;
       case 'end':
         return;
     }
@@ -869,7 +965,7 @@ export class BattleScene extends Phaser.Scene {
   private drawCommands(actor: Combatant): void {
     const attack = this.battle.attackCheck(actor);
     const flee = this.battle.fleeCheck();
-    const swap = this.battle.swapCheck();
+    const swap = this.battle.swapCheck(actor);
     const bag = this.battle.battleItems();
     const noItems = this.ctx.mode === 'test' ? '전투 시험에는 도구를 가져가지 않는다(여정에서 쓴다)' : '가방에 전투 도구가 없다 — 마을에서 산다';
     const items: Array<{ label: string; onTap: () => void; disabled?: string }> = [
@@ -1452,7 +1548,7 @@ export class BattleScene extends Phaser.Scene {
     if (breakOnly) {
       const swamp = this.battle.encounter.swamp;
       const left = swamp ? Math.max(0, swamp.rounds - Math.max(1, this.battle.round) + 1) : 0;
-      label.add(addText(this, 0, 10, swamp ? `가라앉혀라 · 기한 ${left}R` : '버팀만', { size: 'tiny', color: COLORS.accent, originX: 0.5 }));
+      label.add(addText(this, 0, 10, swamp ? `가라앉혀라 · 기한 ${left}R` : GAME_DATA.enemies[c.defId]?.stopOnBreak ? '버팀만 · 다 빠지면 멈춘다' : '버팀만', { size: 'tiny', color: COLORS.accent, originX: 0.5 }));
     } else {
       label.add(this.add.rectangle(x0, 14, barW, 3, 0x2a2f44).setOrigin(0));
       label.add(this.add.rectangle(x0, 14, Math.round((barW * v.shown.hp) / c.maxHp), 3, 0xe0604f).setOrigin(0));
@@ -1497,7 +1593,22 @@ export class BattleScene extends Phaser.Scene {
     const swampNote = swamp
       ? `늪 — 무너진 사람은 빠져 물러난다 · 발밑이 ${this.battle.livingMembers().some((p) => p.defId === swamp.guide) ? '매 라운드' : `${swamp.drainEvery}라운드마다`} 버팀을 갉는다`
       : '';
-    this.fieldText.setText([...fields.map((f) => `${FIELD_NAMES[f.id] ?? f.id}가 있다 (R${f.until}까지) — 술법을 쓰면 쪼인다`), swampNote].filter(Boolean).join(' '));
+    this.fieldText.setText(
+      [...fields.map((f) => `${FIELD_NAMES[f.id] ?? f.id}가 있다 (R${f.until}까지) — 술법을 쓰면 쪼인다`), swampNote, this.ruleNote()].filter(Boolean).join(' '),
+    );
+  }
+
+  /** 이 전투만의 규칙 한 줄(잿빛 · 빠져나가기 · 지는 전투 · 늑대 울음) */
+  private ruleNote(): string {
+    const enc = this.battle.encounter;
+    const round = Math.max(1, this.battle.round);
+    const parts: string[] = [];
+    if (enc.ashen) parts.push('잿빛 — 물이 대답하지 않는다');
+    if (enc.escape) parts.push(`빠져나가기 — R${enc.escape.rounds}가 끝나면(${Math.max(0, enc.escape.rounds - round + 1)}R 남음)`);
+    if (enc.rout) parts.push(this.battle.shieldRaised ? '지팡이를 떨궜다 — 켈리: 「다시 줍기」' : '이길 수 없다 — 외골격을 멈추거나 버틴다');
+    if (enc.wolfHowl !== undefined) parts.push(`R${enc.wolfHowl}가 끝날 때까지 버틴다`);
+    if (enc.spare) parts.push(`적은 ${GAME_DATA.characters[enc.spare]?.name ?? ''}${enc.spare === 'kelly' ? '를' : '을'} 노리지 않는다`);
+    return parts.join(' · ');
   }
 
   private createSpeedToggle(): void {

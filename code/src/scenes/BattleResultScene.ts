@@ -36,6 +36,7 @@ const TITLES: Record<Outcome, [string, string]> = {
   lose: ['패배', COLORS.bad],
   fled: ['도주', COLORS.silver],
   failed: ['지키지 못했다', COLORS.bad],
+  routed: ['패주 — 살아서 졌다', COLORS.bad],
 };
 
 const STAT_NAMES: Record<string, string> = { hp: 'HP', atk: '공격', def: '방어', mag: '술력', spd: '속도' };
@@ -50,14 +51,20 @@ export class BattleResultScene extends Phaser.Scene {
     fitCamera(this);
     this.cameras.main.setBackgroundColor(COLORS.bg);
     this.cameras.main.fadeIn(300, 0, 0, 0);
+    const enc = GAME_DATA.encounters[data.encounter];
     const [title, color] =
-      data.outcome === 'failed' && GAME_DATA.encounters[data.encounter]?.swamp ? ['막지 못했다', COLORS.bad] : TITLES[data.outcome];
+      data.outcome === 'failed' && enc?.swamp
+        ? ['막지 못했다', COLORS.bad]
+        : data.outcome === 'win' && enc?.escape
+          ? ['빠져나왔다', COLORS.accent]
+          : TITLES[data.outcome];
     addText(this, GAME_WIDTH / 2, 4, title, { size: 'title', color, originX: 0.5 });
     if (data.levelUps.length) this.time.delayedCall(600, () => playSfx('levelup'));
     const away = [data.pacified ? `회유 ${data.pacified}(경험치 6할)` : '', data.fled ? `달아남 ${data.fled}(경험치 없음)` : '']
       .filter((s) => s)
       .join(' · ');
-    const expNote = data.outcome === 'win' ? ` · 적 경험치 ${data.exp}${away ? ` — ${away}` : ''} · 레벨이 적보다 높으면 덜 받는다` : ' · 이기지 못해 경험치 없음';
+    const gained = data.outcome === 'win' || data.outcome === 'routed';
+    const expNote = gained ? ` · 적 경험치 ${data.exp}${away ? ` — ${away}` : ''} · 레벨이 적보다 높으면 덜 받는다` : ' · 이기지 못해 경험치 없음';
     addText(this, GAME_WIDTH / 2, 32, `${GAME_DATA.encounters[data.encounter].name} · ${data.rounds}라운드${expNote}`, {
       size: 'small',
       color: COLORS.dim,
@@ -85,7 +92,9 @@ export class BattleResultScene extends Phaser.Scene {
       }
       news.push(...(data.notes ?? []));
       if (data.outcome === 'fled') news.push('도망쳤다 — 몸 상태는 그대로 남는다');
-      addText(this, 16, benchY + 15, news.join('\n'), { size: 'small', color: data.wiped ? COLORS.bad : COLORS.accent }).setWordWrapWidth(450, true);
+      // 소식이 많으면(쇠 테 — 장 넘김 · 상처 · 쇠 테) 한 문단으로 작게
+      const many = news.length > 3;
+      addText(this, 16, benchY + 15, news.join(many ? ' · ' : '\n'), { size: many ? 'tiny' : 'small', color: data.wiped ? COLORS.bad : COLORS.accent }).setWordWrapWidth(450, true);
 
       addButton(this, 400, 260, data.wiped ? '마을에서 깨어난다' : '계속', () => goJourney(this), { width: 120, height: 16, highlight: true });
       addButton(this, 70, 260, '동료 · 술법', () => this.scene.start('Party', { back: journeyTarget() }), { width: 96, height: 16 });
@@ -134,7 +143,7 @@ export class BattleResultScene extends Phaser.Scene {
     const names = l.unsettled.map((s) => GAME_DATA.statuses[s].name);
     const bill = names.length ? `도착하지 않은 청구서: ${names.join(', ')} → 피로 +${l.fatigue}` : '도착하지 않은 청구서 없음';
     let expLine: string;
-    if (data.outcome !== 'win') expLine = '경험치 없음';
+    if (data.outcome !== 'win' && data.outcome !== 'routed') expLine = '경험치 없음';
     else if (!gained) expLine = '쓰러져서 경험치를 받지 못했다';
     else {
       const got = data.expBy[l.id] ?? 0;

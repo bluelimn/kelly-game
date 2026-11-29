@@ -389,5 +389,22 @@
     "desc": "지팡이에 감은 천을 푼다(차례 하나). 풀면 지팡이 술법을 다시 쓸 수 있다. 흔한 막대기 전투에서만 생긴다.",
     "target": "self",
     "effect": { "type": "unwrap" }
+  },
+  "kelly_call": {
+    "owner": "kelly",
+    "name": "보고",
+    "desc": "거꾸로 매달린 채 숨을 센다 — 「쐈어요. 엎드려요!」 이번 라운드 동료 전원이 받는 피해가 절반이 된다. 후반동이어도 쓸 수 있다(기록에 없는 — 이 전투에서만).",
+    "target": "allAllies",
+    "free": true,
+    "effect": { "type": "status", "status": "braced", "statusRounds": 1 }
+  },
+  "kelly_bank": {
+    "owner": "kelly",
+    "name": "다시 줍기 — 둑을 친다",
+    "desc": "후반동이 남은 몸에 강화를 한 번 더 — 넷째 눈금. 사람을 치지 않고 오염된 개울 둑을 친다. 잿빛 물이 등불을 덮는 몇 숨에 달아난다(패주).",
+    "target": "none",
+    "free": true,
+    "effect": { "type": "bank" },
+    "cost": { "staff": 30 }
   }
 }
