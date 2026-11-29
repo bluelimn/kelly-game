@@ -9,6 +9,7 @@ import { portraitKey } from '../game/story';
 import {
   devLevelUp,
   devRemoveLumps,
+  bodyLine,
   expToNext,
   gearBonus,
   hpOf,
@@ -157,6 +158,7 @@ export class PartyScene extends Phaser.Scene {
     const slow = lumpPenalty(m.lumps);
     const bonus = gearBonus(this.save, id);
     const plus = (k: keyof typeof bonus) => (bonus[k] ? ` (${bonus[k]! > 0 ? '+' : ''}${bonus[k]})` : '');
+    const body = bodyLine(this.save, id);
     const rows: Array<[string, string, string?]> = [
       ['HP', `${hpOf(this.save, id)}/${maxHpOf(this.save, id)}${m.fatigue ? `  피로 ${m.fatigue}` : ''}`, m.fatigue ? COLORS.bad : undefined],
       ['공격', `${s.atk + (bonus.atk ?? 0)}${plus('atk')}`],
@@ -166,9 +168,12 @@ export class PartyScene extends Phaser.Scene {
         ? ['속도', `${Math.max(1, s.spd + (bonus.spd ?? 0) - slow)}  (혹 ${m.lumps}개 −${slow})`, COLORS.bad]
         : ['속도', `${s.spd + (bonus.spd ?? 0)}${plus('spd')}`],
     ];
+    if (body) rows.push([body.label, body.value, body.bad ? COLORS.bad : COLORS.silver]);
+    // 몸 상태 줄이 있으면 줄 간격을 좁혀 아래 상성·장착 칸과 겹치지 않게
+    const step = body ? 12 : 14;
     rows.forEach(([k, v, color], i) => {
-      L.add(addText(this, 16, 124 + i * 14, k, { size: 'small', color: COLORS.dim }));
-      L.add(addText(this, 70, 124 + i * 14, v, { size: 'small', color }));
+      L.add(addText(this, 16, 124 + i * step, k, { size: 'small', color: COLORS.dim }));
+      L.add(addText(this, 70, 124 + i * step, v, { size: 'small', color }));
     });
     const kindName = (k: string) => GAME_DATA.kinds[k as keyof typeof GAME_DATA.kinds].name;
     const strong = def.strongVs.map(kindName).join(', ');
@@ -176,12 +181,6 @@ export class PartyScene extends Phaser.Scene {
     L.add(addText(this, 16, 196, strong ? `▲유리 ${strong}` : '상성 보통', { size: 'small', color: strong ? COLORS.good : COLORS.dim }));
     if (weak) L.add(addText(this, 16, 210, `▼불리 ${weak}`, { size: 'small', color: COLORS.bad }));
     L.add(addText(this, 16, 224, `장착 칸 ${slotsAt(def, m.level)}`, { size: 'small', color: COLORS.silver }));
-    const body: string[] = [];
-    if (def.erodes) body.push(`침식 ${m.erosion}`);
-    if (m.offeringDebt) body.push('예물 외상');
-    if (body.length) {
-      L.add(addText(this, 160, 224, body.join(' · '), { size: 'small', color: COLORS.bad, originX: 1 }));
-    }
   }
 
   private drawSkills(): void {

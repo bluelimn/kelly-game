@@ -3,7 +3,7 @@ import { GAME_DATA } from '../battle/data';
 import { ELEMENT_NAMES, lumpPenalty } from '../battle/engine';
 import type { Element, Kind } from '../battle/types';
 import { COLORS, GAME_WIDTH } from '../config';
-import { encounterPreview, hpOf, joinedIds, loadSave, MAX_FRONT, maxHpOf, memberSprite, storeSave, toggleFormation, type SaveData } from '../game/progress';
+import { bodyLine, encounterPreview, hpOf, joinedIds, loadSave, MAX_FRONT, maxHpOf, memberSprite, storeSave, toggleFormation, type SaveData } from '../game/progress';
 import type { BattleContext } from '../game/journey';
 import { affinityBadge } from '../ui/affinity';
 import { addButton } from '../ui/button';
@@ -151,9 +151,12 @@ export class FormationScene extends Phaser.Scene {
       L.add(addText(this, cx, by, badge.label, { size: noteSize, color: badge.color, originX: 0.5 }));
 
       const notes: Array<[string, string]> = [];
-      if (m.lumps > 0) notes.push([`혹 ${m.lumps} · 속도 −${lumpPenalty(m.lumps)}`, COLORS.bad]);
-      if (def.erodes) notes.push([`침식 ${m.erosion}`, m.erosion >= 80 ? COLORS.bad : COLORS.silver]);
-      if (m.offeringDebt) notes.push(['외상 — 첫 차례 삐침', COLORS.bad]);
+      // 동료마다 몸 상태(지팡이·시약·예물·침식·쉬는 요괴) — 카드가 좁아 최대치는 뺀다
+      const body = bodyLine(this.save, id);
+      if (body && !def.oddsReader && !(body.label === '쉬는 요괴' && body.value === '없음')) {
+        notes.push([`${body.label === '쉬는 요괴' ? '쉼' : body.label} ${body.value.replace(/\/\d+/, '')}`, body.bad ? COLORS.bad : COLORS.silver]);
+      }
+      if (lumpPenalty(m.lumps) > 0) notes.push([`혹 · 속도 −${lumpPenalty(m.lumps)}`, COLORS.bad]);
       if (def.noHumans) notes.push(['사람은 안 겨눈다', COLORS.dim]);
       if (def.oddsReader) notes.push(['확률이 보인다', COLORS.dim]);
       notes.slice(0, journey ? 2 : 3).forEach(([text, color], k) => {

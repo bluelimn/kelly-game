@@ -44,7 +44,8 @@ export const ECONOMY = {
   campFood: 2,
   /** 켈리 혼자(바르트를 만나기 전)면 야영에 식량 1 — 한 사람 몫 */
   campFoodSolo: 1,
-  campErosion: 40,
+  /** 야영하면 침식이 이만큼 내려간다(굶으면 절반). 여관에서 자면 0. */
+  campErosion: 25,
   /** 전멸하면 돈의 10%를 잃는다(치료비) */
   wipeLoss: 0.1,
   maxQuests: 3,
@@ -246,7 +247,7 @@ export function campFoodCost(save: SaveData): number {
 
 /**
  * 야영(마을에서 돈이 없으면 「성 밖 노숙」): 하루가 지나고 걸음이 다시 찬다.
- * 식량 2(켈리 혼자면 1)를 먹으면 HP +25%·침식 -40, 식량이 모자라면 굶은 채 자서 HP +10%·침식 -20.
+ * 식량 2(켈리 혼자면 1)를 먹으면 HP +25%·침식 -25, 식량이 모자라면 굶은 채 자서 HP +10%·침식 -12.
  */
 export function camp(save: SaveData, rng: Rng): Result {
   const j = save.journey;
@@ -262,7 +263,7 @@ export function camp(save: SaveData, rng: Rng): Result {
     const m = save.members[id];
     const max = maxHpOf(save, id);
     m.hp = Math.min(max, hpOf(save, id) + Math.round(max * heal));
-    m.erosion = Math.max(0, m.erosion - (fed ? ECONOMY.campErosion : ECONOMY.campErosion / 2));
+    m.erosion = Math.max(0, m.erosion - (fed ? ECONOMY.campErosion : Math.floor(ECONOMY.campErosion / 2)));
   }
   const where = here.type === 'town' ? '성 밖 노숙' : '야영';
   log(save, fed ? `${where} — 식량 ${cost}` : `${where} — 굶은 채`);

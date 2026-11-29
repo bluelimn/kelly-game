@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { GAME_DATA } from '../battle/data';
-import { lumpPenalty } from '../battle/engine';
+import { EROSION, lumpPenalty } from '../battle/engine';
 import type { Outcome, SettlementLine } from '../battle/types';
 import { COLORS, GAME_WIDTH } from '../config';
 import { formatMoney, type BattleContext, type BattleReport } from '../game/journey';
@@ -128,7 +128,7 @@ export class BattleResultScene extends Phaser.Scene {
     if ('reagent' in l.resources) res.push(`시약 ${l.resources.reagent}/${l.maxResources.reagent}`);
     if ('offering' in l.resources) res.push(`예물 ${l.resources.offering}/${l.maxResources.offering}${l.offeringDebt ? ' · 외상!' : ''}`);
     if (l.lumps > 0) res.push(`혹 ${l.lumps}${l.lumpsGained > 0 ? `(+${l.lumpsGained})` : ''} · 속도 −${lumpPenalty(l.lumps)}`);
-    if (GAME_DATA.characters[l.id]?.erodes) res.push(`침식 ${l.erosion} → 쉬고 나면 ${Math.max(0, l.erosion - 20)}`);
+    if (GAME_DATA.characters[l.id]?.erodes) res.push(`침식 ${l.erosion} → 쉬고 나면 ${Math.max(0, l.erosion - EROSION.afterBattle)}`);
     addText(this, 150, y + r1 + 2, res.join('   '), { size: 'small', color: l.cracked || l.offeringDebt ? COLORS.bad : COLORS.silver });
 
     const names = l.unsettled.map((s) => GAME_DATA.statuses[s].name);

@@ -17,7 +17,7 @@ export interface MemberSave {
   equipped: string[];
   /** 몸에 붙은 혹(바르트). 전투가 끝나도 남는다. */
   lumps: number;
-  /** 침식(고슈). 전투가 끝나면 20 내려간다. */
+  /** 침식(고슈). 전투가 끝나면 10 내려간다. */
   erosion: number;
   /** 예물 외상(린). 다음 전투 첫 차례에 정령이 삐친다. */
   offeringDebt: boolean;
@@ -544,6 +544,32 @@ export function resourceOf(save: SaveData, id: string, res: string, data: GameDa
   return Math.min(max, save.members[id].resources[res] ?? max);
 }
 
+/** 동료마다 고유한 몸 상태 한 줄(동료·편성 화면): 지팡이 · 시약과 혹 · 예물과 외상 · 침식 · 쉬는 요괴 · 판 경험. */
+export function bodyLine(save: SaveData, id: string, data: GameData = GAME_DATA): { label: string; value: string; bad: boolean } | null {
+  const def = data.characters[id];
+  const m = save.members[id];
+  const res = (k: string) => `${resourceOf(save, id, k, data)}/${def.resources[k]}`;
+  if ('staff' in def.resources) {
+    const n = resourceOf(save, id, 'staff', data);
+    return { label: '지팡이', value: `${res('staff')}${n === 0 ? ' · 금' : ''}`, bad: n < 30 };
+  }
+  if ('reagent' in def.resources) {
+    const n = resourceOf(save, id, 'reagent', data);
+    return { label: '시약', value: `${res('reagent')}${m.lumps ? ` · 혹 ${m.lumps}` : ''}`, bad: n <= 2 };
+  }
+  if ('offering' in def.resources) {
+    const n = resourceOf(save, id, 'offering', data);
+    return { label: '예물', value: `${res('offering')}${m.offeringDebt ? ' · 외상' : ''}`, bad: n <= 2 || m.offeringDebt };
+  }
+  if (def.erodes) return { label: '침식', value: `${m.erosion}/100`, bad: m.erosion >= 80 };
+  if (Object.keys(def.learn).some((s) => data.skills[s]?.summon)) {
+    const names = save.lastSummons.map((s) => Object.values(data.skills).find((sk) => sk.summon === s)?.name ?? s);
+    return { label: '쉬는 요괴', value: names.length ? names.join('·') : '없음', bad: false };
+  }
+  if (def.oddsReader) return { label: '판 경험', value: `${save.journey.gambleWins}판(단계 ${luckStage(save)})`, bad: false };
+  return null;
+}
+
 export function partySetup(save: SaveData, ids: string[], fresh = false): PartyMemberSetup[] {
   return ids.map((id) => {
     const m = save.members[id];
@@ -639,7 +665,7 @@ export function favorStage(favor: number): number {
 
 /**
  * 전투가 끝나면(이기든 지든 도망치든) 몸에 남는 것을 기록한다.
- * 혹은 그대로, 침식은 20 내려가고, 외상은 이번 전투에 새로 졌을 때만 남는다(지난 외상은 이번 첫 차례로 치렀다).
+ * 혹은 그대로, 침식은 10 내려가고, 외상은 이번 전투에 새로 졌을 때만 남는다(지난 외상은 이번 첫 차례로 치렀다).
  */
 export function carryOver(save: SaveData, lines: SettlementLine[], summoned: readonly string[]): void {
   for (const l of lines) {

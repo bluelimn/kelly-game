@@ -89,8 +89,8 @@ export const STICK = { breakHit: 2, fearRounds: 3, fleeChance: 0.3 } as const;
 const STICK_USER = 'kelly';
 export const UNWRAP_SKILL = 'kelly_unwrap';
 
-/** 고슈의 침식: 80 이상이면 늑대가 1R 늦게 풀리고, 100이면 야성(조작 불가). 전투가 끝나면 20 내려간다. */
-export const EROSION = { max: 100, extendAt: 80, afterBattle: 20 } as const;
+/** 고슈의 침식: 80 이상이면 늑대가 1R 늦게 풀리고, 100이면 야성(조작 불가). 전투가 끝나면 10 내려간다. */
+export const EROSION = { max: 100, extendAt: 80, afterBattle: 10 } as const;
 
 /** 뚝새: 적은 행동할 때마다(쇠틀 제외), 술사·지휘·함성은 두 배로 쪼인다. 동료는 술법을 쓰면 최대 HP 12%. */
 export const PECK = { power: 0.9, loud: 2, allyPct: 0.12 } as const;
