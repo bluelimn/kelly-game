@@ -60,9 +60,9 @@ export const ECONOMY = {
   /** 하루에 걸을 수 있는 칸. 다 걸으면 강행군 한 칸(전원 피로 +1)까지만 더 간다. */
   stepsPerDay: 4,
   forcedSteps: 1,
-  /** 야영: 최대 HP의 이만큼 오른다(식량이 모자라면 굶은 채 자서 조금만). */
+  /** 야영: 최대 HP의 이만큼 오른다. 식량이 모자라 있는 만큼만 먹으면 campHealPartial, 하나도 못 먹으면 회복 없음. */
   campHeal: 0.25,
-  campHealHungry: 0.1,
+  campHealPartial: 0.12,
   /** 야영 손질(바르트가 있을 때): 시약·켈리 지팡이 */
   campReagent: 2,
   campStaff: 15,
@@ -273,9 +273,26 @@ export function campFoodCost(save: SaveData): number {
   return joinedIds(save).length <= 1 ? ECONOMY.campFoodSolo : ECONOMY.campFood;
 }
 
+/** 지금 야영하면 오를 HP 비율: 식량을 다 먹으면 25%, 모자라 있는 만큼만 먹으면 12%, 하나도 없으면 0. */
+export function campHealRate(save: SaveData): number {
+  const food = save.journey.food;
+  return food >= campFoodCost(save) ? ECONOMY.campHeal : food > 0 ? ECONOMY.campHealPartial : 0;
+}
+
+/** 야영 안내 글: 「식량 2로 HP +25%」·「식량 1뿐이라 HP +12%」·「식량이 없어 회복 없음」 */
+export function campHint(save: SaveData): string {
+  const cost = campFoodCost(save);
+  const rate = campHealRate(save);
+  if (!rate) return '식량이 없어 회복 없음';
+  const hp = `HP +${Math.round(rate * 100)}%`;
+  if (!cost) return hp;
+  return save.journey.food >= cost ? `식량 ${cost}로 ${hp}` : `식량 ${save.journey.food}뿐이라 ${hp}`;
+}
+
 /**
  * 야영(마을에서 돈이 없으면 「성 밖 노숙」): 하루가 지나고 걸음이 다시 찬다.
- * 식량 2(켈리 혼자면 1)를 먹으면 HP +25%·침식 -25, 식량이 모자라면 굶은 채 자서 HP +10%·침식 -12.
+ * 식량 2(켈리 혼자면 1)를 먹으면 HP +25%·침식 -25. 모자라면 있는 만큼만 먹고 HP +12%·침식 -12,
+ * 하나도 없으면 굶은 채 자서 몸이 회복되지 않는다(HP·침식 그대로 — 상처는 날짜대로 아문다).
  */
 export function camp(save: SaveData, rng: Rng): Result {
   const j = save.journey;
@@ -284,17 +301,19 @@ export function camp(save: SaveData, rng: Rng): Result {
     return fail('마을에서는 여관에 묵는다 — 돈이 모자랄 때만 성 밖에서 노숙한다');
   }
   const cost = campFoodCost(save);
-  const fed = j.food >= cost;
-  if (fed) j.food -= cost;
-  const heal = fed ? ECONOMY.campHeal : ECONOMY.campHealHungry;
+  const heal = campHealRate(save);
+  const eaten = Math.min(j.food, cost);
+  const fed = eaten >= cost;
+  j.food -= eaten;
+  const ease = fed ? ECONOMY.campErosion : eaten > 0 ? Math.floor(ECONOMY.campErosion / 2) : 0;
   for (const id of Object.keys(save.members)) {
     const m = save.members[id];
     const max = maxHpOf(save, id);
     m.hp = Math.min(max, hpOf(save, id) + Math.round(max * heal));
-    m.erosion = Math.max(0, m.erosion - (fed ? ECONOMY.campErosion : Math.floor(ECONOMY.campErosion / 2)));
+    m.erosion = Math.max(0, m.erosion - ease);
   }
   const where = here.type === 'town' ? '성 밖 노숙' : '야영';
-  log(save, fed ? `${where} — 식량 ${cost}` : `${where} — 굶은 채`);
+  log(save, fed ? `${where} — 식량 ${cost}` : eaten ? `${where} — 식량 ${eaten}(모자람)` : `${where} — 굶은 채`);
   // 바르트가 있으면 불가에서 시약을 정제하고 켈리 지팡이의 쇠 테를 손질한다(마을이 먼 초반에 술법이 바닥나지 않게).
   const mended = isJoined(save, 'bart') ? campMend(save) : '';
   const healed = newDay(save, rng);
@@ -307,7 +326,9 @@ export function camp(save: SaveData, rng: Rng): Result {
     ? `불 없이 잤다 — 이슬이 선 바깥에만 내렸다(식량이 들지 않았다, HP +${Math.round(heal * 100)}%)`
     : fed
       ? `불을 피우고 잤다 — HP가 조금 올랐다(+${Math.round(heal * 100)}%)`
-      : '먹지 못하고 잤다 — HP가 아주 조금 올랐다(+10%)';
+      : eaten
+        ? `식량이 모자라 ${eaten}만 나눠 먹고 잤다 — HP가 아주 조금 올랐다(+${Math.round(heal * 100)}%)`
+        : '먹지 못하고 잤다 — 몸이 회복되지 않았다';
   const extra = [
     rabbit ? `새벽에 토끼 한 마리가 놓여 있었다 — 목만 깨끗이 물렸다(식량 +${rabbit})` : '',
     here.nurse && joinedIds(save).some((id) => save.members[id].wound) ? '쉬는 날 — 오벨이 붕대를 갈았다(상처가 하루 더 아문다)' : '',

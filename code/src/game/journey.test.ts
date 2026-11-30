@@ -10,6 +10,7 @@ import {
   buy,
   camp,
   campFoodCost,
+  campHint,
   craft,
   doShare,
   equipGear,
@@ -186,6 +187,28 @@ describe('돈과 상점', () => {
     expect(removeLumps(save).ok).toBe(true);
     expect(save.members.bart.lumps).toBe(0);
     expect(resourceOf(save, 'bart', 'reagent')).toBe(7);
+  });
+
+  it('식량이 모자라면 있는 만큼만 먹고 HP +12%·침식 -12, 하나도 없으면 야영해도 HP·침식이 그대로다(하루는 지난다)', () => {
+    const save = newVeteranSave();
+    save.journey.node = 'wheat';
+    save.journey.food = 1;
+    save.members.kelly.hp = 10;
+    save.members.gosh.erosion = 50;
+    expect(campHint(save)).toBe('식량 1뿐이라 HP +12%');
+    expect(camp(save, fixed(0.9)).note).toContain('1만 나눠 먹고');
+    expect(save.journey.food).toBe(0);
+    expect(hpOf(save, 'kelly')).toBe(10 + Math.round(maxHpOf(save, 'kelly') * 0.12));
+    expect(save.members.gosh.erosion).toBe(38);
+
+    const hp = hpOf(save, 'kelly');
+    const day = save.journey.day;
+    expect(campHint(save)).toBe('식량이 없어 회복 없음');
+    expect(camp(save, fixed(0.9)).note).toContain('회복되지 않았다');
+    expect(hpOf(save, 'kelly')).toBe(hp);
+    expect(save.members.gosh.erosion).toBe(38);
+    expect(save.journey.day).toBe(day + 1);
+    expect(stepsLeft(save).normal).toBe(4);
   });
 
   it('도박: 셋이 같으면 집이 먹고, 하루 세 판까지', () => {

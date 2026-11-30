@@ -5,7 +5,7 @@ import {
   acceptQuest,
   buy,
   camp,
-  campFoodCost,
+  campHint,
   canTurnIn,
   craft,
   craftRoom,
@@ -565,7 +565,7 @@ export class TownScene extends Phaser.Scene {
     this.title(this.facilityName('inn'), `1박 ${formatMoney(town.innPrice)}`);
     this.row(0, '묵는다 — 전원 HP 가득, 피로·침식 0, 하루가 지나고 걸음이 다시 찬다', formatMoney(town.innPrice), () => this.done(rest(this.save, this.townId, Math.random)));
     const broke = this.save.journey.money < town.innPrice;
-    this.row(1, `성 밖 노숙 — 돈이 모자랄 때만. 식량 ${campFoodCost(this.save)}로 HP +${Math.round(ECONOMY.campHeal * 100)}%, 하루가 지난다`, broke ? '노숙' : '돈이 있다', () => this.done(camp(this.save, Math.random)), { disabled: !broke });
+    this.row(1, `성 밖 노숙 — 돈이 모자랄 때만. ${campHint(this.save)}, 하루가 지난다`, broke ? '노숙' : '돈이 있다', () => this.done(camp(this.save, Math.random)), { disabled: !broke });
     this.drawBodies(101);
   }
 

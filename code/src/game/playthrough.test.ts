@@ -13,7 +13,9 @@ import {
   beamDone,
   buy,
   camp,
+  campHealRate,
   doShare,
+  ECONOMY,
   gather,
   moveTo,
   node,
@@ -130,6 +132,27 @@ function nextHop(save: SaveData, target: string): string | null {
 }
 
 const lowHp = (save: SaveData, ratio: number) => joinedIds(save).some((id) => hpOf(save, id) < maxHpOf(save, id) * ratio);
+/** 먹을 것을 줍는 곳 — 식량이 없어도 여기서 하룻밤 지내면 내일 주워 먹고 쉴 수 있다. */
+const forageHere = (save: SaveData) => 'food' in (node(save.journey.node).gather ?? {});
+/** 가장 가까운 먹을 것 줍는 곳(지금 갈 수 있는 곳) */
+function nearestForage(save: SaveData): string | undefined {
+  const start = save.journey.node;
+  const seen = new Set([start]);
+  const q = [start];
+  while (q.length) {
+    const cur = q.shift()!;
+    const n = WORLD.map.nodes[cur];
+    if (cur !== start && 'food' in (n.gather ?? {})) return cur;
+    if (cur !== start && n.story && !save.journey.cleared.includes(cur)) continue;
+    for (const nb of n.links) {
+      if (!seen.has(nb) && nodeOpen(save, nb)) {
+        seen.add(nb);
+        q.push(nb);
+      }
+    }
+  }
+  return undefined;
+}
 /** 바르트가 있으면 야영 때 지팡이·시약을 손질하므로, 이야기 전투 앞에서 바닥났으면(식량이 있을 때) 하룻밤 더 묵는다. */
 const lowGear = (save: SaveData) =>
   joinedIds(save).includes('bart') &&
@@ -152,7 +175,8 @@ function maintain(save: SaveData, rng: Rng): void {
     while (joinedIds(save).includes('bart') && resourceOf(save, 'bart', 'reagent') < 5 && j.money >= 20 && buy(save, 'reagent', t).ok);
     while ((j.items.potion ?? 0) < 2 && j.money > 60 && buy(save, 'potion', t).ok);
     if (lowHp(save, 0.7) || joinedIds(save).some((id) => save.members[id].fatigue > 0)) rest(save, t, rng);
-  } else if (lowHp(save, 0.45)) camp(save, rng);
+    // 굶은 채 자면 낫지 않는다 — 먹을 것이 없으면 줍는 곳에서만 하룻밤 지낸다(내일 주워 먹는다).
+  } else if (lowHp(save, 0.45) && (campHealRate(save) > 0 || forageHere(save))) camp(save, rng);
 }
 
 interface Stat {
@@ -198,12 +222,23 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
           break;
         }
         maintain(save, rng);
+        // 굶은 채 자면 낫지 않는다: 다쳤는데 여관에 못 가면 먹을 것을 줍는 곳에서 주워 먹고 쉰다.
+        const herePlace = node(j.node);
+        const innOk = herePlace.type === 'town' && herePlace.town && j.money >= WORLD.towns[herePlace.town].innPrice;
+        let forage: string | undefined;
+        if (lowHp(save, 0.7) && !innOk) {
+          if (forageHere(save) && j.food <= ECONOMY.gatherFoodMax) {
+            camp(save, rng);
+            continue;
+          }
+          if (!j.food) forage = nearestForage(save);
+        }
         // 식량이 떨어져 가면 가까운 마을로 가서 산다(마을이 열린 뒤).
         const towns = Object.entries(WORLD.map.nodes)
           .filter(([id, n]) => n.type === 'town' && nodeOpen(save, id))
           .map(([id]) => id);
         const resupply = j.food < 4 && j.money >= 30 && node(j.node).type !== 'town' ? towns.find((t) => nextHop(save, t)) : undefined;
-        const goal = resupply ?? target;
+        const goal = resupply ?? forage ?? target;
         const hop = nextHop(save, goal);
         if (!hop) throw new Error(`길이 없다: ${j.node} → ${target} (${j.chapter}장)`);
         // 이야기 전투 앞에서는 몸을 추스르고 들어간다. 다쳤으면 여관(돈이 없으면 야영), 지팡이·시약만 모자라면 야영 손질.
@@ -216,7 +251,8 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
             continue;
           }
           // 여관이 있는 마을에서는 야영 손질을 못 한다 — 지팡이·시약만 모자라면 그대로 나선다.
-          if (!inn) {
+          // 먹을 것이 없으면 자도 낫지 않으니 줍는 곳이 아니면 그대로 나선다(손질은 lowGear가 식량 4 이상일 때만).
+          if (!inn && (lowGear(save) || campHealRate(save) > 0 || forageHere(save))) {
             camp(save, rng);
             continue;
           }
@@ -288,7 +324,9 @@ describe('처음부터 끝까지', () => {
       const soloLosses = [0, 1].reduce((s, c) => s + (r.stats[c]?.storyLost ?? 0) + (r.stats[c]?.wildLost ?? 0), 0);
       expect(soloLosses, `#${seed} 바르트 전 패배`).toBe(0);
       // 전투로 돈을 벌지 않고 의뢰도 안 해도 최종장에서 굶주림 악순환에 빠지지 않는다(숲 야영지·늑대 능선 채집).
-      expect(r.stats[6]?.starving ?? 0, `#${seed} 6장 굶은 걸음`).toBeLessThanOrEqual(8);
+      // 굶은 채 자면 낫지 않으므로(§14.17) 먹을 것을 주우러 굶은 채 걷는 걸음이 늘었다 — 대신 지는 횟수로 악순환을 막는다.
+      expect(r.stats[6]?.starving ?? 0, `#${seed} 6장 굶은 걸음`).toBeLessThanOrEqual(16);
+      expect((r.stats[6]?.storyLost ?? 0) + (r.stats[6]?.wildLost ?? 0), `#${seed} 6장 패배`).toBeLessThanOrEqual(6);
       // 7·8장(실베인): 여울 건너편의 마른 생선·나루터와 접경의 채집·몫의 죽으로 버틴다.
       expect((r.stats[7]?.starving ?? 0) + (r.stats[8]?.starving ?? 0), `#${seed} 7·8장 굶은 걸음`).toBeLessThanOrEqual(8);
     }

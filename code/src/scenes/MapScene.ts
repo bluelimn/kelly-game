@@ -8,7 +8,7 @@ import {
   beam,
   beamDone,
   camp,
-  campFoodCost,
+  campHint,
   doShare,
   ECONOMY,
   gather,
@@ -626,7 +626,7 @@ export class MapScene extends Phaser.Scene {
     if (this.walking) desc = `${josa(node(j.node).name, '으로')} 걷는 중… 화면을 누르면 빨리 걷는다`;
     else if (this.note) desc = this.note;
     else {
-      const rest = here.type !== 'town' ? ` · 야영: 식량 ${campFoodCost(this.save)}로 HP +${Math.round(ECONOMY.campHeal * 100)}%·하루 지남` : '';
+      const rest = here.type !== 'town' ? ` · 야영: ${campHint(this.save)}·하루 지남` : '';
       const tiredNote = tired ? (stepsLeft(this.save).forced ? ' · 오늘 걸음을 다 썼다(강행군 1칸 가능)' : ' · 지쳤다 — 쉬어야 걷는다') : '';
       const area = here.type !== 'town' && here.level ? ` · 지역 Lv${here.level}` : '';
       desc = `${here.name}${area} — ${TYPE_NAMES[here.type]}${tiredNote || rest}${isStarving(this.save) ? ' · 굶주림: 켈리 강화 위력 -30%, 최대 HP -20%' : ''}`;
