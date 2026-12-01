@@ -10,7 +10,7 @@ import { affinityBadge } from '../../ui/affinity';
 import { addButton } from '../../ui/button';
 import { addPanel } from '../../ui/panel';
 import { addText, type TextSize } from '../../ui/text';
-import { josa } from '../../ui/josa';
+import { halPun, josa } from '../../ui/josa';
 import { fitCamera } from '../../viewport';
 import { drawOrderBar, drawPartyPanel } from './hud';
 import { enemySlots, ESCORT_SLOT, GUEST_EXTRA_SLOT, MENU_W, MENU_X, MSG_H, MSG_Y, PANEL_H, PANEL_Y, PARTY_SLOTS } from './layout';
@@ -1030,7 +1030,7 @@ export class BattleScene extends Phaser.Scene {
           height: step - 2,
           size: 'small',
           align: 'left',
-          right: this.costLabel(sk),
+          right: this.costLabel(sk, actor),
           disabled: !check.ok,
           onDisabledTap: () => this.say(`${sk.name} — ${check.reason ?? ''}`),
         }),
@@ -1364,7 +1364,7 @@ export class BattleScene extends Phaser.Scene {
     this.targetLayer.removeAll(true);
   }
 
-  private costLabel(sk: SkillDef): string {
+  private costLabel(sk: SkillDef, actor: Combatant): string {
     const parts: string[] = [];
     const c = sk.cost;
     if (c?.staff !== undefined) {
@@ -1378,7 +1378,8 @@ export class BattleScene extends Phaser.Scene {
     if (c?.hpPct) parts.push(`HP ${Math.round(c.hpPct * 100)}%`);
     if (sk.summon) parts.push('요괴');
     if (sk.humansOnly) parts.push('사람만');
-    if (sk.effect.backfire) parts.push(`되돌아옴 ${tenths(sk.effect.backfire)}`);
+    // 지금 되돌아올 확률(판돈·이 전투에서 운이 기운 몫까지)
+    if (sk.effect.backfire) parts.push(`되돌아옴 ${halPun(this.battle.backfireChance(actor, sk))}`);
     if (sk.bill || sk.bills) parts.push('청구');
     return parts.join(' · ');
   }

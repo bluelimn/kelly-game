@@ -18,3 +18,11 @@ export function josa(word: string, kind: keyof typeof PAIRS): string {
   const batchim = final !== 0 && !(kind === '으로' && final === RIEUL);
   return word + PAIRS[kind][batchim ? 0 : 1];
 }
+
+/** 확률을 할·푼으로: 0.15 → 「1할 5푼」, 0.3 → 「3할」, 0.05 → 「5푼」 */
+export function halPun(p: number): string {
+  const pun = Math.round(p * 20) * 5;
+  const hal = Math.floor(pun / 10);
+  const rest = pun % 10;
+  return rest ? `${hal ? `${hal}할 ` : ''}${rest}푼` : `${hal}할`;
+}

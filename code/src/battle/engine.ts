@@ -57,6 +57,9 @@ export const LUMP = { spdPer: 1, maxPenalty: 5 } as const;
 /** 니카의 운: 대박이면 피해 ×2, 버팀을 1 더 깎는다. 운·빗나갈 확률은 판돈을 받아도 9할 5푼까지. */
 export const LUCK = { mul: 2, breakExtra: 1, max: 0.95 } as const;
 
+/** 운이 기운다: 한 전투에서 되돌아옴이 있는 술법을 쓸 때마다 다음 되돌아옴 +1할(최대 +3할, 판돈으로 두 배가 되지 않는다). */
+export const BACKFIRE_DRIFT = { step: 0.1, max: 0.3 } as const;
+
 /** 회유: 기본 4할 + 깎인 HP 비율 × 4할 + 먹이 3할 + 숲의 호의 단계 × 5% − 굶주림 2할 − 우두머리 2할 (5%~95%). */
 export const PACIFY = {
   base: 0.4,
@@ -265,6 +268,8 @@ export class Battle {
   private fleeFails = 0;
   private sharedRound = 0;
   private readonly startLumps = new Map<string, number>();
+  /** 운이 기운다: 이 전투에서 쌓인 되돌아옴(동료별) */
+  private readonly drift = new Map<string, number>();
   private readonly lastSummons: readonly string[];
   private readonly favor: number;
   private readonly fields = new Map<string, { until: number; power: number; from: string }>();
@@ -1255,6 +1260,17 @@ export class Battle {
     ev.push({ t: 'cost', who: actor.id, resource, amount, left: actor.resources[resource] });
   }
 
+  /**
+   * 되돌아올 확률: 기본 × 판돈(두 배 — 판 경험 2단계면 그대로) + 이 전투에서 운이 기운 몫(BACKFIRE_DRIFT). 9할 5푼까지.
+   * raised를 주지 않으면 지금 판돈을 받고 있는지로 본다(기술 메뉴 표시용).
+   */
+  backfireChance(actor: Combatant, sk: SkillDef, raised = !!(sk.curse || sk.luck) && !!this.findStatus(actor, 'raised')): number {
+    const base = sk.effect.backfire ?? 0;
+    if (!base) return 0;
+    const bfMul = raised && this.luckStage < 2 ? 2 : 1;
+    return Math.min(0.95, base * bfMul + (this.drift.get(actor.id) ?? 0));
+  }
+
   private applyStatusEffect(
     actor: Combatant,
     sk: SkillDef,
@@ -1315,9 +1331,8 @@ export class Battle {
     }
 
     if (eff.backfire && eff.status) {
-      // 판 경험 2단계: 판돈을 올려도 되돌아올 확률은 그대로다.
-      const bfMul = raised && this.luckStage >= 2 ? 1 : mul;
-      const p = Math.min(0.95, eff.backfire * bfMul);
+      const p = this.backfireChance(actor, sk, !!raised);
+      this.drift.set(actor.id, Math.min(BACKFIRE_DRIFT.max, (this.drift.get(actor.id) ?? 0) + BACKFIRE_DRIFT.step));
       if (this.rng() < p) {
         // 확률 버프의 값: 운을 나눠 준 니카만 다른 상태(넘어짐)를 받는다
         const status = eff.backfireStatus ?? eff.status;

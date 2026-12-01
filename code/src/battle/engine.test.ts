@@ -498,6 +498,27 @@ describe('린의 버프와 니카의 확률', () => {
     expect(unlucky.findStatus(unlucky.byId('nika'), 'tripped')?.value).toBe(1);
   });
 
+  it('운이 기운다: 니카가 되돌아옴 있는 술법을 쓸 때마다 다음 되돌아옴 +1할(최대 +3할, 술법끼리 함께 쌓인다). 운 몰아주기도 1할로 되돌아온다', () => {
+    const party = [lv('nika', 1, ['nika_luck']), lv('kelly', 1, ['kelly_strength'])];
+    const b = new Battle(encounter(['wild_dog'], []), fixed(0.35), GAME_DATA, party);
+    const nika = b.byId('nika');
+    const { nika_luck, nika_trip } = GAME_DATA.skills;
+    const seen: number[] = [];
+    let last: BattleEvent[] = [];
+    for (let i = 0; i < 4; i++) {
+      turnOf(b, 'nika');
+      seen.push(b.backfireChance(nika, nika_luck));
+      last = b.submit({ type: 'skill', skill: 'nika_luck', target: 'kelly' });
+      if (i < 3) expect(last.some((e) => e.t === 'backfire')).toBe(false);
+    }
+    expect(seen.map((p) => Math.round(p * 10))).toEqual([1, 2, 3, 4]);
+    expect(last).toContainEqual({ t: 'backfire', who: 'nika', status: 'tripped', luck: true });
+    expect(Math.round(b.backfireChance(nika, nika_luck) * 10)).toBe(4);
+    expect(Math.round(b.backfireChance(nika, nika_trip) * 10)).toBe(5);
+    // 새 전투에서는 처음으로 돌아간다
+    expect(new Battle(encounter(['wild_dog'], []), fixed(0.35), GAME_DATA, party).backfireChance(nika, nika_trip)).toBeCloseTo(0.2);
+  });
+
   it('판돈 올리기는 확률 버프의 확률·기간도 두 배로 만든다', () => {
     const b = new Battle(encounter(['crossbow_cart'], []), fixed(0.5), GAME_DATA, [
       lv('nika', 10, ['nika_raise', 'nika_luck']),

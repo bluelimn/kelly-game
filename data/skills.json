@@ -127,7 +127,7 @@
   "nika_trip": {
     "owner": "nika",
     "name": "넘어져라",
-    "desc": "적 전체에 불운을 건다. 넘어진 적은 차례를 한 번 건너뛰고, 일어날 때까지 무방비 — 받는 피해 +30%. 적이 많을수록 잘 든다(4할 + 적 하나 더할 때마다 1할). 무장▲은 버팀 -1, 쇠틀▼은 반만 든다. 되돌아옴 2할.",
+    "desc": "적 전체에 불운을 건다. 넘어진 적은 차례를 한 번 건너뛰고, 일어날 때까지 무방비 — 받는 피해 +30%. 적이 많을수록 잘 든다(4할 + 적 하나 더할 때마다 1할). 무장▲은 버팀 -1, 쇠틀▼은 반만 든다. 되돌아옴 2할(한 전투에서 쓸수록 +1할, 최대 +3할).",
     "target": "allEnemies",
     "curse": true,
     "effect": { "type": "status", "status": "tripped", "statusRounds": 99, "statusValue": 1, "chance": 0.4, "chancePerFoe": 0.1, "breakStrong": 1, "backfire": 0.2 }
@@ -135,7 +135,7 @@
   "nika_stumble": {
     "owner": "nika",
     "name": "헛디뎌라",
-    "desc": "적 하나를 확실히 넘어뜨리고(쇠틀▼은 반만) 넘어지며 술력 ×0.8의 피해. 넘어진 적은 차례를 건너뛰고, 일어날 때까지 받는 피해 +30%. 무장▲은 버팀 -1. 되돌아옴 1할 5푼.",
+    "desc": "적 하나를 확실히 넘어뜨리고(쇠틀▼은 반만) 넘어지며 술력 ×0.8의 피해. 넘어진 적은 차례를 건너뛰고, 일어날 때까지 받는 피해 +30%. 무장▲은 버팀 -1. 되돌아옴 1할 5푼(쓸수록 +1할, 최대 +3할).",
     "target": "enemy",
     "curse": true,
     "effect": { "type": "status", "stat": "mag", "power": 0.8, "status": "tripped", "statusRounds": 99, "statusValue": 1, "chance": 1, "breakStrong": 1, "backfire": 0.15 }
@@ -143,15 +143,15 @@
   "nika_luck": {
     "owner": "nika",
     "name": "운 몰아주기",
-    "desc": "「이번 판은 당신 쪽이에요.」 동료 하나에게 3라운드 동안 운 — 공격·술법이 3할 확률로 「대박」(피해 ×2, 버팀 1 더). 판돈을 받으면 확률·기간이 두 배.",
+    "desc": "「이번 판은 당신 쪽이에요.」 동료 하나에게 3라운드 동안 운 — 공격·술법이 3할 확률로 「대박」(피해 ×2, 버팀 1 더). 판돈을 받으면 확률·기간이 두 배. 1할 확률로 니카만 운이 빠져 넘어진다(쓸수록 +1할, 최대 +3할).",
     "target": "ally",
     "luck": true,
-    "effect": { "type": "status", "status": "lucky", "statusRounds": 3, "statusValue": 0.3 }
+    "effect": { "type": "status", "status": "lucky", "statusRounds": 3, "statusValue": 0.3, "backfire": 0.1, "backfireStatus": "tripped" }
   },
   "nika_evade": {
     "owner": "nika",
     "name": "빗나갈 확률",
-    "desc": "「저 공격, 빗나갈 확률이 꽤 돼요.」 출전 동료 전체 2라운드 — 적의 공격이 2할 5푼 확률로 빗나간다. 1할 확률로 니카만 운이 빠져 넘어진다. 판돈을 받으면 확률·기간이 두 배(넘어질 확률도).",
+    "desc": "「저 공격, 빗나갈 확률이 꽤 돼요.」 출전 동료 전체 2라운드 — 적의 공격이 2할 5푼 확률로 빗나간다. 1할 확률로 니카만 운이 빠져 넘어진다. 판돈을 받으면 확률·기간이 두 배(넘어질 확률도). 쓸수록 넘어질 확률 +1할(최대 +3할).",
     "target": "allAllies",
     "luck": true,
     "effect": { "type": "status", "status": "evasive", "statusRounds": 2, "statusValue": 0.25, "backfire": 0.1, "backfireStatus": "tripped" }
@@ -159,7 +159,7 @@
   "nika_jinx": {
     "owner": "nika",
     "name": "불운",
-    "desc": "적 전체에 3라운드 불운 — 공격이 3할 빗나가고 받는 피해가 20% 는다. 되돌아옴 3할.",
+    "desc": "적 전체에 3라운드 불운 — 공격이 3할 빗나가고 받는 피해가 20% 는다. 되돌아옴 3할(쓸수록 +1할, 최대 +3할).",
     "target": "allEnemies",
     "curse": true,
     "effect": { "type": "status", "status": "jinxed", "statusRounds": 3, "backfire": 0.3 }
@@ -362,10 +362,10 @@
   "gosh_wolf": {
     "owner": "gosh",
     "name": "늑대 되기",
-    "desc": "3라운드 동안 늑대가 된다 — 공격 ×1.5, 속도 ×1.3. 말을 못 해 술법을 쓸 수 없지만 뚝새에게 쪼이지 않는다. 침식 +25(침식 80 이상이면 1R 늦게 풀린다).",
+    "desc": "3라운드 동안 늑대가 된다 — 공격 ×1.5, 속도 ×1.3. 말을 못 해 술법을 쓸 수 없지만 뚝새에게 쪼이지 않는다. 침식 +20(침식 80 이상이면 1R 늦게 풀린다).",
     "target": "self",
     "effect": { "type": "status", "status": "wolfForm", "statusRounds": 3 },
-    "cost": { "erosion": 25 }
+    "cost": { "erosion": 20 }
   },
   "gosh_owl": {
     "owner": "gosh",
@@ -378,10 +378,10 @@
   "gosh_guest": {
     "owner": "gosh",
     "name": "숲의 손님",
-    "desc": "숲의 호의 3단계부터. 고슈가 숲에 대고 길게 운다 — 돌려보냈던 짐승들이 손님으로 와서 적을 무작위로 세 번 친다(짐승▲). 침식 +20.",
+    "desc": "숲의 호의 3단계부터. 고슈가 숲에 대고 길게 운다 — 돌려보냈던 짐승들이 손님으로 와서 적을 무작위로 세 번 친다(짐승▲). 침식 +25.",
     "target": "none",
     "effect": { "type": "damage", "stat": "atk", "power": 0.9, "randomHits": 3 },
-    "cost": { "erosion": 20 }
+    "cost": { "erosion": 25 }
   },
   "kelly_unwrap": {
     "owner": "kelly",
