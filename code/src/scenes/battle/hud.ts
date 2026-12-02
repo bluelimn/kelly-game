@@ -56,6 +56,7 @@ function resourceLine(battle: Battle, c: Combatant): string {
   if ('staff' in c.resources) return `지팡이 ${c.resources.staff}${c.cracked ? ' 금' : ''}`;
   if ('reagent' in c.resources) return `시약 ${c.resources.reagent} 혹${c.lumps}`;
   if ('offering' in c.resources) return `예물 ${c.resources.offering}${c.offeringDebt ? ' 외상' : ''}`;
+  if ('paper' in c.resources) return `종이 ${c.resources.paper}`;
   if (c.erodes) return `침식 ${c.erosion} 식량 ${battle.food}`;
   if (c.skills.some((s) => battle.data.skills[s]?.summon)) {
     const names = battle.summoned.map((id) => Object.values(battle.data.skills).find((s) => s.summon === id)?.name ?? id);

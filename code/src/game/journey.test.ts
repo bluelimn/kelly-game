@@ -26,6 +26,7 @@ import {
   neighbors,
   prePacify,
   prePacifyChance,
+  priceOf,
   questsOfTown,
   recipesShown,
   removeLumps,
@@ -38,11 +39,23 @@ import {
   stepsLeft,
   storyTravel,
   turnIn,
+  BARLEY,
+  exchange,
+  facilityOpen,
+  flail,
+  flailJudge,
+  hire,
+  pursuitBonus,
+  PURSUIT,
+  refreshForecast,
+  sellPrice,
+  work,
+  YUAN_LOSS,
   type BattleSummary,
 } from './journey';
 import { battleSetup, gearBonus, hpOf, isAway, isJoined, itemStatsFor, maxHpOf, newSave, newVeteranSave, normalize, resourceMax, resourceOf, toggleFormation, woundBonus } from './progress';
 import { enemyExp } from '../battle/engine';
-import { arriveEffects, chapterCardKey, chapterName, lockReason, nextGoal, nodeOpen } from './chapter';
+import { applyEffect, arriveEffects, chapterCardKey, chapterName, lockReason, nextGoal, nodeOpen, winEffects } from './chapter';
 import { endChapter, WORLD } from './world';
 import manifest from '../../../img/manifest.json';
 
@@ -291,19 +304,19 @@ describe('지도와 의뢰', () => {
     trial.journey.node = 'sylvain';
     expect(neighbors(normalize(JSON.parse(JSON.stringify(trial))))).toContain('ferry');
 
-    // 지금 이야기의 끝(산마루)에 닿은 저장본도 뒤에 덧붙인 장에서 그대로 이어진다.
+    // 지금 이야기의 끝(남쪽 산마루)에 닿은 저장본도 뒤에 덧붙인 장에서 그대로 이어진다.
     const save = newVeteranSave();
-    save.journey.chapter = 10;
-    save.journey.node = 'ridge';
-    arriveEffects(save, 'ridge');
+    save.journey.chapter = 12;
+    save.journey.node = 'south_ridge';
+    arriveEffects(save, 'south_ridge');
     const end = endChapter();
     expect(save.journey.chapter).toBe(end);
     expect(chapterCardKey(end)).toBe(`end.${end}`);
     const stored = JSON.parse(JSON.stringify(save));
 
     WORLD.chapters.chapters.push({ name: '시험 장' });
-    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 30, y: 460, chapter: end, links: ['ridge'] };
-    WORLD.map.nodes.ridge.links.push('test_next');
+    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 30, y: 490, chapter: end, links: ['south_ridge'] };
+    WORLD.map.nodes.south_ridge.links.push('test_next');
     try {
       const loaded = normalize(stored);
       expect(loaded.journey.chapter).toBe(end);
@@ -314,7 +327,7 @@ describe('지도와 의뢰', () => {
     } finally {
       WORLD.chapters.chapters.pop();
       delete WORLD.map.nodes.test_next;
-      WORLD.map.nodes.ridge.links.pop();
+      WORLD.map.nodes.south_ridge.links.pop();
     }
   });
 
@@ -565,7 +578,8 @@ describe('저장', () => {
     expect(normalize({ version: 4, journey: { chapter: 2 }, members: { kelly: { exp: 95 } } }).members.kelly.exp).toBe(95);
     expect(save.journey.node).toBe('roen');
     expect(save.journey.chapter).toBe(6);
-    expect(save.journey.joined.length).toBe(Object.keys(GAME_DATA.characters).length);
+    // 그 장까지 합류하는 여섯(유안은 11장에서 만난다)
+    expect(save.journey.joined).toEqual(['kelly', 'bart', 'nika', 'obel', 'rin', 'gosh']);
     expect(save.journey.cleared).toContain('roen_granary');
     expect(save.journey.seen).toContain('prologue');
     expect(save.formation).toEqual(['kelly']);
@@ -802,3 +816,151 @@ describe('9·10장 — 청구서', () => {
     expect(save.journey.node).toBe('rock_shelter');
   });
 });
+
+describe('11·12장 — 할름과 드란', () => {
+  /** 11장 할름에 막 닿은 일행(유안 합류) */
+  const harlmSave = () => {
+    const save = newVeteranSave();
+    save.journey.chapter = 11;
+    save.journey.joined.push('yuan');
+    save.journey.node = 'harlm';
+    save.journey.money = 100;
+    return save;
+  };
+
+  it('할름은 보리로 산다: 값은 원래 값 ÷ 6(최소 1되), 판 값도 보리. 돈은 그대로 남고 할름에서는 못 쓴다', () => {
+    const save = harlmSave();
+    expect(priceOf(save, 'dranSpear', 'harlm')).toBe(25);
+    expect(priceOf(save, 'food', 'harlm')).toBe(1);
+    expect(buy(save, 'food', 'harlm')).toMatchObject({ ok: false, reason: expect.stringContaining('보리') });
+    save.journey.barley = 30;
+    expect(buy(save, 'dranSpear', 'harlm').ok).toBe(true);
+    expect(save.journey.barley).toBe(5);
+    expect(save.journey.money).toBe(100);
+    save.journey.items.fang = 1;
+    expect(sellPrice('fang', 'harlm')).toBe(3);
+    expect(sell(save, 'fang', 'harlm').ok).toBe(true);
+    expect(save.journey.barley).toBe(8);
+    expect(save.journey.money).toBe(100);
+    expect(rest(save, 'harlm', fixed(0.9)).ok).toBe(true);
+    expect(save.journey.barley).toBe(8 - WORLD.towns.harlm.innPrice);
+  });
+
+  it('계단밭 일은 하루에 보리 6되. 도리깨는 1~2 살살 · 3~4 방아 · 5~6 끈 — 하루 한 번. 중개인은 두 장의 계약서 뒤에 열리고 10돈에 1되', () => {
+    const save = harlmSave();
+    const day = save.journey.day;
+    expect(work(save, 'harlm', fixed(0.9)).ok).toBe(true);
+    expect(save.journey.barley).toBe(BARLEY.field);
+    expect(save.journey.day).toBe(day + 1);
+    expect([1, 2, 3, 4, 5, 6].map(flailJudge)).toEqual(['soft', 'soft', 'meal', 'meal', 'snap', 'snap']);
+    expect(flail(save, ['soft', 'soft', 'soft'])).toMatchObject({ ok: true, earned: 8 });
+    expect(flail(save, ['soft'])).toMatchObject({ ok: false });
+    expect(facilityOpen(save, 'harlm', 'broker')).toBe(false);
+    expect(exchange(save, 'harlm', 1)).toMatchObject({ ok: false });
+    applyEffect(save, WORLD.map.nodes.harlm_eaves.onArrive);
+    expect(save.journey.chapter).toBe(12);
+    expect(save.journey.barley).toBe(BARLEY.field + 8 + 40);
+    expect(exchange(save, 'harlm', 5).ok).toBe(true);
+    expect(save.journey.money).toBe(50);
+  });
+
+  it('산안개: 길잡이 없이 들어가면 절반은 길을 잃고 떠난 칸으로 돌아온다. 유안은 부적 종이 1장, 출전한 고슈는 공짜로 길을 읽는다', () => {
+    const lost = newVeteranSave();
+    lost.journey.chapter = 11;
+    lost.journey.node = 'ridge';
+    lost.journey.away = ['gosh'];
+    lost.formation = ['kelly', 'bart', 'nika', 'obel'];
+    const r = moveTo(lost, 'mist_stairs', fixed(0.1));
+    expect(r).toMatchObject({ ok: true, lost: true });
+    expect(lost.journey.node).toBe('ridge');
+    expect(lost.journey.steps).toBe(1);
+
+    const guided = harlmSave();
+    guided.journey.node = 'ridge';
+    guided.journey.away = ['gosh'];
+    guided.formation = ['kelly', 'bart', 'nika', 'obel'];
+    const g = moveTo(guided, 'mist_stairs', fixed(0.1));
+    expect(g.lost).toBeUndefined();
+    expect(guided.journey.node).toBe('mist_stairs');
+    expect(resourceOf(guided, 'yuan', 'paper')).toBe(9);
+
+    const nose = harlmSave();
+    nose.journey.node = 'ridge';
+    nose.formation = ['kelly', 'gosh'];
+    expect(moveTo(nose, 'mist_stairs', fixed(0.1)).lost).toBeUndefined();
+    expect(resourceOf(nose, 'yuan', 'paper')).toBe(10);
+  });
+
+  it('추적대: 북쪽 망루를 이긴 날부터 순찰 길의 습격이 하루 +6%(최대 +30%), 절반은 추적대. 틈을 이기면(통행 허가) 끝난다', () => {
+    const save = harlmSave();
+    expect(pursuitBonus(save)).toBe(0);
+    applyEffect(save, WORLD.map.nodes.north_tower.onWin);
+    expect(save.journey.pursuitDay).toBe(save.journey.day);
+    save.journey.day += 3;
+    expect(pursuitBonus(save)).toBeCloseTo(0.18);
+    save.journey.day += 10;
+    expect(pursuitBonus(save)).toBeCloseTo(PURSUIT.max);
+    refreshForecast(save, fixed(0.2));
+    expect(save.journey.forecast.terraces).toBe(PURSUIT.encounter);
+    save.journey.unlocks.push('passage');
+    expect(pursuitBonus(save)).toBe(0);
+  });
+
+  it('용병: 보리 40되로 호른 가르를 사면 굽이의 밤과 틈 두 싸움에 동행한다. 보리가 모자라면 못 산다', () => {
+    const save = harlmSave();
+    save.journey.chapter = 12;
+    save.journey.barley = 39;
+    expect(hire(save, 'bend_night')).toMatchObject({ ok: false });
+    expect(battleSetup(save, { encounter: 'c12_night' }).opts.guest).toBeUndefined();
+    save.journey.barley = 45;
+    expect(hire(save, 'bend_night').ok).toBe(true);
+    expect(save.journey.barley).toBe(5);
+    expect(battleSetup(save, { encounter: 'c12_night' }).opts.guest?.id).toBe('horn');
+    expect(battleSetup(save, { encounter: 'c12_gap' }).opts.guest?.id).toBe('horn');
+    expect(battleSetup(save, { encounter: 'c12_gap', fresh: true }).opts.guest).toBeUndefined();
+  });
+
+  it('이야기: 그렌의 산채(은실 테 — 지팡이 100 · 혹 +1), 잉가네 돌담(사흘 — 고슈가 돌아온다), 틈(니카 앓음 · 통행 허가)', () => {
+    const save = harlmSave();
+    save.journey.unlocks.push('ringCracked');
+    save.journey.away = ['gosh'];
+    save.members.gosh.erosion = 100;
+    save.formation = ['kelly', 'bart', 'nika'];
+    save.members.kelly.resources.staff = 60;
+    const lumps = save.members.bart.lumps;
+    expect(resourceMax(save, 'kelly', 'staff')).toBe(70);
+    applyEffect(save, WORLD.map.nodes.gren_hall.onArrive);
+    expect(resourceMax(save, 'kelly', 'staff')).toBe(100);
+    expect(resourceOf(save, 'kelly', 'staff')).toBe(90);
+    expect(save.members.bart.lumps).toBe(lumps + 1);
+
+    const day = save.journey.day;
+    applyEffect(save, WORLD.map.nodes.stone_wall.onArrive, fixed(0.9));
+    expect(save.journey.day).toBe(day + 3);
+    expect(isAway(save, 'gosh')).toBe(false);
+    expect(save.formation).toContain('gosh');
+    expect(save.members.gosh.erosion).toBe(40);
+    expect(save.journey.wolf).toBe('');
+
+    save.journey.chapter = 12;
+    applyBattle(save, summary(save, { encounter: 'c12_gap' }), { mode: 'journey', story: 'gap', node: 'gap' });
+    expect(save.members.nika.wound?.name).toBe('앓음');
+    expect(save.journey.unlocks).toContain('passage');
+    expect(winEffects(save, 'gap')).toBeNull();
+  });
+
+  it('유안: 한 전투에 부적 종이를 3장 넘게 쓰면 무언가를 잃는다(장부 유안 칸). 잠들지 않는 눈 오자면 출전 동료 피로 +1', () => {
+    const save = harlmSave();
+    save.formation = ['kelly', 'yuan'];
+    save.journey.barley = 10;
+    const r = applyBattle(save, summary(save, { encounter: 'w_ibex', paper: { yuan: 3 }, sleepless: true }), { mode: 'journey', node: 'terraces' }, fixed(0));
+    expect(save.journey.lost).toEqual([YUAN_LOSS[0].what]);
+    expect(r.notes.some((n) => n.includes('잃었다'))).toBe(true);
+    expect(save.members.kelly.fatigue).toBe(1);
+    const quiet = harlmSave();
+    quiet.formation = ['kelly', 'yuan'];
+    applyBattle(quiet, summary(quiet, { encounter: 'w_ibex', paper: { yuan: 2 } }), { mode: 'journey', node: 'terraces' }, fixed(0));
+    expect(quiet.journey.lost).toEqual([]);
+  });
+});
+

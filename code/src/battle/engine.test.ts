@@ -964,7 +964,7 @@ describe('9·10장의 전투 규칙', () => {
     const b = new Battle(GAME_DATA.encounters.c9_pit, fixed(0.3), GAME_DATA, [lv('obel', 14, ['obel_seogi']), lv('kelly', 14, [])], { areaLevel: 15 });
     tough(b);
     turnOf(b, 'obel');
-    expect(b.submit({ type: 'skill', skill: 'obel_seogi', target: 'e1' })).toContainEqual({ t: 'scribe', who: 'obel' });
+    expect(b.submit({ type: 'skill', skill: 'obel_seogi', target: 'e1' })).toContainEqual({ t: 'scribe', who: 'obel', skill: 'obel_seogi' });
     const ev: BattleEvent[] = [];
     while (!b.outcome) {
       const s = b.step();
@@ -1054,12 +1054,125 @@ describe('9·10장의 전투 규칙', () => {
   });
 });
 
+describe('11·12장의 전투 규칙', () => {
+  const tough = (b: Battle) => {
+    for (const p of b.members) p.maxHp = p.hp = 99999;
+  };
+  const runOut = (b: Battle, until = 50): BattleEvent[] => {
+    const ev: BattleEvent[] = [];
+    while (!b.outcome && b.round < until) {
+      const s = b.step();
+      if (s.kind === 'events') ev.push(...s.events);
+      if (s.kind === 'playerTurn') ev.push(...b.submit({ type: 'guard' }));
+    }
+    return ev;
+  };
+
+  it('유안의 부적: 오자면 이름과 다른 것이 나온다(쇠비늘의 벽이 적 쪽에). 바르트가 출전해 있으면 오자 1할 덜. 종이를 쓴 만큼 센다', () => {
+    const solo = new Battle(encounter(['wild_dog', 'wild_dog'], []), fixed(0.15), GAME_DATA, [lv('yuan', 16, ['yuan_wall']), lv('kelly', 16, [])]);
+    turnOf(solo, 'yuan');
+    expect(solo.misfireChance(solo.byId('yuan'), GAME_DATA.skills.yuan_wall)).toBeCloseTo(0.2);
+    expect(solo.submit({ type: 'skill', skill: 'yuan_wall' })).toContainEqual({ t: 'misfire', who: 'yuan', name: '쇠비늘의 벽', alt: '반대쪽에 선 벽' });
+    expect(solo.enemies.every((e) => solo.findStatus(e, 'scaleWall'))).toBe(true);
+    expect(solo.findStatus(solo.byId('kelly'), 'scaleWall')).toBeUndefined();
+    expect(solo.stats.paper.yuan).toBe(1);
+
+    const pair = new Battle(encounter(['wild_dog', 'wild_dog'], []), fixed(0.15), GAME_DATA, [lv('yuan', 16, ['yuan_wall']), lv('bart', 16, [])]);
+    turnOf(pair, 'yuan');
+    expect(pair.misfireChance(pair.byId('yuan'), GAME_DATA.skills.yuan_wall)).toBeCloseTo(0.1);
+    expect(pair.submit({ type: 'skill', skill: 'yuan_wall' }).some((e) => e.t === 'misfire')).toBe(false);
+    expect(pair.findStatus(pair.byId('bart'), 'scaleWall')).toBeDefined();
+  });
+
+  it('잠들지 않는 눈: 오자면 일행 전원에게 걸리고(전투 뒤 피로), 걸린 동료는 넘어짐 같은 차례 건너뛰기를 받지 않는다', () => {
+    const b = new Battle(encounter(['ruin_bandit', 'ruin_bandit'], []), fixed(0.1), GAME_DATA, [lv('yuan', 16, ['yuan_eye']), lv('nika', 16, ['nika_trip'])]);
+    turnOf(b, 'yuan');
+    b.submit({ type: 'skill', skill: 'yuan_eye', target: 'yuan' });
+    expect(b.findStatus(b.byId('nika'), 'wakeful')).toBeDefined();
+    expect(b.stats.sleepless).toBe(true);
+    turnOf(b, 'nika');
+    const ev = b.submit({ type: 'skill', skill: 'nika_trip' });
+    expect(ev).toContainEqual({ t: 'backfire', who: 'nika', status: 'tripped' });
+    expect(ev).toContainEqual({ t: 'resist', who: 'nika', status: 'tripped' });
+    expect(b.findStatus(b.byId('nika'), 'tripped')).toBeUndefined();
+  });
+
+  it('외길의 문: 켈리의 폭발이 동료 쪽으로 튀면 문으로 빨려 들어가 사라진다', () => {
+    const b = new Battle(encounter(['wild_dog'], []), fixed(0.75), GAME_DATA, [lv('kelly', 8, ['kelly_blast']), lv('yuan', 8, ['yuan_door'])]);
+    turnOf(b, 'yuan');
+    expect(b.submit({ type: 'skill', skill: 'yuan_door' })).toContainEqual(expect.objectContaining({ t: 'fieldOn', field: 'gate' }));
+    turnOf(b, 'kelly');
+    const yuanHp = b.byId('yuan').hp;
+    const ev = b.submit({ type: 'skill', skill: 'kelly_blast' });
+    expect(ev).toContainEqual({ t: 'gate', who: 'kelly' });
+    expect(ev.some((e) => e.t === 'scatter' || e.t === 'damage')).toBe(false);
+    expect(b.byId('yuan').hp).toBe(yuanHp);
+  });
+
+  it('바람의 길잡이: 한패구나(빠져나가는 전투)에서는 그 라운드가 끝나면 빠져나가고, 도망칠 수 있는 전투에서는 확정으로 도망친다', () => {
+    const mist = new Battle(GAME_DATA.encounters.c11_mist, fixed(0.5), GAME_DATA, [lv('kelly', 16, []), lv('yuan', 16, ['yuan_wind'])], { areaLevel: 16 });
+    tough(mist);
+    turnOf(mist, 'yuan');
+    expect(mist.submit({ type: 'skill', skill: 'yuan_wind' })).toContainEqual({ t: 'scribe', who: 'yuan', skill: 'yuan_wind' });
+    runOut(mist);
+    expect(mist.outcome).toBe('win');
+    expect(mist.round).toBe(1);
+
+    const wild = new Battle(GAME_DATA.encounters.w_ibex, fixed(0.5), GAME_DATA, [lv('yuan', 16, ['yuan_wind'])], { areaLevel: 16 });
+    turnOf(wild, 'yuan');
+    wild.submit({ type: 'skill', skill: 'yuan_wind' });
+    expect(wild.outcome).toBe('fled');
+    const tower = new Battle(GAME_DATA.encounters.c11_tower, fixed(0.5), GAME_DATA, [lv('yuan', 16, ['yuan_wind'])], { areaLevel: 17 });
+    expect(tower.skillCheck(tower.byId('yuan'), 'yuan_wind').ok).toBe(false);
+  });
+
+  it('계약서(북쪽 망루): 4라운드가 끝나면 레크 「계약서.」 — 추적대가 물러가 이긴다', () => {
+    const b = new Battle(GAME_DATA.encounters.c11_tower, fixed(0.5), GAME_DATA, [lv('kelly', 16, []), lv('bart', 16, [])], { areaLevel: 17 });
+    tough(b);
+    const ev = runOut(b);
+    expect(ev).toContainEqual({ t: 'withdraw', by: 'lek' });
+    expect(b.outcome).toBe('win');
+    expect(b.round).toBe(4);
+  });
+
+  it('쓸만하네(틈): 남색 코트가 쓰러지면 남은 탈영병이 무기를 내려놓는다. 린이 일행에 있으면 7라운드가 끝날 때 돌담이 대답한다', () => {
+    const enc = GAME_DATA.encounters.c12_gap;
+    const leader = new Battle(enc, fixed(0.5), GAME_DATA, [lv('kelly', 18, [])], { areaLevel: 18 });
+    tough(leader);
+    const coat = leader.enemies.find((e) => e.defId === 'navy_coat')!;
+    coat.hp = 1;
+    turnOf(leader, 'kelly');
+    const ev = leader.submit({ type: 'attack', target: coat.id });
+    expect(ev).toContainEqual({ t: 'surrender', who: coat.id });
+    expect(leader.outcome).toBe('win');
+
+    const wall = new Battle(enc, fixed(0.5), GAME_DATA, [lv('kelly', 18, []), lv('gosh', 18, [])], { areaLevel: 18, bench: [lv('rin', 18, [])] });
+    tough(wall);
+    expect(runOut(wall)).toContainEqual({ t: 'withdraw', by: 'wall' });
+    expect(wall.outcome).toBe('win');
+    expect(wall.round).toBe(enc.withdraw!.rounds);
+
+    const noRin = new Battle(enc, fixed(0.5), GAME_DATA, [lv('kelly', 18, []), lv('gosh', 18, [])], { areaLevel: 18 });
+    tough(noRin);
+    expect(runOut(noRin, enc.withdraw!.rounds + 1).some((e) => e.t === 'withdraw')).toBe(false);
+  });
+
+  it('산 용병(호른 가르)은 동행으로 함께 싸우고, 틈막이로 적의 공격을 끌어온다', () => {
+    const enc = GAME_DATA.encounters.c12_night;
+    const b = new Battle(enc, fixed(0.5), GAME_DATA, [lv('kelly', 17, [])], { areaLevel: 18, guest: enc.hire!.guest });
+    const horn = b.allies.find((a) => a.defId === 'horn')!;
+    expect(horn.guest).toBe(true);
+    expect(b.findStatus(horn, 'holdGap')).toBeDefined();
+    expect(new Battle(enc, fixed(0.5), GAME_DATA, [lv('kelly', 17, [])], { areaLevel: 18 }).allies).toEqual([]);
+  });
+});
+
 describe('완주', () => {
   it('데이터가 부르는 그림 키(적·배경·동행·수레·동료·요괴·변신)는 모두 img/manifest.json 에 있다', () => {
     const keys = new Set(Object.keys(manifest.images));
     const need = [
       ...Object.values(GAME_DATA.enemies).map((e) => e.sprite),
-      ...Object.values(GAME_DATA.encounters).flatMap((e) => [e.bg, e.guest?.sprite, e.escort?.sprite]),
+      ...Object.values(GAME_DATA.encounters).flatMap((e) => [e.bg, e.guest?.sprite, e.escort?.sprite, e.hire?.guest.sprite]),
       ...Object.values(GAME_DATA.characters).map((c) => c.sprite),
       ...Object.values(GAME_DATA.skills).flatMap((s) => (s.summon ? [`summon.${s.summon}`] : [])),
       ...Object.values(GAME_DATA.statuses).flatMap((s) => (s.form ? [s.form] : [])),
@@ -1122,6 +1235,8 @@ describe('완주', () => {
           }
         }
         const outcomes = enc.rout ? ['routed', 'lose'] : enc.escort || enc.swamp ? ['win', 'lose', 'failed'] : ['win', 'lose'];
+        // 유안의 바람의 길잡이는 도망칠 수 있는 전투에서 확정으로 도망친다.
+        if (!enc.noEscape) outcomes.push('fled');
         expect(outcomes).toContain(b.outcome);
         for (const c of [...b.members, ...b.enemies]) expect(c.hp).toBeGreaterThanOrEqual(0);
       }

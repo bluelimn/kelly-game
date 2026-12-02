@@ -43,5 +43,12 @@
   "netNeedle": { "name": "그물 바늘", "desc": "술력 +4. 소아레 공방. 매듭 이천사백열둘 — 오벨이 끼면 술력 +4 더.", "price": 70, "sell": 35, "kind": "equipment", "slot": "accessory", "stats": { "mag": 4 }, "fits": { "obel": { "mag": 4 } } },
   "alderLadle": { "name": "늪오리나무 국자", "desc": "HP +12. 모라의 젊은이가 준 국자. 손잡이 끝에 목이 짧은 새 — 켈리가 쥐어도 부러지지 않는다(켈리가 끼면 공격 +3·방어 +3 더). 팔 수 없다.", "price": 0, "kind": "equipment", "slot": "accessory", "stats": { "hp": 12 }, "fits": { "kelly": { "atk": 3, "def": 3 } } },
   "greyCloth": { "name": "회색 천", "desc": "조사대가 코와 입을 감던 천. 깃발도 계급장도 없는 사람들의 것. 시장에 판다.", "price": 0, "sell": 10, "kind": "material" },
-  "boltBundle": { "name": "쇠살 묶음", "desc": "조사대 쇠뇌의 쇠살. 촉이 곱다. 시장에 판다.", "price": 0, "sell": 7, "kind": "material" }
+  "boltBundle": { "name": "쇠살 묶음", "desc": "조사대 쇠뇌의 쇠살. 촉이 곱다. 시장에 판다.", "price": 0, "sell": 7, "kind": "material" },
+
+  "paper": { "name": "부적 종이", "desc": "유안이 부적을 쓰는 종이. 사면 유안의 부적 종이가 채워진다(최대 10).", "price": 4, "kind": "supply", "supply": { "member": "yuan", "resource": "paper", "amount": 1 } },
+  "dranSpear": { "name": "드란 창", "desc": "공격 +17. 드란 무구간. 계약서에 적힌 만큼만 찌르는 창.", "price": 150, "sell": 75, "kind": "equipment", "slot": "weapon", "stats": { "atk": 17 }, "notFor": ["kelly", "rin", "obel", "nika", "yuan"] },
+  "inkBrush": { "name": "산채 서기의 붓", "desc": "술력 +15. 드란 무구간. 산채 서기가 쓰던 굵은 붓 — 유안이 들면 술력 +4 더.", "price": 150, "sell": 75, "kind": "equipment", "slot": "weapon", "stats": { "mag": 15 }, "notFor": ["kelly"], "fits": { "yuan": { "mag": 4 } } },
+  "furMantle": { "name": "모피 어깨걸이", "desc": "방어 +10, HP +35. 드란 무구간. 용병들이 산을 넘을 때 두르는 것.", "price": 140, "sell": 70, "kind": "equipment", "slot": "armor", "stats": { "def": 10, "hp": 35 } },
+  "talismanPouch": { "name": "주홍 부적 주머니", "desc": "술력 +4. 드란 무구간. 주홍 실로 꿰맨 주머니 — 유안이 끼면 속도 +3 더.", "price": 90, "sell": 45, "kind": "equipment", "slot": "accessory", "stats": { "mag": 4 }, "fits": { "yuan": { "spd": 3 } } },
+  "ingaKnot": { "name": "잉가의 매듭 주머니", "desc": "HP +40. 드란 무구간. 다시 똑같이 묶을 수 있는 매듭 — 바르트가 끼면 방어 +4 더.", "price": 90, "sell": 45, "kind": "equipment", "slot": "accessory", "stats": { "hp": 40 }, "fits": { "bart": { "def": 4 } } }
 }

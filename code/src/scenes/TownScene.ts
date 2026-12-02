@@ -3,10 +3,20 @@ import { GAME_DATA } from '../battle/data';
 import { COLORS, GAME_WIDTH } from '../config';
 import {
   acceptQuest,
+  BARLEY,
+  barleyTown,
   buy,
   camp,
   campHint,
+  canPay,
   canTurnIn,
+  exchange,
+  facilityOpen,
+  flail,
+  flailCheck,
+  FLAIL,
+  formatBarley,
+  formatPrice,
   craft,
   craftRoom,
   ECONOMY,
@@ -26,10 +36,12 @@ import {
   staffRepairPrice,
   rest,
   sell,
+  sellPrice,
   turnIn,
+  work,
   type Result,
 } from '../game/journey';
-import { hpOf, inFront, isJoined, joinedIds, loadSave, maxHpOf, MAX_FRONT, memberSprite, resourceOf, storeSave, townWalkers, walkSprite, type SaveData } from '../game/progress';
+import { hpOf, inFront, isJoined, joinedIds, loadSave, maxHpOf, MAX_FRONT, memberSprite, resourceMax, resourceOf, storeSave, townWalkers, walkSprite, type SaveData } from '../game/progress';
 import { WORLD, type Facility } from '../game/world';
 import { takeScene } from '../game/story';
 import { arriveEffects, interludeKey } from '../game/chapter';
@@ -39,6 +51,7 @@ import { playLines } from '../ui/dialogue';
 import { josa } from '../ui/josa';
 import { bannedText, fitText, statText } from '../ui/gear';
 import { drawJourneyBar, drawJourneyNav } from '../ui/journey';
+import { playFlail } from '../ui/flail';
 import { playLaundry } from '../ui/laundry';
 import { addPanel } from '../ui/panel';
 import { addText } from '../ui/text';
@@ -53,6 +66,9 @@ const FACILITY_NAMES: Record<Facility, string> = {
   gamble: '도박장',
   craft: '조합대(바르트)',
   laundry: '빨래터',
+  field: '밭일',
+  flail: '탈곡 마당',
+  broker: '중개인',
 };
 
 const SLOT_NAMES = { weapon: '무기', armor: '옷', accessory: '장신구' } as const;
@@ -67,6 +83,9 @@ const SIGN_NAMES: Record<Facility, string> = {
   gamble: '도박장',
   craft: '조합대',
   laundry: '빨래터',
+  field: '밭일',
+  flail: '탈곡',
+  broker: '중개인',
 };
 const SIGN_COLOR = '#f2e4c4';
 
@@ -211,6 +230,16 @@ export class TownScene extends Phaser.Scene {
 
   // ───────── 거리 ─────────
 
+  /** 지금 열린 시설(할름의 중개인은 두 장의 계약서 뒤에) */
+  private facilities(): Facility[] {
+    return WORLD.towns[this.townId].facilities.filter((f) => facilityOpen(this.save, this.townId, f));
+  }
+
+  /** 이 마을의 값 글자(할름은 보리) */
+  private price(n: number): string {
+    return formatPrice(this.townId, n);
+  }
+
   private doorX(f: Facility): number {
     return WORLD.towns[this.townId].street.doors[f] ?? WORLD.towns[this.townId].street.gate;
   }
@@ -230,7 +259,7 @@ export class TownScene extends Phaser.Scene {
     const ground = this.add.zone(0, STREET.top, st.width, STREET.bottom - STREET.top).setOrigin(0).setInteractive();
     ground.on('pointerup', (p: Phaser.Input.Pointer) => this.tapStreet(p.worldX + this.scroll));
     R.add(ground);
-    for (const f of town.facilities) {
+    for (const f of this.facilities()) {
       const x = this.doorX(f);
       const zone = this.add.zone(x, STREET.doorZoneY, 96, 112).setInteractive({ useHandCursor: true });
       zone.on('pointerup', () => this.walkTo(x, f));
@@ -279,7 +308,7 @@ export class TownScene extends Phaser.Scene {
   private nearestDoor(x: number): Facility | null {
     let best: Facility | null = null;
     let dist: number = STREET.near;
-    for (const f of WORLD.towns[this.townId].facilities) {
+    for (const f of this.facilities()) {
       const d = Math.abs(this.doorX(f) - x);
       if (d < dist) {
         best = f;
@@ -379,7 +408,6 @@ export class TownScene extends Phaser.Scene {
   private redraw(): void {
     this.layer.removeAll(true);
     const L = this.layer;
-    const town = WORLD.towns[this.townId];
     drawJourneyBar(this, this.save, L);
 
     if (this.mode === 'street' || this.mode === 'leaving') {
@@ -393,10 +421,11 @@ export class TownScene extends Phaser.Scene {
     // 바로 가기: 거리를 어둡게 덮고(눌리지 않게) 왼쪽에 시설 단추 — 고르면 걷지 않고 그 시설에 들어간다.
     L.add(this.add.rectangle(0, 32, GAME_WIDTH, 218, 0x0d0f1a, this.mode === 'quick' ? 0.35 : 0.5).setOrigin(0).setInteractive());
     if (this.mode === 'quick') {
-      town.facilities.forEach((f, i) =>
+      const open = this.facilities();
+      open.forEach((f, i) =>
         L.add(addButton(this, 54, 44 + i * 21, this.facilityName(f), () => this.open(f), { width: 96, height: 18, size: 'small' })),
       );
-      const below = 44 + town.facilities.length * 21 + 6;
+      const below = 44 + open.length * 21 + 6;
       L.add(addButton(this, 54, below, '◀ 거리로', () => this.toStreet(), { width: 96, height: 18, size: 'small' }));
       L.add(addButton(this, 54, below + 21, '마을 나가기 ▶', () => this.leave(), { width: 96, height: 18, size: 'small' }));
       L.add(addText(this, 110, 44, '◀ 갈 곳을 고른다 — 걷지 않고 바로 들어간다', { size: 'small', color: COLORS.silver }));
@@ -431,6 +460,15 @@ export class TownScene extends Phaser.Scene {
         break;
       case 'laundry':
         this.drawLaundry();
+        break;
+      case 'field':
+        this.drawField();
+        break;
+      case 'flail':
+        this.drawFlail();
+        break;
+      case 'broker':
+        this.drawBroker();
         break;
     }
     if (this.note) L.add(addText(this, 116, 226, this.note, { size: 'small', color: COLORS.accent }).setWordWrapWidth(352, true));
@@ -492,13 +530,14 @@ export class TownScene extends Phaser.Scene {
     const town = WORLD.towns[this.townId];
     const rin = inFront(this.save, 'rin');
     const rinNote = isJoined(this.save, 'rin') ? (rin ? '린이 인사해서 1할 싸다' : '린이 함께 오면 1할 싸다') : undefined;
-    this.title('잡화점 · 시장', rinNote);
+    const barley = barleyTown(this.townId) ? `값은 보리 — 가진 보리 ${this.save.journey.barley}되` : '';
+    this.title(this.facilityName('shop'), [barley, rinNote].filter(Boolean).join(' · ') || undefined);
     this.layer.add(addButton(this, 140, 60, '사기', () => ((this.shopTab = 'buy'), this.redraw()), { width: 56, height: 14, size: 'small', highlight: this.shopTab === 'buy' }));
     this.layer.add(addButton(this, 200, 60, '팔기', () => ((this.shopTab = 'sell'), this.redraw()), { width: 56, height: 14, size: 'small', highlight: this.shopTab === 'sell' }));
     if (this.shopTab === 'buy') {
       town.shop.filter((id) => itemVisible(this.save, id)).forEach((id, i) => {
         const def = GAME_DATA.items[id];
-        this.row(i, `${def.name} — ${this.have(id)}`, formatMoney(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다`), { y0: 80 });
+        this.row(i, `${def.name} — ${this.have(id)}`, this.price(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다`), { y0: 80 });
       });
       return;
     }
@@ -506,7 +545,7 @@ export class TownScene extends Phaser.Scene {
     if (!goods.length) this.layer.add(addText(this, 116, 80, '팔 것이 없다 — 가죽·엄니·고철·약초는 시장에서 산다', { size: 'small', color: COLORS.dim }));
     goods.slice(0, 9).forEach(([id, n], i) => {
       const def = GAME_DATA.items[id];
-      this.row(i, `${def.name} ×${n}`, `${formatMoney(def.sell!)}에 팔기`, () => this.done(sell(this.save, id), `${josa(def.name, '을')} 팔았다`), { y0: 80 });
+      this.row(i, `${def.name} ×${n}`, `${this.price(sellPrice(id, this.townId))}에 팔기`, () => this.done(sell(this.save, id, this.townId), `${josa(def.name, '을')} 팔았다`), { y0: 80 });
     });
   }
 
@@ -535,7 +574,7 @@ export class TownScene extends Phaser.Scene {
 
   private drawSmith(): void {
     const town = WORLD.towns[this.townId];
-    this.title(this.facilityName('smith'), '장착: 가방 또는 「동료 · 술법」 → 장비');
+    this.title(this.facilityName('smith'), barleyTown(this.townId) ? `값은 보리 — 가진 보리 ${this.save.journey.barley}되` : '장착: 가방 또는 「동료 · 술법」 → 장비');
     const repairPrice = staffRepairPrice(this.townId);
     const repair = repairPrice !== null;
     // 줄이 10개를 넘으면 촘촘히(아래 알림 줄과 겹치지 않게)
@@ -543,12 +582,12 @@ export class TownScene extends Phaser.Scene {
     const fit = rows > 10 ? { y0: 61, step: 15 } : {};
     if (repair) {
       const staff = resourceOf(this.save, 'kelly', 'staff');
-      this.row(0, `지팡이 수리 — 지금 ${staff}/100${staff === 0 ? ' (금이 갔다)' : ''}`, formatMoney(repairPrice), () => this.done(repairStaff(this.save, this.townId), '지팡이를 고쳤다 — 금도 메웠다'), fit);
+      this.row(0, `지팡이 수리 — 지금 ${staff}/${resourceMax(this.save, 'kelly', 'staff')}${staff === 0 ? ' (금이 갔다)' : ''}`, this.price(repairPrice), () => this.done(repairStaff(this.save, this.townId), '지팡이를 고쳤다 — 금도 메웠다'), fit);
     }
     (town.smith ?? []).forEach((id, i) => {
       const def = GAME_DATA.items[id];
       const extra = [fitText(id), bannedText(id) && `(${bannedText(id)})`].filter((s) => s).join(' ');
-      this.row(i + (repair ? 1 : 0), `[${SLOT_NAMES[def.slot!]}] ${def.name} — ${statText(def.stats)}${extra ? ` ${extra}` : ''}`, formatMoney(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다 — 가방에서 바로 입힐 수 있다`), fit);
+      this.row(i + (repair ? 1 : 0), `[${SLOT_NAMES[def.slot!]}] ${def.name} — ${statText(def.stats)}${extra ? ` ${extra}` : ''}`, this.price(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다 — 가방에서 바로 입힐 수 있다`), fit);
     });
   }
 
@@ -562,10 +601,11 @@ export class TownScene extends Phaser.Scene {
 
   private drawInn(): void {
     const town = WORLD.towns[this.townId];
-    this.title(this.facilityName('inn'), `1박 ${formatMoney(town.innPrice)}`);
-    this.row(0, '묵는다 — 전원 HP 가득, 피로·침식 0, 하루가 지나고 걸음이 다시 찬다', formatMoney(town.innPrice), () => this.done(rest(this.save, this.townId, Math.random)));
-    const broke = this.save.journey.money < town.innPrice;
-    this.row(1, `성 밖 노숙 — 돈이 모자랄 때만. ${campHint(this.save)}, 하루가 지난다`, broke ? '노숙' : '돈이 있다', () => this.done(camp(this.save, Math.random)), { disabled: !broke });
+    this.title(this.facilityName('inn'), `1박 ${this.price(town.innPrice)}`);
+    this.row(0, '묵는다 — 전원 HP 가득, 피로·침식 0, 하루가 지나고 걸음이 다시 찬다', this.price(town.innPrice), () => this.done(rest(this.save, this.townId, Math.random)));
+    const broke = !canPay(this.save, this.townId, town.innPrice);
+    const money = barleyTown(this.townId) ? '보리' : '돈';
+    this.row(1, `성 밖 노숙 — ${money}가 모자랄 때만. ${campHint(this.save)}, 하루가 지난다`, broke ? '노숙' : `${money}가 있다`, () => this.done(camp(this.save, Math.random)), { disabled: !broke });
     this.drawBodies(101);
   }
 
@@ -588,13 +628,13 @@ export class TownScene extends Phaser.Scene {
 
   private drawBoard(): void {
     const j = this.save.journey;
-    const obelNote = isJoined(this.save, 'obel') ? ' · 오벨 출전 시 보수 +20%' : '';
+    const obelNote = isJoined(this.save, 'obel') && !barleyTown(this.townId) ? ' · 오벨 출전 시 보수 +20%' : '';
     this.title(this.facilityName('board'), `받은 의뢰 ${Object.keys(j.quests).length}/${ECONOMY.maxQuests}${obelNote}`);
     const quests = questsOfTown(this.townId, this.save);
     quests.forEach((id, i) => {
       const q = WORLD.quests[id];
       const st = j.quests[id];
-      const reward = [q.reward.money ? formatMoney(q.reward.money) : '', q.reward.food ? `식량 ${q.reward.food}` : '', ...Object.entries(q.reward.items ?? {}).map(([it, n]) => `${GAME_DATA.items[it].name} ${n}`)]
+      const reward = [q.reward.money ? formatMoney(q.reward.money) : '', q.reward.barley ? formatBarley(q.reward.barley) : '', q.reward.food ? `식량 ${q.reward.food}` : '', ...Object.entries(q.reward.items ?? {}).map(([it, n]) => `${GAME_DATA.items[it].name} ${n}`)]
         .filter((s) => s)
         .join(' · ');
       let state: string;
@@ -689,6 +729,63 @@ export class TownScene extends Phaser.Scene {
         disabled: !check.ok,
         onDisabledTap: () => this.done(check),
       }),
+    );
+  }
+
+  /** 계단밭 일(할름): 하루 일하고 보리. */
+  private drawField(): void {
+    const j = this.save.journey;
+    this.title(this.facilityName('field'), `가진 보리 ${j.barley}되`);
+    this.row(0, '하루 보리를 거둔다 (하루가 지난다)', formatBarley(BARLEY.field), () => this.done(work(this.save, this.townId, Math.random)));
+    this.layer.add(
+      addText(this, 116, 90, '젊은이들이 용병으로 나가 보리 벨 손이 없다. 「여섯이면 손이 여섯이오.」\n끼니는 잉가네가 낸다(식량이 들지 않는다). HP는 오르지 않는다 — 쉬려면 잉가네에 묵는다. 오래 머물수록 산 밖 길의 추적대가 잦아진다.', {
+        size: 'small',
+        color: COLORS.dim,
+      }).setWordWrapWidth(352, true),
+    );
+  }
+
+  /** 잉가네 마당(할름): 도리깨 탈곡 — 하루 한 번 보리. */
+  private drawFlail(): void {
+    this.title(this.facilityName('flail'), `가진 보리 ${this.save.journey.barley}되`);
+    const lines = [
+      `힘 눈금 1~6. 바늘이 1~2(살살)에 있을 때 내리치면 이삭이 떨어진다 — 한 번 ${formatBarley(FLAIL.pay)}, 셋 다면 +${FLAIL.allBonus}되.`,
+      '3~4는 낟알째 가루(「그건 방아야」), 5~6은 끈이 끊어져 막대가 돌담 너머로 — 그날 탈곡 끝.',
+      laundryLearned(this.save) ? '빨래터에서 「살짝」을 익힌 손 — 바늘이 아래쪽에 더 머문다.' : '빨래터에서 「살짝」을 익히면 바늘이 아래쪽에 더 머문다.',
+    ];
+    lines.forEach((t, i) => this.layer.add(addText(this, 116, 62 + i * 26, t, { size: 'small', color: i === 2 ? COLORS.dim : COLORS.silver }).setWordWrapWidth(352, true)));
+    const check = flailCheck(this.save);
+    this.layer.add(
+      addButton(this, 290, 158, check.ok ? '도리깨를 든다' : '오늘 탈곡은 끝났다', () => void this.doFlail(), {
+        width: 180,
+        height: 22,
+        highlight: check.ok,
+        disabled: !check.ok,
+        onDisabledTap: () => this.done(check),
+      }),
+    );
+  }
+
+  private async doFlail(): Promise<void> {
+    const check = flailCheck(this.save);
+    if (!check.ok) return this.done(check);
+    const hits = await playFlail(this, { learned: laundryLearned(this.save) });
+    if (!hits || !this.scene.isActive()) return;
+    this.done(flail(this.save, hits));
+  }
+
+  /** 타르실 중개인(할름 — 두 장의 계약서 뒤): 돈을 보리로 바꿔 준다(나쁜 시세). */
+  private drawBroker(): void {
+    const j = this.save.journey;
+    this.title(this.facilityName('broker'), `돈 ${formatMoney(j.money)} · 보리 ${j.barley}되`);
+    [1, 5, 10].forEach((n, i) =>
+      this.row(i, `보리 ${n}되로 바꾼다`, formatMoney(n * BARLEY.broker), () => this.done(exchange(this.save, this.townId, n)), { disabled: j.money < n * BARLEY.broker }),
+    );
+    this.layer.add(
+      addText(this, 116, 124, `「키엔 뒤로 보리값이 올랐습니다.」 — ${formatMoney(BARLEY.broker)}에 1되(할름의 값으로는 ${formatMoney(BARLEY.rate)}어치). 산에서는 돈을 받지 않는다.`, {
+        size: 'small',
+        color: COLORS.dim,
+      }).setWordWrapWidth(352, true),
     );
   }
 

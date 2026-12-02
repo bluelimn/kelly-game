@@ -47,7 +47,9 @@ describe('여정 이야기', () => {
     for (const id of Object.keys(GAME_DATA.characters)) expect(images[`portrait.${id}`], id).toBeDefined();
     for (const id of Object.keys(GAME_DATA.characters)) expect(images[walkSprite(save, id)], id).toBeDefined();
     // 동료가 아닌데 초상화가 있는 사람(7·8장 실베인 사람들 포함)
-    for (const name of ['가브릴', '비앙카', '오나', '하벨', '모라의 외는 이', '숲지기']) expect(images[portraitKey(name)!], name).toBeDefined();
+    for (const name of ['가브릴', '비앙카', '오나', '하벨', '모라의 외는 이', '숲지기', '잉가', '레크', '그렌', '호른', '망루 노인', '남색 코트', '중개인', '보른', '케이']) {
+      expect(images[portraitKey(name)!], name).toBeDefined();
+    }
   });
 
   it('막간: 새 저장본은 지나온 막간이 없고, 막간이 생기기 전의 저장본은 이미 지나간 막간을 본 것으로 친다(뒤늦게 나오지 않는다)', () => {
@@ -120,10 +122,14 @@ describe('여정 이야기', () => {
       if (n.story) keys.add(`story.${id}.before`).add(`story.${id}.after`);
       // 들보 받치기(구덩이): 다 받쳤을 때 · 어긋났을 때 · 포위
       if (n.beam) keys.add(`story.${id}.saved`).add(`story.${id}.helped`).add(`story.${id}.surround`);
+      // 용병 고르기(굽이의 밤): 산다고 하면 나오는 대화
+      if (n.hire) keys.add(`story.${id}.hire`);
       // 접경의 몫: 켈리의 「때리는 거요?」, 니카의 몫을 진 동료마다 한 마디, 걸쭉해진 죽
       if (n.task === 'share') {
         keys.add('share.kelly.hit').add('share.done');
-        for (const c of Object.keys(GAME_DATA.characters)) if (c !== 'nika') keys.add(`share.cover.${c}`);
+        // 몫 칸의 장까지 합류하는 동료만(유안은 11장에서 만난다)
+        const joinAt = (c: string) => Object.values(nodes).find((m) => [m.onArrive, m.onBefore, m.onWin].some((e) => e?.join?.includes(c)))?.chapter ?? 0;
+        for (const c of Object.keys(GAME_DATA.characters)) if (c !== 'nika' && joinAt(c) <= (n.chapter ?? 0)) keys.add(`share.cover.${c}`);
       }
     }
     for (const [id, q] of Object.entries(WORLD.quests)) {

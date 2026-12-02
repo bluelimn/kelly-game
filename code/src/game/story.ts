@@ -33,6 +33,15 @@ const NPC_PORTRAITS: Record<string, string> = {
   사냥꾼: 'hunter',
   지휘자: 'survey_chief',
   '회색 외투': 'grey_coat',
+  잉가: 'inga',
+  레크: 'lek',
+  그렌: 'gren',
+  호른: 'horn',
+  '망루 노인': 'tower_elder',
+  '남색 코트': 'navy_coat',
+  중개인: 'broker',
+  보른: 'born',
+  케이: 'kei',
 };
 
 /** "kelly:smile" → 말하는 사람 id 와 표정 칸 */

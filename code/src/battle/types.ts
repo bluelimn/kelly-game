@@ -47,6 +47,8 @@ export interface StatusDef {
   sealSkill?: boolean;
   /** 나눠 질 수 없는 청구서 */
   noShare?: boolean;
+  /** 차례를 건너뛰게 하는 상태(넘어짐·포박 등)를 받지 않는다 — 유안의 잠들지 않는 눈 */
+  steady?: boolean;
   /** 겹쳐 걸린다(최대 단계). 능력치 배율이 단계만큼 곱해진다 */
   stackable?: number;
   /** 소리가 흩어졌다 — 적은 「기술」을 쓸 수 없고, 준비하던 기술도 끊긴다 */
@@ -92,8 +94,8 @@ export interface StrikeDef {
 }
 
 export interface SkillEffect {
-  /** unwrap = 천에 감긴 지팡이를 푼다(흔한 막대기 전투에서만 생기는 「천 풀기」) */
-  type: 'damage' | 'status' | 'heal' | 'barrier' | 'resupply' | 'pacify' | 'scheduled' | 'field' | 'ironEat' | 'unwrap' | 'call' | 'bank';
+  /** unwrap = 천에 감긴 지팡이를 푼다(흔한 막대기 전투에서만 생기는 「천 풀기」) · flee = 확정으로 도망친다(유안의 바람의 길잡이) */
+  type: 'damage' | 'status' | 'heal' | 'barrier' | 'resupply' | 'pacify' | 'scheduled' | 'field' | 'ironEat' | 'unwrap' | 'call' | 'bank' | 'flee';
   stat?: 'atk' | 'mag';
   power?: Scalable;
   hits?: number;
@@ -159,6 +161,17 @@ export interface SkillCost {
   food?: number;
   /** 고슈의 침식(늘어난다) */
   erosion?: number;
+  /** 유안의 부적 종이. 모자라면 쓸 수 없다 */
+  paper?: number;
+}
+
+/**
+ * 유안의 부적: 오자 확률(misfire)로 이름과 다른 것(alt)이 나온다 — 유안은 쓴 대로 읽고, 부적은 쓰인 대로 발동한다.
+ * alt.target: randomAlly = 출전 동료 하나(무작위). sleepless = 전투가 끝나면 출전 동료 전원 피로 +1(잠들지 않는 눈).
+ */
+export interface TalismanDef {
+  misfire: number;
+  alt?: { name: string; target: SkillDef['target'] | 'randomAlly'; effect: SkillEffect; sleepless?: boolean };
 }
 
 export interface SkillDef {
@@ -191,6 +204,8 @@ export interface SkillDef {
   elements?: Element[];
   /** 지팡이 술법을 막는 상태(천에 감김 · 후반동)에서도 쓸 수 있다 — 천 풀기 · 보고 · 다시 줍기 */
   free?: boolean;
+  /** 유안의 부적(오자) */
+  talisman?: TalismanDef;
 }
 
 export interface CharacterDef {
@@ -277,6 +292,8 @@ export interface BattleOptions {
   areaLevel?: number;
   /** 숲지기에게 들은 「어귀의 말」 — 나눠 진 몫이 1라운드 늦게 오고, 동료가 덜 거절한다 */
   shareBear?: boolean;
+  /** 이 전투에 함께하는 동행(산 용병 — 호른 가르). 조우의 guest 보다 앞선다 */
+  guest?: GuestDef;
 }
 
 /** 가방의 물건: 소모품·재료·보급·장비 */
@@ -376,6 +393,8 @@ export interface EnemyDef {
   breakOnly?: boolean;
   /** 버팀이 다 빠지면 멈춘다(조사대 외골격 — 멈춘 쇠). ▲ 상성으로 치면 버팀 2칸 */
   stopOnBreak?: boolean;
+  /** 궁지: HP가 절반 아래면 주는 피해가 이만큼(굶은 탈영병 — 「…배고파」) */
+  desperate?: number;
   actions: EnemyAction[];
 }
 
@@ -389,6 +408,8 @@ export interface GuestDef {
   def: number;
   spd: number;
   strongVs?: Kind[];
+  /** 처음부터 걸린 상태(호른 가르 — 틈막이: 적의 공격을 끌어온다) */
+  startStatus?: string[];
 }
 
 /** 목표형 전투에서 지켜야 하는 것(난민 수레 등). 움직이지 않고, 쓰러지면 실패. */
@@ -459,12 +480,23 @@ export interface EncounterDef {
   wolfHowl?: number;
   /** 이 동료가 강화(눈금 술법)를 쓰지 않고 이기면 상처가 하루 더 아물고, 쓰면 피로 +2(지금은 안 써) */
   restraint?: string;
+  /**
+   * 물러감: rounds 라운드가 끝나면 남은 적이 모두 물러간다(이긴다). by = 누가 물러가게 하나(lek 「계약서.」 · wall 돌담).
+   * needs 동료가 일행에 있어야(출전 · 대기 상관없이) 일어난다.
+   */
+  withdraw?: { rounds: number; by: string; needs?: string };
+  /** 이 적(우두머리)이 쓰러지거나 묶이면 남은 적이 무기를 내려놓는다(이긴다) */
+  surrender?: string;
+  /** 살 수 있는 용병(굽이의 밤 · 틈 — 호른 가르): 사면 동행으로 함께 싸운다. barley = 값(보리 되) */
+  hire?: { id: string; barley: number; guest: GuestDef };
 }
 
 /** 빠져나가는 전투(기록에 없는): rounds 라운드를 버티면 빠져나간다. skill(서기)을 쓰면 그 라운드가 끝날 때 빠져나간다. */
 export interface EscapeDef {
   rounds: number;
   skill?: string;
+  /** 빠져나온 뒤 결과 화면의 한 줄(없으면 「빠져나왔다 — 숲 가장자리를 따라 하류로」) */
+  note?: string;
 }
 
 /**
@@ -665,7 +697,11 @@ export type BattleEvent =
   /** 빠져나갔다(기록에 없는): 라운드를 버텼거나(rounds) 서기가 적는 동안(scribe) */
   | { t: 'escape'; by: 'rounds' | 'scribe' }
   /** 서기가 「본 것을 적어라」 — 적이 이번 라운드 남은 행동을 잃는다 */
-  | { t: 'scribe'; who: string }
+  | { t: 'scribe'; who: string; skill?: string }
+  | { t: 'misfire'; who: string; name: string; alt: string }
+  | { t: 'gate'; who: string }
+  | { t: 'withdraw'; by: string }
+  | { t: 'surrender'; who: string }
   /** 고슈 「…내가」: 늑대가 되어 적을 숲으로 끌고 간다(돌아오지 않는다) / 끌려갔던 적이 돌아왔다 */
   | { t: 'lure'; who: string; enemies: string[]; back: number }
   | { t: 'return'; who: string[] }

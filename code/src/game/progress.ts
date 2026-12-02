@@ -77,7 +77,7 @@ export interface JourneyState {
   seen: string[];
   /** 오늘 걸은 칸(하루 4칸 + 강행군 1칸) */
   steps: number;
-  /** 지금 장: 0 프롤로그 · 1 먹는 법 · 2 폐허의 사람 · 3 타르실 · 4 로엔 · 5 젖은 길 · 6 하렐 가도 · 7 흔한 막대기 · 8 스물세 번째 회의 · 9 회색이 도는 땅 · 10 청구서 · 11 이야기 끝 */
+  /** 지금 장: 0 프롤로그 · 1 먹는 법 · 2 폐허의 사람 · 3 타르실 · 4 로엔 · 5 젖은 길 · 6 하렐 가도 · 7 흔한 막대기 · 8 스물세 번째 회의 · 9 회색이 도는 땅 · 10 청구서 · 11 사람을 받는 값 · 12 쓸만하네 · 13 이야기 끝 */
   chapter: number;
   /** 합류한 동료(이 동료만 편성·대기석에 든다) */
   joined: string[];
@@ -93,6 +93,16 @@ export interface JourneyState {
   laundryDay: number;
   /** 빨래터에서 깨끗이 빤 홑이불 수(쌓이면 「살짝」을 익힌다) */
   laundryClean: number;
+  /** 보리(되) — 할름(드란)의 값. 돈과 따로 센다 */
+  barley: number;
+  /** 산 용병(조우 hire id — 호른 가르) */
+  hired: string[];
+  /** 자플랜 추적대가 산 밖 길을 돌기 시작한 날(북쪽 망루를 이긴 날, 0 = 아직) */
+  pursuitDay: number;
+  /** 잉가네 마당에서 마지막으로 탈곡한 날 — 하루 한 번 */
+  flailDay: number;
+  /** 유안이 잃은 것(장부 유안 칸 — 최근 것부터 열둘까지) */
+  lost: string[];
 }
 
 export interface SaveData {
@@ -131,7 +141,7 @@ export const VETERAN = { chapter: 6, node: 'roen', money: 200, food: 6, items: {
 const AFTER_TRIAL_CHAPTER = 7;
 
 /** 이야기로 배우는 술법: 레벨과 상관없이 이 열쇠가 있어야(또는 이 조건이어야) 익힌다. */
-const STORY_SKILLS: Record<string, string> = { kelly_blast: 'blast' };
+const STORY_SKILLS: Record<string, string> = { kelly_blast: 'blast', yuan_door: 'gate' };
 /**
  * 바르트를 만나기 전(프롤로그·1장)의 켈리는 전선에서 배운 「폭파」 하나만 쓴다.
  * 바르트를 만나면 폭파는 버리고, 레벨로 익힌 강화 술법(실제 술법)을 쓴다.
@@ -211,6 +221,11 @@ function newJourney(): JourneyState {
     gambleWins: 0,
     laundryDay: 0,
     laundryClean: 0,
+    barley: 0,
+    hired: [],
+    pursuitDay: 0,
+    flailDay: 0,
+    lost: [],
   };
 }
 
@@ -265,7 +280,15 @@ function scenesBefore(chapter: number): string[] {
   return keys;
 }
 
-/** 최종장 직전까지 온 일행: 여섯이 모두 합류했고, 나눠 지기·쇠먹이를 배웠다. */
+/** 이 동료가 이야기로 합류하는 장(지도 칸의 합류 효과 — 없으면 처음부터 · 켈리) */
+function joinChapter(id: string): number {
+  for (const n of Object.values(WORLD.map.nodes)) {
+    if (n.onArrive?.join?.includes(id) || n.onBefore?.join?.includes(id) || n.onWin?.join?.includes(id)) return n.chapter ?? 0;
+  }
+  return 0;
+}
+
+/** 최종장 직전까지 온 일행: 그 장까지 합류하는 여섯이 모두 들었고(유안은 11장에서 만난다), 나눠 지기·쇠먹이를 배웠다. */
 export function newVeteranSave(name = '켈리 일행', data: GameData = GAME_DATA): SaveData {
   const save = newSave(name, data);
   const j = save.journey;
@@ -277,7 +300,7 @@ export function newVeteranSave(name = '켈리 일행', data: GameData = GAME_DAT
     money: VETERAN.money,
     food: VETERAN.food,
     items: { ...VETERAN.items },
-    joined: Object.keys(data.characters),
+    joined: Object.keys(data.characters).filter((id) => joinChapter(id) <= VETERAN.chapter),
     unlocks: ['share', 'soemeogi'],
     cleared: storyNodesBefore(VETERAN.chapter),
     seen: scenesBefore(VETERAN.chapter),
@@ -456,6 +479,11 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
     gambleWins: Math.max(0, Math.floor(num(j.gambleWins))),
     laundryDay: Math.max(0, Math.floor(num(j.laundryDay))),
     laundryClean: Math.max(0, Math.floor(num(j.laundryClean))),
+    barley: Math.max(0, Math.floor(num(j.barley))),
+    hired: strings(j.hired),
+    pursuitDay: Math.max(0, Math.floor(num(j.pursuitDay))),
+    flailDay: Math.max(0, Math.floor(num(j.flailDay))),
+    lost: strings(j.lost).slice(-12),
   });
   if (!save.journey.joined.includes('kelly')) save.journey.joined.unshift('kelly');
   // 막간이 생기기 전의 저장본: 이미 지나간 막간은 본 것으로 친다(뒤늦게 엉뚱한 때 나오지 않게).
@@ -634,6 +662,11 @@ function resourceLine(save: SaveData, id: string, data: GameData): { label: stri
     const n = resourceOf(save, id, 'offering', data);
     return { label: '예물', value: `${res('offering')}${m.offeringDebt ? ' · 외상' : ''}`, bad: n <= 2 || m.offeringDebt };
   }
+  if ('paper' in def.resources) {
+    const n = resourceOf(save, id, 'paper', data);
+    const lost = save.journey.lost.length;
+    return { label: '부적 종이', value: `${res('paper')}${lost ? ` · 잃은 것 ${lost}` : ''}`, bad: n <= 2 };
+  }
   if (def.erodes) return { label: '침식', value: `${m.erosion}/100`, bad: m.erosion >= 80 };
   if (Object.keys(def.learn).some((s) => data.skills[s]?.summon)) {
     const names = save.lastSummons.map((s) => Object.values(data.skills).find((sk) => sk.summon === s)?.name ?? s);
@@ -716,6 +749,9 @@ export function battleSetup(
     Object.entries(j.items).filter(([id, n]) => n > 0 && GAME_DATA.items[id]?.battle),
   );
   const fresh = !!opts.fresh;
+  // 산 용병(호른 가르): 이 조우에 살 수 있는 용병을 샀으면 동행으로 함께 싸운다.
+  const hire = opts.encounter ? GAME_DATA.encounters[opts.encounter]?.hire : undefined;
+  const guest = !fresh && hire && j.hired.includes(hire.id) ? hire.guest : undefined;
   const rain = !fresh && j.weather === 'rain';
   const useWaterproof = rain && (j.items.waterproof ?? 0) > 0;
   return {
@@ -735,6 +771,7 @@ export function battleSetup(
       shareBear: !fresh && j.unlocks.includes('shareBear'),
       luckStage: luckStage(save),
       areaLevel: opts.encounter ? battleAreaLevel(save, opts.encounter, fresh) : undefined,
+      ...(guest ? { guest } : {}),
     },
   };
 }

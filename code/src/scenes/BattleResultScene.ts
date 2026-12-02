@@ -136,6 +136,7 @@ export class BattleResultScene extends Phaser.Scene {
     if ('staff' in l.resources) res.push(`지팡이 ${l.resources.staff}/${l.maxResources.staff}${l.cracked ? ' — 금이 갔다' : ''}`);
     if ('reagent' in l.resources) res.push(`시약 ${l.resources.reagent}/${l.maxResources.reagent}`);
     if ('offering' in l.resources) res.push(`예물 ${l.resources.offering}/${l.maxResources.offering}${l.offeringDebt ? ' · 외상!' : ''}`);
+    if ('paper' in l.resources) res.push(`부적 종이 ${l.resources.paper}/${l.maxResources.paper}`);
     if (l.lumps > 0) res.push(`혹 ${l.lumps}${l.lumpsGained > 0 ? `(+${l.lumpsGained})` : ''} · 속도 −${lumpPenalty(l.lumps)}`);
     if (GAME_DATA.characters[l.id]?.erodes) res.push(`침식 ${l.erosion} → 쉬고 나면 ${Math.max(0, l.erosion - EROSION.afterBattle)}`);
     addText(this, 150, y + r1 + 2, res.join('   '), { size: 'small', color: l.cracked || l.offeringDebt ? COLORS.bad : COLORS.silver });

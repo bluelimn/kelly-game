@@ -9,10 +9,16 @@ import type { Combatant, Outcome } from '../battle/types';
 import { arriveEffects, beforeEffects, nodeOpen } from './chapter';
 import {
   applyBattle,
+  barleyTown,
   beam,
   beamDone,
   buy,
   camp,
+  canPay,
+  flail,
+  flailCheck,
+  hire,
+  hireAt,
   campHealRate,
   doShare,
   ECONOMY,
@@ -25,6 +31,7 @@ import {
   shareDone,
   stepsLeft,
   storyTravel,
+  work,
   type BattleContext,
   type BattleSummary,
   type Rng,
@@ -38,7 +45,12 @@ const ROUTE = [
   'swamp', 'wolf_ridge', 'harel_road', 'ford', 'ford_far',
   'ferry', 'border', 'old_road', 'soare', 'mora', 'ona_house', 'forest_mouth', 'great_hall',
   'upper_swamp', 'ash_creek', 'thicket', 'old_pit', 'root_hollow', 'ravine', 'rest_slope', 'ridge',
+  'mist_slope', 'harlm_gate', 'harlm', 'north_tower', 'gren_hall', 'harlm_eaves',
+  'stone_wall', 'bend', 'bend_night', 'gap', 'south_ridge',
 ];
+
+/** 굽이의 밤 앞에서 용병(호른 가르)을 사는가 — 보리가 있으면 산다(시뮬레이션에서 바꿔 본다) */
+export const BOT = { hire: true };
 
 function act(b: Battle, actor: Combatant): void {
   const foes = b.living('enemy');
@@ -104,6 +116,8 @@ function fight(save: SaveData, encId: string, ctx: BattleContext, rng: Rng): { o
     moneyLost: b.moneyLost,
     wreck: b.stats.wreck,
     gaugeUses: { ...b.stats.gaugeUses },
+    paper: { ...b.stats.paper },
+    sleepless: b.stats.sleepless,
   };
   const report = applyBattle(save, summary, ctx, rng);
   return { outcome: b.outcome, wiped: report.wiped };
@@ -167,7 +181,13 @@ function maintain(save: SaveData, rng: Rng): void {
     const t = here.town;
     // 팔 것(가죽·엄니·사람 적이 남긴 물건)은 시장에 판다 — 전투로는 돈을 주지 않는다.
     for (const [id, n] of Object.entries(j.items)) {
-      if (n > 0 && GAME_DATA.items[id]?.kind === 'material' && !['herb', 'scrap'].includes(id)) for (let k = 0; k < n; k++) sell(save, id);
+      if (n > 0 && GAME_DATA.items[id]?.kind === 'material' && !['herb', 'scrap'].includes(id)) for (let k = 0; k < n; k++) sell(save, id, t);
+    }
+    // 보리 마을(할름): 탈곡은 하루 한 번(살살 둘 · 방아 하나로 친다), 보리가 모자라면 하루 밭일.
+    if (barleyTown(t)) {
+      if (flailCheck(save).ok) flail(save, ['soft', 'meal', 'soft']);
+      if (j.barley < 8) work(save, t, rng);
+      while (joinedIds(save).includes('yuan') && resourceOf(save, 'yuan', 'paper') < 6 && j.barley > 12 && buy(save, 'paper', t).ok);
     }
     if (resourceOf(save, 'kelly', 'staff') < 50 && j.money >= 40) repairStaff(save, t);
     while (j.food < 10 && buy(save, 'food', t).ok);
@@ -188,6 +208,8 @@ interface Stat {
   days: number;
   kellyLv: number;
   foodLow: number;
+  /** 산안개에서 길을 잃은 번 */
+  lost?: number;
 }
 
 function play(seed: number): { stats: Record<number, Stat>; reached: number; error?: string } {
@@ -206,6 +228,7 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
           const n = node(target);
           if (n.story && !j.cleared.includes(target)) {
             beforeEffects(save, target);
+            if (BOT.hire && hireAt(target)) hire(save, target);
             // 구덩이: 들보 받치기 — 받치기(세 번째)를 한 번 놓친다고 친다.
             if (n.beam && !beamDone(save, target)) beam(save, target, [true, true, false]);
             const r = fight(save, n.story, { mode: 'journey', story: target, node: target }, rng);
@@ -224,7 +247,7 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
         maintain(save, rng);
         // 굶은 채 자면 낫지 않는다: 다쳤는데 여관에 못 가면 먹을 것을 줍는 곳에서 주워 먹고 쉰다.
         const herePlace = node(j.node);
-        const innOk = herePlace.type === 'town' && herePlace.town && j.money >= WORLD.towns[herePlace.town].innPrice;
+        const innOk = herePlace.type === 'town' && herePlace.town && canPay(save, herePlace.town, WORLD.towns[herePlace.town].innPrice);
         let forage: string | undefined;
         if (lowHp(save, 0.7) && !innOk) {
           if (forageHere(save) && j.food <= ECONOMY.gatherFoodMax) {
@@ -237,7 +260,14 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
         const towns = Object.entries(WORLD.map.nodes)
           .filter(([id, n]) => n.type === 'town' && nodeOpen(save, id))
           .map(([id]) => id);
-        const resupply = j.food < 4 && j.money >= 30 && node(j.node).type !== 'town' ? towns.find((t) => nextHop(save, t)) : undefined;
+        const afford = (t: string) => canPay(save, node(t).town, barleyTown(node(t).town) ? 4 : 30);
+        const resupply = j.food < 4 && node(j.node).type !== 'town' ? towns.find((t) => afford(t) && nextHop(save, t)) : undefined;
+        // 굽이의 밤 앞: 용병을 살 보리(40되)가 모자라면 할름에서 밭일을 더 한다.
+        const h = hireAt(target);
+        if (BOT.hire && h && !j.hired.includes(h.id) && j.barley < h.barley + 6 && barleyTown(herePlace.town)) {
+          work(save, herePlace.town!, rng);
+          continue;
+        }
         const goal = resupply ?? forage ?? target;
         const hop = nextHop(save, goal);
         if (!hop) throw new Error(`길이 없다: ${j.node} → ${target} (${j.chapter}장)`);
@@ -245,7 +275,7 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
         const hopNode = node(hop);
         if (hop === target && hopNode.story && !j.cleared.includes(hop) && (lowHp(save, 0.7) || lowGear(save))) {
           const here = node(j.node);
-          const inn = here.type === 'town' && here.town && j.money >= WORLD.towns[here.town].innPrice ? here.town : undefined;
+          const inn = here.type === 'town' && here.town && canPay(save, here.town, WORLD.towns[here.town].innPrice) ? here.town : undefined;
           if (inn && lowHp(save, 0.7)) {
             rest(save, inn, rng);
             continue;
@@ -259,7 +289,7 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
         }
         if (!stepsLeft(save).normal) {
           const here = node(j.node);
-          if (here.type === 'town' && here.town && j.money >= WORLD.towns[here.town].innPrice) rest(save, here.town, rng);
+          if (here.type === 'town' && here.town && canPay(save, here.town, WORLD.towns[here.town].innPrice)) rest(save, here.town, rng);
           else camp(save, rng);
           continue;
         }
@@ -267,6 +297,11 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
         if (!r.ok) throw new Error(`못 간다: ${j.node} → ${hop}: ${r.reason}`);
         const s = st();
         if (!r.local) s.steps++;
+        // 산안개: 길을 잃고 떠난 칸으로 돌아왔다
+        if (r.lost) {
+          s.lost = (s.lost ?? 0) + 1;
+          continue;
+        }
         if (isStarving(save)) s.starving++;
         s.foodLow = Math.min(s.foodLow, save.journey.food);
         arriveEffects(save, hop);

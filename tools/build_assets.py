@@ -21,6 +21,7 @@ import gen_m4  # noqa: E402
 import gen_m4_bg  # noqa: E402
 import gen_m7  # noqa: E402
 import gen_m8  # noqa: E402
+import gen_m9  # noqa: E402
 import gen_party  # noqa: E402
 import gen_portraits  # noqa: E402
 import gen_towns  # noqa: E402
@@ -32,11 +33,13 @@ STEPS = [
     ('M4 전투 그림(적·가브릴·수레·종이좀)', gen_m4.build),
     ('M7 전투 그림(나루터·늪 짐승·징발대·저울 수레)', gen_m7.build_sprites),
     ('M8 전투 그림(앓는 짐승·사냥개·조사대·조사대 외골격)', gen_m8.build_sprites),
+    ('M9 전투 그림(유안·호른 가르·드란 짐승·탈영병·남색 코트)', gen_m9.build_sprites),
     ('전투 동작 프레임(공격·술법·피격·쓰러짐·걷기)', gen_anims.build),
     ('전투 배경(코드)', gen_bg.build),
     ('M4 배경(코드)', gen_m4_bg.build),
     ('M7 배경(코드: 나루터·옛길 늪·모라 둑)', gen_m7.build_backgrounds),
     ('M8 배경(코드: 잿빛 개울·옛 돌산 구덩이·뿌리 밑·계곡)', gen_m8.build_backgrounds),
+    ('M9 배경(코드: 안개 비탈·북쪽 망루·드란 산길·굽이의 밤·틈·할름 마을)', gen_m9.build_backgrounds),
     ('마을 거리(걷는 마을)', gen_towns.build),
     ('효과·UI', gen_fx.build),
     ('원작 삽화 변환', gen_illust.build),

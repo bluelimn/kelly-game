@@ -11,14 +11,19 @@ import {
   campHint,
   doShare,
   ECONOMY,
+  formatBarley,
   gather,
   goshScents,
+  hire,
+  hireAt,
   isLocalMove,
   moveTo,
   neighbors,
   node,
   prePacify,
   prePacifyChance,
+  pursuitActive,
+  pursuitBonus,
   questAt,
   refreshForecast,
   retreat,
@@ -291,6 +296,28 @@ export class MapScene extends Phaser.Scene {
       if (r.note) notes.push(r.note);
     }
     await this.play(`story.${id}.surround`);
+    // 굽이의 밤: 품삯 보리로 용병(호른 가르)을 살지 고른다. 지고 돌아와도 다시 고를 수 있다.
+    const h = hireAt(id);
+    if (h && !this.save.journey.hired.includes(h.id)) {
+      const have = this.save.journey.barley;
+      const can = have >= h.barley;
+      this.stopBubbles?.();
+      const pick = await openDialog({
+        title: `${josa(h.name, '과')} 열셋`,
+        message: `품삯 보리 한 자루(${formatBarley(h.barley)})로 ${josa(h.name, '을')} 산다 — 가진 보리 ${have}되.\n사면 굽이의 밤과 틈 두 싸움에 함께 싸운다(조작할 수 없다).\n사지 않으면 일행끼리 지킨다 — 질 수도 있다.${can ? '' : '\n\n보리가 모자라다 — 계단밭 일·탈곡·의뢰로 모으거나 중개인에게 바꾼다.'}`,
+        ok: can ? `산다 (${formatBarley(h.barley)})` : '일행끼리 지킨다',
+        cancel: can ? '일행끼리 지킨다' : null,
+      });
+      if (can && pick !== null) {
+        const r = hire(this.save, id);
+        if (r.ok) {
+          storeSave(this.save);
+          playSfx('ui.coin');
+          await this.play(`story.${id}.hire`);
+          if (r.note) notes.push(r.note);
+        }
+      } else notes.push(`${josa(h.name, '을')} 사지 않았다 — 일행끼리 굽이를 지킨다`);
+    }
     return notes;
   }
 
@@ -454,10 +481,21 @@ export class MapScene extends Phaser.Scene {
             if (row.length > 1) g.lineBetween(row[0] + 2, y, row[row.length - 1] - 2, y);
           }
           break;
+        case 'mist':
+          // 산안개: 흰 안개 덩어리(길잡이 없이 들어가면 길을 잃는 칸 둘레)
+          for (let y = y0 + 3; y < y1; y += 6) {
+            for (let x = x0 + 3; x < x1; x += 9) {
+              const jx = x + (rnd() - 0.5) * 5;
+              if (!inside(r.points, jx, y)) continue;
+              g.fillStyle(0xf4f2ec, 0.35 + rnd() * 0.25).fillEllipse(jx, y, 12 + rnd() * 8, 4 + rnd() * 2);
+            }
+          }
+          break;
       }
+      if (!r.label || !r.labelAt) continue;
       const color =
         r.kind === 'forest' ? '#d8e6c8' : r.kind === 'belluen' ? '#3a2a52' : r.kind === 'wetland' ? '#2c4030' : r.kind === 'dran' ? '#3d3526' : '#2f2a24';
-      const originX = r.kind === 'belluen' ? 1 : r.kind === 'dran' ? 0 : 0.5;
+      const originX = r.kind === 'belluen' ? 1 : 0.5;
       const label = addText(this, r.labelAt[0], r.labelAt[1], r.label, { size: 'tiny', color, bold: true, shadow: false, originX });
       if (r.kind === 'forest') label.setAlign('center').setLineSpacing(-1);
       this.world.add(label);
@@ -629,7 +667,9 @@ export class MapScene extends Phaser.Scene {
       const rest = here.type !== 'town' ? ` · 야영: ${campHint(this.save)}·하루 지남` : '';
       const tiredNote = tired ? (stepsLeft(this.save).forced ? ' · 오늘 걸음을 다 썼다(강행군 1칸 가능)' : ' · 지쳤다 — 쉬어야 걷는다') : '';
       const area = here.type !== 'town' && here.level ? ` · 지역 Lv${here.level}` : '';
-      desc = `${here.name}${area} — ${TYPE_NAMES[here.type]}${tiredNote || rest}${isStarving(this.save) ? ' · 굶주림: 켈리 강화 위력 -30%, 최대 HP -20%' : ''}`;
+      const fog = here.fog ? ' · 산안개 — 길잡이(유안 · 출전한 고슈) 없이 들어오면 길을 잃기도 한다' : '';
+      const chase = here.pursuit && pursuitActive(this.save) ? ` · 추적대 순찰(습격 +${Math.round(pursuitBonus(this.save) * 100)}%)` : '';
+      desc = `${here.name}${area} — ${TYPE_NAMES[here.type]}${fog}${chase}${tiredNote || rest}${isStarving(this.save) ? ' · 굶주림: 켈리 강화 위력 -30%, 최대 HP -20%' : ''}`;
     }
     const color = this.note && !this.walking ? COLORS.accent : COLORS.silver;
     P.add(addText(this, 12, 224, desc, { size: 'small', color }).setWordWrapWidth(left - 18, true));
@@ -730,6 +770,15 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     playSfx('ui.tap');
+    // 산안개: 길을 잃고 떠난 칸으로 돌아왔다(걸음·식량은 들었다).
+    if (r.lost) {
+      storeSave(this.save);
+      this.floatText('산안개 — 길을 잃었다', COLORS.bad);
+      this.note = r.note ?? '';
+      this.redraw();
+      this.drawPanel();
+      return;
+    }
     const a = r.arrival!;
     // 처음 닿는 칸이 아니면 가끔 길 위 잡담
     const banter =
@@ -755,12 +804,20 @@ export class MapScene extends Phaser.Scene {
       this.walking = false;
       await this.alarm();
       this.onWild(a);
+      if (r.note) this.prependNote(r.note);
       return;
     }
     await this.walk(from, to, 0, 1);
     this.walking = false;
     this.placeMarker(to);
     await this.arrive(a);
+    // 산안개의 길잡이(유안의 바람의 길잡이 · 고슈의 코)
+    if (r.note) this.prependNote(r.note);
+  }
+
+  private prependNote(text: string): void {
+    this.note = this.note ? `${text} · ${this.note}` : text;
+    this.drawPanel();
   }
 
   /** 길 중간에서 무언가 튀어나온다 */

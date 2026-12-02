@@ -66,8 +66,20 @@ const RESOURCE_NAMES: Record<string, string> = {
   hp: 'HP',
   offering: '예물',
   food: '식량',
+  paper: '부적 종이',
 };
-const FIELD_NAMES: Record<string, string> = { ttuksae: '뚝새' };
+const FIELD_NAMES: Record<string, string> = { ttuksae: '뚝새', gate: '외길의 문' };
+
+/** 유안의 오자 확률: 니카가 있으면 할·푼으로, 없으면 말로 */
+function misfireOdds(p: number, exact: boolean): string {
+  return exact ? halPun(p) : p >= 0.3 ? '잦음' : p >= 0.15 ? '가끔' : '드묾';
+}
+
+/** 물러가게 한 것(레크의 「계약서.」 · 린이 인사해 둔 돌담) */
+const WITHDRAW_TEXT: Record<string, string> = {
+  lek: '레크: 「계약서.」 — 회색 외투는 적을 것이 없다. 추적대가 개를 불러들이고 물러간다',
+  wall: '오래 참은 숨을 내쉬는 소리 — 밤새 인사받은 돌담이 늦게 대답했다. 끝자락이 내려앉아 돌들이 틈을 메운다',
+};
 
 /** 혹이 붙을 때 속도가 더 떨어지는지(최대치에 닿으면 더 떨어지지 않는다). */
 function lumpNote(total: number): string {
@@ -147,9 +159,16 @@ function sfxFor(e: BattleEvent): SfxKey | null {
     case 'scribe':
     case 'lure':
     case 'howl':
+    case 'withdraw':
       return 'summon';
     case 'escape':
       return 'flee';
+    case 'misfire':
+      return 'backfire';
+    case 'gate':
+      return 'barrier';
+    case 'surrender':
+      return 'levelup';
     default:
       return null;
   }
@@ -318,6 +337,8 @@ export class BattleScene extends Phaser.Scene {
       carriedOff: this.battle.carriedOff,
       wreck: this.battle.stats.wreck,
       gaugeUses: { ...this.battle.stats.gaugeUses },
+      paper: { ...this.battle.stats.paper },
+      sleepless: this.battle.stats.sleepless,
     };
     const save = loadSave();
     const report = applyBattle(save, summary, this.ctx, Math.random);
@@ -631,6 +652,11 @@ export class BattleScene extends Phaser.Scene {
         await this.wait(700);
         return;
       case 'fieldOn':
+        if (e.field === 'gate') {
+          this.say(`외길의 문이 섰다(R${e.until}까지) — 켈리의 폭발이 동료 쪽으로 튀면 문으로 빨려 들어간다`);
+          await this.wait(1000);
+          return;
+        }
         this.say(
           `${FIELD_NAMES[e.field] ?? e.field}가 내려앉았다 — 모두 입을 다문다. 술법을 쓰면 쪼인다(켈리${this.battle.members.some((c) => c.id === 'gosh') ? '·늑대 고슈' : ''}만 무사)`,
         );
@@ -641,6 +667,11 @@ export class BattleScene extends Phaser.Scene {
         await this.wait(1100);
         return;
       case 'fieldOff':
+        if (e.field === 'gate') {
+          this.say('외길의 문이 닫혔다');
+          await this.wait(450);
+          return;
+        }
         this.say(`${FIELD_NAMES[e.field] ?? e.field}가 돌아갔다`);
         if (this.fieldSprite) {
           const s = this.fieldSprite;
@@ -670,7 +701,9 @@ export class BattleScene extends Phaser.Scene {
         const v = this.views.get(e.who);
         const c = this.views.get(e.who)?.c;
         const loot = c?.loot && (c.loot.food > 0 || c.loot.money > 0 || c.loot.items.length > 0);
-        const holdOut = this.lastEvent?.t === 'holdOut' || this.lastEvent?.t === 'leave' || this.lastEvent?.t === 'howl';
+        const holdOut =
+          this.lastEvent?.t === 'holdOut' || this.lastEvent?.t === 'leave' || this.lastEvent?.t === 'howl' || this.lastEvent?.t === 'withdraw' || this.lastEvent?.t === 'surrender';
+        const calm = this.battle.encounter.withdraw !== undefined || this.battle.encounter.surrender !== undefined;
         const swamp = !!this.battle.encounter.swamp;
         const scale = swamp && this.battle.isBreakOnly(this.battle.byId(e.who));
         const why =
@@ -686,7 +719,7 @@ export class BattleScene extends Phaser.Scene {
                     : '늪에 빠졌다 — 갑옷을 벗고 등으로 누워 물러났다'
                   : {
                       pacified: '숲으로 돌아갔다',
-                      fled: holdOut && this.battle.encounter.wolfHowl !== undefined ? '냄새를 잃고 물러갔다' : '겁먹고 달아났다',
+                      fled: holdOut && this.battle.encounter.wolfHowl !== undefined ? '냄새를 잃고 물러갔다' : holdOut && calm ? '무기를 내려놓고 물러갔다' : '겁먹고 달아났다',
                       captured: '계약서 속으로 들어갔다',
                       lured: '무언가에 끌려 한 방향으로 멀어졌다',
                       gone: '숲으로 들어갔다',
@@ -848,6 +881,13 @@ export class BattleScene extends Phaser.Scene {
         await this.wait(700);
         return;
       case 'scribe':
+        if (e.skill === 'yuan_wind') {
+          this.popup(e.who, '「바람의 길잡이」!', COLORS.accent, 'small');
+          this.say('종이가 재로 말리며 바람이 두 사람 폭으로 안개를 가른다 — 이 라운드가 끝나면 빠져나간다');
+          this.cameras.main.flash(200, 235, 240, 245);
+          await this.wait(1400);
+          return;
+        }
         this.popup(e.who, '본 것을 적어라', COLORS.accent, 'small');
         this.say('「이 자리에서 본 것을 적어라. 내가 부르는 대로. 끝까지.」 — 「종이에」를 일부러 뺐다. 서기의 손이 소매와 가슴에 적는다');
         this.cameras.main.flash(200, 230, 230, 255);
@@ -856,6 +896,12 @@ export class BattleScene extends Phaser.Scene {
         await this.wait(1000);
         return;
       case 'escape':
+        if (this.battle.encounter.escape?.skill === 'yuan_wind') {
+          this.say(e.by === 'scribe' ? '바람이 낸 길을 따라 망루 쪽으로 — 양치기들의 고함이 안개 속에 남았다' : '개들이 지쳐 주저앉았다 — 안개 속으로 빠져나갔다');
+          this.cameras.main.flash(200, 240, 240, 235);
+          await this.wait(1400);
+          return;
+        }
         this.say(e.by === 'scribe' ? '가슴에 「증인 6」 — 모두의 눈이 장교의 가슴에 가 있는 몇 숨. 고슈: 「…지금.」 흙더미 뒤로!' : '고슈: 「…지금.」 — 흙더미 뒤로 빠져나갔다');
         this.cameras.main.flash(200, 255, 240, 200);
         await this.wait(1400);
@@ -918,6 +964,27 @@ export class BattleScene extends Phaser.Scene {
         this.say('길고 낮게 시작해 끝이 높아지는 소리 — 개들이 한 방향으로 멀어진다');
         this.cameras.main.flash(200, 200, 200, 210);
         await this.wait(1500);
+        return;
+      case 'misfire':
+        this.popup(e.who, `「${e.name}」 → ${e.alt}`, COLORS.bad, 'small');
+        this.say(`${this.name(e.who)}: 「…획이 하나 빗나갔습니다.」 — 「${e.name}」가 아니라 ${e.alt}`);
+        this.shake(e.who, 2);
+        await this.wait(1000);
+        return;
+      case 'gate':
+        this.popup(e.who, '문으로 빨려 들어갔다', COLORS.accent, 'small');
+        this.say('동료 쪽으로 튄 폭발이 외길의 문으로 빨려 들어간다 — 쾅이 아니라 「웅」. 남은 것은 따뜻한 돌 하나');
+        await this.wait(1100);
+        return;
+      case 'withdraw':
+        this.say(WITHDRAW_TEXT[e.by] ?? '남은 적이 물러간다');
+        this.cameras.main.flash(200, 220, 210, 190);
+        await this.wait(1500);
+        return;
+      case 'surrender':
+        this.popup(e.who, '…배고파', COLORS.accent, 'small');
+        this.say(`${josa(this.name(e.who), '이')} 멈췄다 — 남은 사람들이 창을 내려놓는다`);
+        await this.wait(1400);
         return;
       case 'noScale':
         this.popup(e.who, '저울 없이', COLORS.bad, 'small');
@@ -1375,6 +1442,8 @@ export class BattleScene extends Phaser.Scene {
     if (c?.offering) parts.push(`예물 ${c.offering}`);
     if (c?.food) parts.push(`식량 ${c.food}`);
     if (c?.erosion) parts.push(`침식+${c.erosion}`);
+    if (c?.paper) parts.push(`종이 ${c.paper}`);
+    if (sk.talisman?.alt) parts.push(`오자 ${misfireOdds(this.battle.misfireChance(actor, sk), this.battle.oddsVisible)}`);
     if (c?.hpPct) parts.push(`HP ${Math.round(c.hpPct * 100)}%`);
     if (sk.summon) parts.push('요괴');
     if (sk.humansOnly) parts.push('사람만');
@@ -1595,7 +1664,15 @@ export class BattleScene extends Phaser.Scene {
       ? `늪 — 무너진 사람은 빠져 물러난다 · 발밑이 ${this.battle.livingMembers().some((p) => p.defId === swamp.guide) ? '매 라운드' : `${swamp.drainEvery}라운드마다`} 버팀을 갉는다`
       : '';
     this.fieldText.setText(
-      [...fields.map((f) => `${FIELD_NAMES[f.id] ?? f.id}가 있다 (R${f.until}까지) — 술법을 쓰면 쪼인다`), swampNote, this.ruleNote()].filter(Boolean).join(' '),
+      [
+        ...fields.map((f) =>
+          f.id === 'gate' ? `외길의 문 (R${f.until}까지) — 폭발이 동료 쪽으로 튀면 사라진다` : `${FIELD_NAMES[f.id] ?? f.id}가 있다 (R${f.until}까지) — 술법을 쓰면 쪼인다`,
+        ),
+        swampNote,
+        this.ruleNote(),
+      ]
+        .filter(Boolean)
+        .join(' '),
     );
   }
 
@@ -1608,6 +1685,11 @@ export class BattleScene extends Phaser.Scene {
     if (enc.escape) parts.push(`빠져나가기 — R${enc.escape.rounds}가 끝나면(${Math.max(0, enc.escape.rounds - round + 1)}R 남음)`);
     if (enc.rout) parts.push(this.battle.shieldRaised ? '지팡이를 떨궜다 — 켈리: 「다시 줍기」' : '이길 수 없다 — 외골격을 멈추거나 버틴다');
     if (enc.wolfHowl !== undefined) parts.push(`R${enc.wolfHowl}가 끝날 때까지 버틴다`);
+    if (enc.withdraw && (!enc.withdraw.needs || this.battle.members.some((m) => m.defId === enc.withdraw!.needs))) {
+      parts.push(`R${enc.withdraw.rounds}가 끝나면 ${enc.withdraw.by === 'wall' ? '돌담이 대답한다' : '레크 「계약서.」'}(${Math.max(0, enc.withdraw.rounds - round + 1)}R 남음)`);
+    }
+    if (enc.surrender) parts.push(`${GAME_DATA.enemies[enc.surrender]?.name ?? ''}를 쓰러뜨리거나 묶으면 이긴다`);
+    if (enc.hire) parts.push(this.battle.allies.some((a) => a.defId === enc.hire!.id) ? `${josa(enc.hire.guest.name, '이')} 함께 지킨다` : '일행끼리 지킨다');
     if (enc.spare) parts.push(`적은 ${GAME_DATA.characters[enc.spare]?.name ?? ''}${enc.spare === 'kelly' ? '를' : '을'} 노리지 않는다`);
     return parts.join(' · ');
   }

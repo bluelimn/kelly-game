@@ -363,5 +363,117 @@
     "enemies": ["hound", "survey_crossbow", "hound"],
     "party": ["kelly", "bart", "nika", "obel"],
     "spare": "kelly"
+  },
+
+  "c11_mist": {
+    "name": "한패구나",
+    "desc": "안개 비탈. 양치기 셋이 「한패구나!」 소리를 지르고, 개 둘과 숫염소가 먼저 달려든다. 4라운드를 버티거나 유안이 「바람의 길잡이」를 외치면 빠져나간다.",
+    "bg": "bg.dran_mist",
+    "elements": ["wind", "water"],
+    "enemies": ["herd_dog", "billy_goat", "herd_dog"],
+    "party": ["kelly", "bart", "yuan", "rin"],
+    "noEscape": true,
+    "escape": { "rounds": 4, "skill": "yuan_wind", "note": "빠져나왔다 — 바람이 안개를 갈라 낸 길을 따라 망루까지" }
+  },
+  "c11_tower": {
+    "name": "계약서",
+    "desc": "북쪽 망루. 목줄을 끊은 사냥개들이 계단밭을 올라온다. 쇠뇌병과 회색 외투가 뒤따른다. 외골격은 망루 아래 서 있다 — 손이 돌을 들게 생겼다. 4라운드를 버티면 레크가 「계약서.」",
+    "bg": "bg.north_tower",
+    "elements": ["wind"],
+    "enemies": ["hound", "survey_crossbow", "hound", "grey_coat"],
+    "party": ["kelly", "bart", "yuan", "rin"],
+    "noEscape": true,
+    "levelOffset": 1,
+    "spare": "kelly",
+    "withdraw": { "rounds": 4, "by": "lek" }
+  },
+  "c12_night": {
+    "name": "제1조!",
+    "desc": "굽이의 밤. 틈은 사람 하나 폭 — 굶은 탈영병들이 하나씩 밀고 들어온다. 쇠뇌가 뒤에서 겨눈다.",
+    "bg": "bg.bend_night",
+    "elements": ["wind"],
+    "enemies": ["deserter", "deserter_xbow", "deserter", "deserter"],
+    "party": ["kelly", "gosh", "obel", "yuan"],
+    "noEscape": true,
+    "levelOffset": 1,
+    "hire": { "id": "horn", "barley": 40, "guest": { "id": "horn", "name": "호른 가르", "sprite": "party.horn.battle", "hp": 190, "atk": 14, "def": 9, "spd": 12, "strongVs": ["armed"], "startStatus": ["holdGap"] } }
+  },
+  "c12_gap": {
+    "name": "쓸만하네",
+    "desc": "틈, 한낮. 남색 코트가 앞장섰다. 남색 코트를 쓰러뜨리거나 묶으면 나머지가 창을 내려놓는다. 린이 일행에 있으면 밤새 인사해 둔 돌담이 7라운드가 끝날 때 대답한다.",
+    "bg": "bg.dran_gap",
+    "elements": ["wind"],
+    "enemies": ["deserter", "navy_coat", "deserter_xbow", "deserter"],
+    "party": ["kelly", "gosh", "rin", "yuan"],
+    "noEscape": true,
+    "levelOffset": 2,
+    "surrender": "navy_coat",
+    "withdraw": { "rounds": 7, "by": "wall", "needs": "rin" },
+    "hire": { "id": "horn", "barley": 40, "guest": { "id": "horn", "name": "호른 가르", "sprite": "party.horn.battle", "hp": 190, "atk": 14, "def": 9, "spd": 12, "strongVs": ["armed"], "startStatus": ["holdGap"] } }
+  },
+  "w_ibex": {
+    "name": "산양 수컷",
+    "desc": "계단밭 돌담 위. 굽은 뿔의 산양 수컷들이 길을 막는다.",
+    "bg": "bg.dran_path",
+    "elements": ["wind"],
+    "enemies": ["ibex", "ibex"],
+    "party": ["kelly", "bart", "yuan", "rin"]
+  },
+  "w_lynx": {
+    "name": "스라소니",
+    "desc": "염소 길. 바위 위에서 무언가가 내려다본다 — 산양 냄새를 쫓던 스라소니다.",
+    "bg": "bg.dran_path",
+    "elements": ["wind"],
+    "enemies": ["lynx", "ibex"],
+    "party": ["kelly", "bart", "yuan", "rin"]
+  },
+  "w_crows": {
+    "name": "까마귀 떼",
+    "desc": "계단밭. 볏단 위로 까마귀 떼가 새카맣게 앉았다 — 식량 자루를 노린다.",
+    "bg": "bg.dran_path",
+    "elements": ["wind"],
+    "enemies": ["crow_flock", "crow_flock"],
+    "party": ["kelly", "bart", "yuan", "rin"]
+  },
+  "w_deserters": {
+    "name": "탈영병 정찰",
+    "desc": "골짜기 아랫길. 회색과 남색이 섞인 누더기 — 배고픈 냄새. 마을 처마의 보리를 엿본다.",
+    "bg": "bg.dran_path",
+    "elements": ["wind"],
+    "enemies": ["deserter", "deserter_xbow", "deserter"],
+    "party": ["kelly", "gosh", "yuan", "rin"]
+  },
+  "w_tracker": {
+    "name": "추적대 순찰",
+    "desc": "산 밖 길. 목줄을 한 사냥개가 냄새를 맡으며 앞서고, 쇠뇌병이 뒤를 따른다. 계약서 없이는 산에 못 들어간다 — 그래서 산 밖에서 기다린다.",
+    "bg": "bg.dran_path",
+    "elements": ["wind"],
+    "enemies": ["hound", "survey_crossbow", "hound"],
+    "party": ["kelly", "bart", "yuan", "rin"],
+    "spare": "kelly"
+  },
+  "q_ibex": {
+    "name": "산양 쫓기",
+    "desc": "염소 길. 계단밭 돌담을 무너뜨리는 산양 수컷 무리.",
+    "bg": "bg.dran_path",
+    "elements": ["wind"],
+    "enemies": ["ibex", "ibex", "ibex"],
+    "party": ["kelly", "bart", "yuan", "rin"]
+  },
+  "q_crows": {
+    "name": "까마귀 떼",
+    "desc": "계단밭. 볏단을 쪼는 까마귀 떼 — 유안의 허수아비 부적이 불러 모았다는 말도 있다.",
+    "bg": "bg.dran_path",
+    "elements": ["wind"],
+    "enemies": ["crow_flock", "crow_flock", "crow_flock"],
+    "party": ["kelly", "bart", "yuan", "rin"]
+  },
+  "q_gorge": {
+    "name": "골짜기 정찰",
+    "desc": "골짜기 아랫길. 탈영병 정찰대가 처마의 보리를 재고 있다.",
+    "bg": "bg.dran_path",
+    "elements": ["wind"],
+    "enemies": ["deserter", "deserter_xbow", "deserter", "deserter"],
+    "party": ["kelly", "gosh", "yuan", "rin"]
   }
 }

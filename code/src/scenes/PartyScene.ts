@@ -349,6 +349,8 @@ export class PartyScene extends Phaser.Scene {
     if (sk.cost?.offering) parts.push(`예물 ${sk.cost.offering}`);
     if (sk.cost?.food) parts.push(`식량 ${sk.cost.food}`);
     if (sk.cost?.erosion) parts.push(`침식+${sk.cost.erosion}`);
+    if (sk.cost?.paper) parts.push(`종이 ${sk.cost.paper}`);
+    if (sk.talisman?.alt) parts.push(`오자 ${halPun(sk.talisman.misfire)}`);
     if (sk.cost?.hpPct) parts.push(`HP ${Math.round(sk.cost.hpPct * 100)}%`);
     if (sk.effect.backfire) parts.push(`되돌아옴 ${halPun(sk.effect.backfire)}`);
     if (sk.bill || sk.bills) parts.push('청구');

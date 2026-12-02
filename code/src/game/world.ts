@@ -4,8 +4,11 @@ import questsJson from '../../../data/quests.json';
 import recipesJson from '../../../data/recipes.json';
 import townsJson from '../../../data/towns.json';
 
-/** 여정의 데이터(지도·마을·의뢰·조합). 숫자는 data/*.json 에서만 고친다. laundry = 빨래터(소아레 — 켈리의 품팔이 미니게임). */
-export type Facility = 'shop' | 'smith' | 'clinic' | 'inn' | 'board' | 'gamble' | 'craft' | 'laundry';
+/**
+ * 여정의 데이터(지도·마을·의뢰·조합). 숫자는 data/*.json 에서만 고친다. laundry = 빨래터(소아레 — 켈리의 품팔이 미니게임).
+ * 할름(드란): field = 계단밭 일(하루 일하고 보리) · flail = 잉가네 마당(도리깨 탈곡 미니게임) · broker = 타르실 중개인(돈 → 보리).
+ */
+export type Facility = 'shop' | 'smith' | 'clinic' | 'inn' | 'board' | 'gamble' | 'craft' | 'laundry' | 'field' | 'flail' | 'broker';
 
 export interface TownDef {
   name: string;
@@ -29,8 +32,12 @@ export interface TownDef {
    * tools/gen_towns.py 가 같은 자리에 건물을 그리므로, 자리를 바꾸면 그림도 다시 만든다.
    */
   street: { bg: string; width: number; gate: number; doors: Partial<Record<Facility, number>> };
-  /** 이 마을만의 값(로엔 식량 4돈 등) */
+  /** 이 마을만의 값(로엔 식량 4돈 등 — 보리 마을이면 보리 되) */
   prices?: Record<string, number>;
+  /** barley = 값을 보리로 받는다(할름 — 돈은 쓰지 못한다) */
+  currency?: 'barley';
+  /** 이 배움(unlocks)이 있어야 열리는 시설(할름의 중개인 — 두 장의 계약서 뒤) */
+  unlock?: Partial<Record<Facility, string>>;
 }
 
 export interface QuestDef {
@@ -46,7 +53,7 @@ export interface QuestDef {
   needs?: string;
   /** 이 동료가 합류해 있어야 의뢰소에 붙는다(만나지 않은 동료의 일은 보이지 않는다) */
   joined?: string;
-  reward: { money?: number; food?: number; items?: Record<string, number> };
+  reward: { money?: number; food?: number; items?: Record<string, number>; barley?: number };
 }
 
 export interface MapNode {
@@ -91,6 +98,12 @@ export interface MapNode {
   inTown?: boolean;
   /** 지역 레벨: 여기서 만나는 적의 레벨(이야기 진행에 따라 정해 둔다) */
   level?: number;
+  /** 산안개: 길잡이(유안의 부적 · 출전한 고슈) 없이 들어가면 절반은 길을 잃고 떠난 칸으로 돌아온다 */
+  fog?: boolean;
+  /** 추적대 순찰 길: 북쪽 망루를 이긴 날부터 날마다 습격이 잦아지고 절반은 추적대다(틈을 이기면 끝) */
+  pursuit?: boolean;
+  /** 이야기 전투 앞에 용병을 고른다(굽이의 밤 — 호른 가르). 조우의 hire 가 값과 동행을 정한다 */
+  hire?: string;
 }
 
 /** 이야기가 바꾸는 것: 장 넘김, 합류, 배움, 배상 청구, 식량·돈 */
@@ -123,6 +136,16 @@ export interface StoryEffect {
   wolf?: string;
   /** 동료의 자원이 바뀐다(린 예물 -2 — 불을 두 번 빌렸다) */
   resources?: Record<string, Record<string, number>>;
+  /** 보리(되)를 받는다 — 품삯 보리 한 자루 */
+  barley?: number;
+  /** 이 배움(unlocks)을 지운다(은실 테 — 쇠 테 갈라짐이 풀린다) */
+  drop?: string[];
+  /** 동료의 혹이 는다(은실 테 — 바르트 혹 아홉) */
+  lumps?: Record<string, number>;
+  /** 이 날수만큼 머문다(이름 — 사흘 동안 부른다). 하루마다 상처가 아문다 */
+  days?: number;
+  /** 멀리 있던 동료가 돌아온다(고슈) */
+  back?: string[];
 }
 
 /** 오래 가는 상처: 능력치 비율(-0.3 = 30% 깎임)과 속도(칸). 하루가 지날 때마다 하루씩 아문다. */
@@ -140,9 +163,10 @@ export interface Wound {
 /** 지도 장식: 땅 덩어리(자플랜·대치 회랑·경계의 숲·실베인 늪지·벨류엔·옛 돌산·드란)·강·글씨. 위쪽이 북이다. */
 export interface MapDecor {
   regions: Array<{
-    kind: 'zaflan' | 'corridor' | 'forest' | 'wetland' | 'belluen' | 'mountain' | 'dran';
-    label: string;
-    labelAt: [number, number];
+    /** mist = 산안개(드란 — 흰 안개 무늬, 이름 없음) */
+    kind: 'zaflan' | 'corridor' | 'forest' | 'wetland' | 'belluen' | 'mountain' | 'dran' | 'mist';
+    label?: string;
+    labelAt?: [number, number];
     points: Array<[number, number]>;
   }>;
   /** ashen = 잿빛 개울(윗늪) — 회색으로 그린다 */

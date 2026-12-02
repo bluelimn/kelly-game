@@ -1,10 +1,13 @@
 import * as Phaser from 'phaser';
 import { COLORS, GAME_WIDTH } from '../config';
-import { ECONOMY, formatMoney, stepsLeft, weatherName } from '../game/journey';
+import { ECONOMY, formatBarley, formatMoney, stepsLeft, weatherName } from '../game/journey';
 import { isStarving, loadSave, type SaveData } from '../game/progress';
 import { WORLD } from '../game/world';
 import { addButton } from './button';
 import { addText } from './text';
+
+/** 이 장부터(드란 — 할름) 위쪽 띠에 보리를 늘 보인다 */
+const BARLEY_CHAPTER = 11;
 
 /** 오늘 걸음: 「걸음 3/4」, 다 걸었으면 「강행군 1」, 그것도 없으면 「지침 — 쉬어야 한다」 */
 export function stepsLabel(save: SaveData): { text: string; color: string } {
@@ -14,10 +17,11 @@ export function stepsLabel(save: SaveData): { text: string; color: string } {
   return { text: '지침 — 쉬어야 한다', color: COLORS.bad };
 }
 
-/** 여정 화면 위쪽 띠: 날짜·날씨·돈·식량·걸음. 식량이 없으면 빨갛게 「굶주림」. */
+/** 여정 화면 위쪽 띠: 날짜·날씨·돈·식량·걸음. 식량이 없으면 빨갛게 「굶주림」. 드란(11장~)이나 보리가 있으면 보리도. */
 export function drawJourneyBar(scene: Phaser.Scene, save: SaveData, layer?: Phaser.GameObjects.Container): void {
   const j = save.journey;
-  const parts = [`${j.day}일째`, weatherName(save), formatMoney(j.money)];
+  const barley = j.barley > 0 || j.chapter >= BARLEY_CHAPTER ? [formatBarley(j.barley)] : [];
+  const parts = [`${j.day}일째`, weatherName(save), formatMoney(j.money), ...barley];
   const text = addText(scene, GAME_WIDTH - 6, 4, parts.join(' · '), { size: 'small', color: COLORS.silver, originX: 1 });
   const food = addText(scene, text.x - Math.ceil(text.width) - 10, 4, isStarving(save) ? '식량 0 — 굶주림!' : `식량 ${j.food}`, {
     size: 'small',

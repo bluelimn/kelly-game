@@ -406,5 +406,78 @@
     "free": true,
     "effect": { "type": "bank" },
     "cost": { "staff": 30 }
+  },
+
+  "yuan_wind": {
+    "owner": "yuan",
+    "name": "바람의 길잡이",
+    "desc": "「「바람의 길잡이」!」 바람이 두 사람 폭으로 길을 낸다 — 확정으로 도망친다(도망칠 수 없는 이야기 전투에서는 쓸 수 없다). 지도에서는 산안개의 길잡이. 오자 없음.",
+    "target": "none",
+    "effect": { "type": "flee" },
+    "cost": { "paper": 1 },
+    "talisman": { "misfire": 0 }
+  },
+  "yuan_wall": {
+    "owner": "yuan",
+    "name": "쇠비늘의 벽",
+    "desc": "출전 동료 전체 2R 받는 피해 -30%. 오자 2할 — 벽이 반대쪽에 선다(적 전체 2R 받는 피해 -30%).",
+    "target": "allAllies",
+    "effect": { "type": "status", "status": "scaleWall", "statusRounds": 2 },
+    "cost": { "paper": 1 },
+    "talisman": { "misfire": 0.2, "alt": { "name": "반대쪽에 선 벽", "target": "allEnemies", "effect": { "type": "status", "status": "scaleWall", "statusRounds": 2 } } }
+  },
+  "yuan_fire": {
+    "owner": "yuan",
+    "name": "문 속의 불",
+    "desc": "적 하나 술력 ×1.6. 오자 3할 — 「불」이 「부엉」: 부엉이가 나와 적 전체의 다음 행동이 보이고(2R) 동료 하나의 다음 공격이 빗나가지 않는다.",
+    "target": "enemy",
+    "effect": { "type": "damage", "stat": "mag", "power": 1.6 },
+    "cost": { "paper": 1 },
+    "talisman": { "misfire": 0.3, "alt": { "name": "부엉이", "target": "randomAlly", "effect": { "type": "status", "status": "sureHit", "statusRounds": 99, "alsoFoes": { "status": "spotted", "rounds": 2 } } } }
+  },
+  "yuan_mist": {
+    "owner": "yuan",
+    "name": "물러서는 안개",
+    "desc": "적 전체 2R 공격 3할 빗나감. 오자 2할 — 안개가 유안에게서 물러나 우리 쪽을 덮는다(동료 전체 2R 공격 2할 빗나감).",
+    "target": "allEnemies",
+    "effect": { "type": "status", "status": "mist", "statusRounds": 2 },
+    "cost": { "paper": 1 },
+    "talisman": { "misfire": 0.2, "alt": { "name": "물러선 안개", "target": "allAllies", "effect": { "type": "status", "status": "mistBack", "statusRounds": 2 } } }
+  },
+  "yuan_arrows": {
+    "owner": "yuan",
+    "name": "천 개의 화살",
+    "desc": "적 전체 술력 ×0.55. 오자 3할 — 천 개는 맞다, 바늘만 하다(적 전체 ×0.15, 버팀 1).",
+    "target": "allEnemies",
+    "effect": { "type": "damage", "stat": "mag", "power": 0.55 },
+    "cost": { "paper": 2 },
+    "talisman": { "misfire": 0.3, "alt": { "name": "바늘만 한 화살", "target": "allEnemies", "effect": { "type": "damage", "stat": "mag", "power": 0.15, "breakAny": 1 } } }
+  },
+  "yuan_door": {
+    "owner": "yuan",
+    "name": "외길의 문",
+    "desc": "진법의 문을 세운다(3R). 켈리의 폭발·폭파가 동료 쪽으로 튀면 문으로 빨려 들어가 사라진다 — 따뜻한 돌. 오자 없음. 굽이에서 배운다.",
+    "target": "none",
+    "effect": { "type": "field", "field": "gate", "fieldRounds": 3 },
+    "cost": { "paper": 2 },
+    "talisman": { "misfire": 0 }
+  },
+  "yuan_eye": {
+    "owner": "yuan",
+    "name": "잠들지 않는 눈",
+    "desc": "동료 하나 3R — 차례를 건너뛰게 하는 것(넘어짐·포박·잠)을 받지 않고 속도가 오른다. 오자 3할 — 대상이 일행 전원(효과는 정확하다 — 전투가 끝나면 출전 동료 전원 피로 +1).",
+    "target": "ally",
+    "effect": { "type": "status", "status": "wakeful", "statusRounds": 3 },
+    "cost": { "paper": 1 },
+    "talisman": { "misfire": 0.3, "alt": { "name": "일행 전원의 눈", "target": "allAllies", "sleepless": true, "effect": { "type": "status", "status": "wakeful", "statusRounds": 3 } } }
+  },
+  "yuan_blade": {
+    "owner": "yuan",
+    "name": "대지를 가르는 칼",
+    "desc": "적 전체 술력 ×1.1, 버팀 1. 오자 3할 — 발밑이 갈라진다(동료 전체 술력 ×0.4).",
+    "target": "allEnemies",
+    "effect": { "type": "damage", "stat": "mag", "power": 1.1, "breakAny": 1 },
+    "cost": { "paper": 2 },
+    "talisman": { "misfire": 0.3, "alt": { "name": "발밑", "target": "allAllies", "effect": { "type": "damage", "stat": "mag", "power": 0.4 } } }
   }
 }

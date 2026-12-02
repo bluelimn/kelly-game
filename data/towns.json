@@ -59,5 +59,23 @@
     "facilities": ["shop", "inn"],
     "shop": ["food", "potion", "reagent", "offering"],
     "names": { "shop": "광주리", "inn": "외는 이의 마루" }
+  },
+
+  "harlm": {
+    "name": "할름",
+    "desc": "드란 산마루 아래 계단밭 마을. 젊은이들이 용병으로 나가 보리 벨 손이 없다. 값은 보리로 받는다 — 「적지 않은 돈은 받지 않아요」.",
+    "bg": "town.harlm",
+    "street": { "bg": "street.harlm", "width": 1060, "gate": 34, "doors": { "shop": 150, "smith": 278, "board": 406, "inn": 534, "flail": 662, "field": 790, "broker": 918 } },
+    "node": "harlm",
+    "innPrice": 2,
+    "currency": "barley",
+    "prices": { "food": 1, "potion": 2 },
+    "facilities": ["shop", "smith", "board", "inn", "flail", "field", "broker"],
+    "unlock": { "broker": "broker" },
+    "shop": ["food", "potion", "paper", "reagent", "offering", "contract"],
+    "smith": ["dranSpear", "inkBrush", "furMantle", "talismanPouch", "ingaKnot"],
+    "smithName": "드란 무구간",
+    "repairPrice": 5,
+    "names": { "shop": "할름 장", "board": "망루 아래 청", "inn": "잉가네", "flail": "잉가네 마당", "field": "계단밭 일", "broker": "타르실 중개인" }
   }
 }

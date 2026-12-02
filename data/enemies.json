@@ -425,5 +425,92 @@
       { "name": "김 뿜기", "skill": true, "power": 0.55, "target": "all", "desc": "관절 틈으로 김을 뿜어 둘레를 친다 — 쉭", "weight": 2, "when": { "partyAtLeast": 2 } },
       { "name": "다리 굽히기", "skill": true, "type": "charge", "desc": "다리를 굽혀 내딛을 채비를 한다", "weight": 1, "when": { "roundFrom": 2 }, "then": { "name": "내딛기", "skill": true, "power": 2.0, "target": "weakest", "desc": "누런 줄을 그냥 밟고 건너와 가장 약한 쪽을 짓누른다" } }
     ]
+  },
+
+  "herd_dog": {
+    "name": "양치기 개", "short": "양치기 개", "kind": "beast",
+    "exp": 12, "hp": 46, "atk": 15, "def": 4, "spd": 16, "break": 3,
+    "sprite": "enemy.herd_dog",
+    "loot": { "items": { "hide": 1 } },
+    "actions": [
+      { "name": "물기", "power": 1.0, "weight": 3 },
+      { "name": "짖기", "skill": true, "type": "debuff", "status": "marked", "rounds": 2, "target": "one", "desc": "양 떼 몰듯 짖어 댄다 — 짖은 쪽이 잘 맞는다(받는 피해 +30%, 2R)", "weight": 2 }
+    ]
+  },
+  "billy_goat": {
+    "name": "숫염소", "short": "숫염소", "kind": "beast",
+    "exp": 16, "hp": 72, "atk": 16, "def": 7, "spd": 9, "break": 4,
+    "sprite": "enemy.billy_goat",
+    "loot": { "items": { "hide": 1 } },
+    "actions": [
+      { "name": "뿔", "power": 1.0, "weight": 3 },
+      { "name": "뒷걸음질", "skill": true, "type": "charge", "desc": "머리를 낮추고 뒷걸음질한다 — 「매에」", "weight": 2, "then": { "name": "박치기", "skill": true, "power": 1.8, "target": "one", "desc": "정수리로 들이받는다" } }
+    ]
+  },
+  "ibex": {
+    "name": "산양 수컷", "short": "산양", "kind": "beast",
+    "exp": 20, "hp": 88, "atk": 18, "def": 8, "spd": 11, "break": 4,
+    "sprite": "enemy.ibex",
+    "loot": { "items": { "hide": 1 } },
+    "actions": [
+      { "name": "뿔", "power": 1.0, "weight": 3 },
+      { "name": "바위 차기", "skill": true, "power": 0.6, "target": "all", "desc": "돌담을 차서 돌을 굴린다 — 전체를 약하게", "weight": 1, "when": { "partyAtLeast": 2 } },
+      { "name": "뒷걸음질", "skill": true, "type": "charge", "desc": "굽은 뿔을 낮춘다", "weight": 2, "then": { "name": "들이받기", "skill": true, "power": 2.0, "target": "one", "desc": "비탈을 내리달려 들이받는다" } }
+    ]
+  },
+  "lynx": {
+    "name": "스라소니", "short": "스라소니", "kind": "beast",
+    "exp": 22, "hp": 64, "atk": 20, "def": 5, "spd": 18, "break": 3,
+    "sprite": "enemy.lynx",
+    "startStatus": [{ "status": "nimble", "value": 0.3 }],
+    "loot": { "items": { "hide": 1 } },
+    "actions": [
+      { "name": "할퀴기", "power": 1.1, "weight": 3 },
+      { "name": "덮치기", "skill": true, "power": 1.5, "target": "weakest", "desc": "바위 위에서 가장 약한 쪽을 덮친다", "weight": 1 }
+    ]
+  },
+  "crow_flock": {
+    "name": "까마귀 떼", "short": "까마귀", "kind": "beast",
+    "exp": 14, "hp": 40, "atk": 14, "def": 3, "spd": 17, "break": 2,
+    "sprite": "enemy.crow_flock",
+    "actions": [
+      { "name": "쪼기", "power": 1.0, "weight": 2 },
+      { "name": "떼 지어 쪼기", "skill": true, "power": 0.6, "target": "all", "desc": "떼가 흩어지며 전체를 쫀다", "weight": 2, "when": { "partyAtLeast": 2 } },
+      { "name": "볏단 훔치기", "skill": true, "type": "steal", "steal": "food", "amount": 1, "desc": "식량 자루를 쪼아 하나 물고 간다 — 쓰러뜨리면 돌려받는다", "weight": 2, "when": { "hasLoot": false } },
+      { "name": "날아오르기", "type": "escape", "desc": "물고 날아오른다 — 식량은 돌아오지 않는다", "weight": 2, "when": { "hasLoot": true } }
+    ]
+  },
+  "deserter": {
+    "name": "굶은 탈영병", "short": "탈영병", "kind": "armed", "desperate": 1.4,
+    "exp": 20, "hp": 80, "atk": 21, "def": 6, "spd": 10, "break": 4,
+    "sprite": "enemy.deserter",
+    "loot": { "items": { "rustyBlade": 1 } },
+    "actions": [
+      { "name": "낫 휘두르기", "power": 1.0, "weight": 3 },
+      { "name": "달려들기", "skill": true, "power": 1.4, "target": "weakest", "desc": "가장 약한 쪽에게 달려든다 — 「…배고파」", "weight": 1 },
+      { "name": "돌담 뒤로", "type": "guard", "desc": "돌담 뒤로 몸을 숨긴다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.3 } }
+    ]
+  },
+  "deserter_xbow": {
+    "name": "탈영 쇠뇌병", "short": "쇠뇌병", "kind": "armed",
+    "exp": 20, "hp": 62, "atk": 23, "def": 5, "spd": 9, "break": 4,
+    "sprite": "enemy.deserter_xbow",
+    "loot": { "items": { "boltBundle": 1 } },
+    "actions": [
+      { "name": "쇠뇌", "power": 1.1, "weight": 3 },
+      { "name": "장전", "skill": true, "type": "charge", "desc": "시위를 감는다 — 손이 떨린다", "weight": 2, "then": { "name": "관통 사격", "skill": true, "power": 1.9, "target": "weakest", "desc": "가장 약한 쪽을 꿰뚫는다" } }
+    ]
+  },
+  "navy_coat": {
+    "name": "남색 코트", "short": "남색 코트", "kind": "caster", "leader": true, "boss": true, "levelBonus": 1,
+    "exp": 70, "hp": 230, "atk": 24, "def": 9, "spd": 11, "break": 7,
+    "sprite": "enemy.navy_coat",
+    "loot": { "items": { "crackedFocus": 2 } },
+    "actions": [
+      { "name": "남색 불", "skill": true, "power": 0.8, "target": "all", "desc": "징발대가 마을 창고를 태우던 불 — 전체를 친다", "weight": 2, "when": { "partyAtLeast": 2 } },
+      { "name": "거둔다", "skill": true, "type": "debuff", "status": "bound", "rounds": 99, "target": "one", "desc": "「거둔다.」 — 물자를 거두던 손이 하나를 붙든다(차례 하나를 건너뛴다)", "weight": 2, "when": { "roundFrom": 2 } },
+      { "name": "반만 주면 내려간다", "skill": true, "type": "buffAllies", "status": "orders", "rounds": 2, "desc": "「보리 반. 반만 주면 내려간다.」 — 탈영병 전원 공격 +20%(2R)", "weight": 2, "when": { "alliesAtLeast": 2 } },
+      { "name": "지팡이", "power": 1.0, "weight": 2 }
+    ]
   }
 }

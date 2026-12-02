@@ -31,6 +31,7 @@ import type {
   StatusInst,
   Step,
   StrikeDef,
+  TalismanDef,
 } from './types';
 
 export const GAUGE_LEVELS = [4, 5, 6] as const;
@@ -59,6 +60,10 @@ export const LUCK = { mul: 2, breakExtra: 1, max: 0.95 } as const;
 
 /** 운이 기운다: 한 전투에서 되돌아옴이 있는 술법을 쓸 때마다 다음 되돌아옴 +1할(최대 +3할, 판돈으로 두 배가 되지 않는다). */
 export const BACKFIRE_DRIFT = { step: 0.1, max: 0.3 } as const;
+
+/** 유안의 부적: 바르트가 출전해 있으면 오자 -1할(최소 5푼). 한 전투에 종이를 loseAt 장 넘게 쓰면 전투 뒤 무언가를 잃는다. */
+export const TALISMAN = { partner: 'bart', partnerCut: 0.1, min: 0.05, loseAt: 3 } as const;
+type TalismanTarget = NonNullable<TalismanDef['alt']>['target'];
 
 /** 회유: 기본 4할 + 깎인 HP 비율 × 4할 + 먹이 3할 + 숲의 호의 단계 × 5% − 굶주림 2할 − 우두머리 2할 (5%~95%). */
 export const PACIFY = {
@@ -121,7 +126,7 @@ export const SUMMON = { drainStatus: 'drained' } as const;
  * 동료 레벨과는 상관없다 — 레벨을 올리면 쉬워지고, 지나온 곳은 쉬운 대신 경험치가 적다.
  * 능력치는 레벨 1 수치에서 레벨마다 HP +12%, 공격 +10%, 방어 +7%, 속도 +0.6. 경험치는 레벨마다 +20%.
  */
-export const ENEMY_LEVEL = { max: 20, hp: 0.12, atk: 0.1, def: 0.07, spd: 0.6, exp: 0.2 } as const;
+export const ENEMY_LEVEL = { max: 22, hp: 0.12, atk: 0.1, def: 0.07, spd: 0.6, exp: 0.2 } as const;
 
 /**
  * 레벨 차에 따른 경험치: 동료 레벨이 적보다 높으면 1레벨마다 크게 준다(+1 ×0.8, +2 ×0.55, +3 ×0.35, +4 ×0.2, +5부터 ×0.1).
@@ -245,7 +250,15 @@ export class Battle {
   /** 계약에 성공해 오벨이 새로 얻은 술법 */
   readonly captured: string[] = [];
   /** 장부에 남길 기록(wreck = 켈리가 강화·폭발로 부순 정도 — 마을 안이면 배상금) */
-  readonly stats = { backfires: {} as Record<string, number>, wreck: 0, gaugeUses: {} as Record<string, number> };
+  readonly stats = {
+    backfires: {} as Record<string, number>,
+    wreck: 0,
+    gaugeUses: {} as Record<string, number>,
+    /** 동료마다 쓴 부적 종이(유안 — 많이 쓰면 전투 뒤 무언가를 잃는다) */
+    paper: {} as Record<string, number>,
+    /** 잠들지 않는 눈이 일행 전원에게 걸렸다(오자) — 전투 뒤 출전 동료 피로 +1 */
+    sleepless: false,
+  };
   readonly starving: boolean;
   readonly weather: 'clear' | 'rain';
   /** 동료가 아닌 우리 편: 동행(가브릴)과 지켜야 하는 것(수레) */
@@ -280,6 +293,8 @@ export class Battle {
   private routStage: 0 | 1 | 2 = 0;
   /** 고슈가 숲으로 끌고 간 적(돌아온다) */
   private lured: string[] = [];
+  /** 우두머리가 쓰러지거나 묶여 남은 적이 무기를 내려놓았다 */
+  private surrendered = false;
 
   constructor(
     readonly encounter: EncounterDef,
@@ -316,7 +331,8 @@ export class Battle {
       const suffix = total[defId] > 1 ? ` ${String.fromCharCode(64 + seen[defId])}` : '';
       return this.makeEnemy(defId, i, suffix, enemyLevelFor(encounter, data.enemies[defId], baseLevel));
     });
-    if (encounter.guest) this.allies.push(this.makeGuest(encounter.guest, baseLevel));
+    const guest = opts.guest ?? encounter.guest;
+    if (guest) this.allies.push(this.makeGuest(guest, baseLevel));
     if (encounter.escort) this.allies.push(this.makeEscort(encounter.escort));
     // 흔한 막대기: 지팡이를 천에 감고, 손에는 개암나무 가지. 대기석의 켈리도 같은 차림이다.
     if (encounter.stick) {
@@ -494,6 +510,10 @@ export class Battle {
     if (this.hasFlag(actor, 'mute')) return { ok: false, reason: '늑대는 말을 못 한다 — 술법을 쓸 수 없다' };
     const reagent = sk.cost?.reagent ?? 0;
     if (reagent > (actor.resources.reagent ?? 0)) return { ok: false, reason: '시약이 모자라다' };
+    if ((sk.cost?.paper ?? 0) > (actor.resources.paper ?? 0)) return { ok: false, reason: '부적 종이가 모자라다 — 마을에서 산다' };
+    if (sk.effect.type === 'flee' && this.encounter.noEscape && this.encounter.escape?.skill !== skillId) {
+      return { ok: false, reason: '도망칠 수 없는 싸움이다 — 길을 낼 데가 없다' };
+    }
     if (sk.cost?.food && sk.cost.food > this.food) return { ok: false, reason: '내밀 먹이(식량)가 없다' };
     const missing = (sk.elements ?? []).filter((e) => !this.elements.includes(e));
     if (missing.length) {
@@ -988,10 +1008,33 @@ export class Battle {
       this.swampRoundEnd(ev);
       this.lureRoundEnd(ev);
       this.howlRoundEnd(ev);
+      this.withdrawRoundEnd(ev);
       this.routRoundEnd(ev);
       this.escapeRoundEnd(ev);
     }
     this.roundOpen = false;
+  }
+
+  /** 물러감(레크의 「계약서.」 · 린이 인사해 둔 돌담): 정한 라운드가 끝나면 남은 적이 모두 물러간다(이긴다). */
+  private withdrawRoundEnd(ev: BattleEvent[]): void {
+    const w = this.encounter.withdraw;
+    if (!w || this.outcome || this.round !== w.rounds) return;
+    if (w.needs && !this.members.some((m) => m.defId === w.needs)) return;
+    ev.push({ t: 'withdraw', by: w.by });
+    for (const e of this.living('enemy')) this.leave(e, 'fled', ev);
+    this.checkOutcome(ev);
+  }
+
+  /** 우두머리(남색 코트)가 쓰러지거나 묶이면 남은 적이 무기를 내려놓는다. */
+  private checkSurrender(ev: BattleEvent[]): void {
+    const id = this.encounter.surrender;
+    if (!id || this.surrendered) return;
+    const leader = this.enemies.find((e) => e.defId === id);
+    if (!leader || leader.away) return;
+    if (leader.hp > 0 && !this.findStatus(leader, 'bound')) return;
+    this.surrendered = true;
+    ev.push({ t: 'surrender', who: leader.id });
+    for (const e of this.living('enemy')) this.leave(e, 'fled', ev);
   }
 
   /** 고슈 「…내가」(쇠 테): 1라운드가 끝나면 늑대가 되어 쇠뇌병을 숲으로 끌고 간다. 고슈는 돌아오지 않는다. */
@@ -1119,24 +1162,34 @@ export class Battle {
     ev: BattleEvent[],
     measure?: MeasureMode,
   ): void {
-    const sk = this.data.skills[skillId];
+    const base = this.data.skills[skillId];
     const pecked = actor.side === 'party' && skillId !== 'attack' && this.fieldActive('ttuksae');
-    ev.push({ t: 'act', who: actor.id, name: sk.name, skill: skillId, gauge });
-    const eff = sk.effect;
+    ev.push({ t: 'act', who: actor.id, name: base.name, skill: skillId, gauge });
     // 대상이 없으면 값을 치르기 전에 그만둔다(조준 불능 기술은 값을 치른 뒤에 착탄을 정한다).
-    const aimed = eff.scatter ? null : this.targetsFor(actor, sk, skillId, targetId);
-    if (aimed && aimed.length === 0 && sk.target !== 'none') {
-      ev.push({ t: 'fizzle', who: actor.id, name: sk.name });
+    const aimed = base.effect.scatter ? null : this.targetsFor(actor, base, skillId, targetId);
+    if (aimed && aimed.length === 0 && base.target !== 'none') {
+      ev.push({ t: 'fizzle', who: actor.id, name: base.name });
       return;
     }
-    let powerMul = sk.measure ? this.applyMeasure(actor, measure ?? 'hasty', ev) : 1;
-    if (sk.summon) {
-      this.summoned.push(sk.summon);
-      ev.push({ t: 'summon', who: actor.id, summon: sk.summon });
+    let powerMul = base.measure ? this.applyMeasure(actor, measure ?? 'hasty', ev) : 1;
+    if (base.summon) {
+      this.summoned.push(base.summon);
+      ev.push({ t: 'summon', who: actor.id, summon: base.summon });
     }
-    powerMul *= this.payCosts(actor, sk, gauge, ev);
+    powerMul *= this.payCosts(actor, base, gauge, ev);
 
-    const targets = aimed ?? this.scatterTarget(actor, eff.scatter!, ev);
+    let sk = base;
+    let eff = base.effect;
+    let targets = aimed ?? this.scatterTarget(actor, eff.scatter!, ev);
+    // 유안의 부적: 오자면 쓰인 대로 — 이름과 다른 것이 나온다.
+    const alt = base.talisman?.alt && this.rng() < this.misfireChance(actor, base) ? base.talisman.alt : null;
+    if (alt) {
+      ev.push({ t: 'misfire', who: actor.id, name: base.name, alt: alt.name });
+      sk = { ...base, name: alt.name, target: alt.target === 'randomAlly' ? 'ally' : alt.target, effect: alt.effect, talisman: undefined };
+      eff = alt.effect;
+      targets = this.misfireTargets(actor, alt.target, targets);
+      if (alt.sleepless) this.stats.sleepless = true;
+    }
     // 켈리의 강화·폭발은 주변을 부순다(마을 안이면 배상금).
     if (actor.detonates) this.stats.wreck += (sk.cost?.staff !== undefined ? 1 : 0) + (eff.explodePower || eff.scatter ? 2 : 0);
     switch (eff.type) {
@@ -1205,12 +1258,20 @@ export class Battle {
         ev.push({ t: 'bank', who: actor.id });
         this.endRouted(ev);
         break;
+      case 'flee':
+        // 빠져나가는 전투(한패구나)의 길잡이는 아래에서 빠져나가기로 처리한다.
+        if (this.encounter.escape?.skill === skillId) break;
+        ev.push({ t: 'flee', who: actor.id, ok: true, chance: 1 });
+        this.outcome = 'fled';
+        this.pending = null;
+        ev.push({ t: 'end', outcome: 'fled' });
+        return;
     }
     if (sk.gauge) this.stats.gaugeUses[actor.defId] = (this.stats.gaugeUses[actor.defId] ?? 0) + 1;
-    // 서기 「본 것을 적어라. 끝까지」(기록에 없는): 조사대가 모두 서기의 손을 따라 돈다 — 이 라운드가 끝나면 빠져나간다.
+    // 서기 「본 것을 적어라. 끝까지」(기록에 없는) · 유안의 바람의 길잡이(한패구나): 적이 남은 행동을 잃고 이 라운드가 끝나면 빠져나간다.
     if (this.encounter.escape?.skill === skillId && !this.escapeNow) {
       this.escapeNow = true;
-      ev.push({ t: 'scribe', who: actor.id });
+      ev.push({ t: 'scribe', who: actor.id, skill: skillId });
       this.queue = this.queue.filter((id) => this.byId(id).side === 'party');
       for (const e of this.living('enemy')) e.intent = null;
     }
@@ -1233,6 +1294,10 @@ export class Battle {
       if (this.starving) mul *= BODY.starvingEnhance;
     }
     if (cost.reagent) this.spend(actor, 'reagent', cost.reagent, ev);
+    if (cost.paper) {
+      this.spend(actor, 'paper', cost.paper, ev);
+      this.stats.paper[actor.defId] = (this.stats.paper[actor.defId] ?? 0) + cost.paper;
+    }
     if (cost.food) {
       this.food -= cost.food;
       ev.push({ t: 'cost', who: actor.id, resource: 'food', amount: cost.food, left: this.food });
@@ -1258,6 +1323,33 @@ export class Battle {
   private spend(actor: Combatant, resource: string, amount: number, ev: BattleEvent[]): void {
     actor.resources[resource] = (actor.resources[resource] ?? 0) - amount;
     ev.push({ t: 'cost', who: actor.id, resource, amount, left: actor.resources[resource] });
+  }
+
+  /**
+   * 유안의 부적이 오자 날 확률: 부적마다 정한 값. 바르트가 출전해 있으면 획을 같이 세어 1할 덜(최소 5푼). 오자가 없는 부적은 0.
+   */
+  misfireChance(actor: Combatant, sk: SkillDef): number {
+    const base = sk.talisman?.alt ? sk.talisman.misfire : 0;
+    if (base <= 0) return 0;
+    const bart = this.party.some((p) => p !== actor && p.defId === TALISMAN.partner && this.isActive(p) && p.hp > 0);
+    return Math.max(TALISMAN.min, base - (bart ? TALISMAN.partnerCut : 0));
+  }
+
+  /** 오자로 나온 것의 대상: 출전 동료 전체 · 적 전체 · 동료 하나(무작위) · 그 밖은 원래 대상 */
+  private misfireTargets(actor: Combatant, target: TalismanTarget, aimed: Combatant[]): Combatant[] {
+    const friends = this.living(actor.side).filter((c) => !c.objective);
+    switch (target) {
+      case 'allAllies':
+        return friends;
+      case 'allEnemies':
+        return this.living(actor.side === 'party' ? 'enemy' : 'party');
+      case 'randomAlly':
+        return friends.length ? [pick(this.rng, friends)] : [];
+      case 'self':
+        return [actor];
+      default:
+        return aimed;
+    }
   }
 
   /**
@@ -1458,6 +1550,11 @@ export class Battle {
     }
     if (r < toEnemy + toAlly && friends.length) {
       const t = pick(this.rng, friends);
+      // 유안의 외길의 문: 동료 쪽으로 튄 폭발은 문으로 빨려 들어가 사라진다(따뜻한 돌).
+      if (actor.side === 'party' && this.fieldActive('gate')) {
+        ev.push({ t: 'gate', who: actor.id });
+        return [];
+      }
       ev.push({ t: 'scatter', who: actor.id, outcome: 'ally', target: t.id });
       return [t];
     }
@@ -1843,6 +1940,9 @@ export class Battle {
   private damageDealtMul(att: Combatant): number {
     let m = 1;
     for (const s of att.statuses) m *= this.data.statuses[s.id]?.damageDealt ?? 1;
+    // 궁지(굶은 탈영병): HP가 절반 아래면 더 세게 — 「…배고파」
+    const desperate = att.side === 'enemy' ? this.data.enemies[att.defId]?.desperate : undefined;
+    if (desperate && att.hp < att.maxHp / 2) m *= desperate;
     return m;
   }
 
@@ -1944,6 +2044,11 @@ export class Battle {
   private addStatus(c: Combatant, id: string, rounds: number, value: number | undefined, ev: BattleEvent[]): void {
     const def = this.data.statuses[id];
     if (!def) throw new Error(`없는 상태: ${id}`);
+    // 잠들지 않는 눈: 차례를 건너뛰게 하는 것을 받지 않는다.
+    if (def.skipTurn && this.hasFlag(c, 'steady')) {
+      ev.push({ t: 'resist', who: c.id, status: id });
+      return;
+    }
     const existing = this.findStatus(c, id);
     if (id === 'healCut') {
       if (existing) existing.stacks = (existing.stacks ?? 1) + 1;
@@ -2187,6 +2292,7 @@ export class Battle {
 
   private checkOutcome(ev: BattleEvent[]): void {
     if (this.outcome) return;
+    this.checkSurrender(ev);
     const escort = this.escort;
     const spare = this.encounter.spare;
     const onlySpare = !!spare && this.livingMembers().length > 0 && this.livingMembers().every((c) => c.defId === spare);
@@ -2334,6 +2440,7 @@ export class Battle {
       defId: g.id,
       base: { atk: Math.round(g.atk * grow), def: Math.round(g.def * grow), mag: 0, spd: g.spd },
       strongVs: [...(g.strongVs ?? [])],
+      statuses: (g.startStatus ?? []).filter((id) => this.data.statuses[id]).map((id) => ({ id, rounds: PERMANENT })),
       guest: true,
     };
   }

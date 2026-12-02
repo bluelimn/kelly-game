@@ -54,7 +54,7 @@ export class LedgerScene extends Phaser.Scene {
       const def = GAME_DATA.characters[id];
       const y = 42 + r * rowH;
       const res = Object.entries(def.resources)
-        .map(([k, max]) => `${({ staff: '지팡이', reagent: '시약', offering: '예물' } as Record<string, string>)[k] ?? k} ${resourceOf(save, id, k)}/${max}`)
+        .map(([k, max]) => `${({ staff: '지팡이', reagent: '시약', offering: '예물', paper: '종이' } as Record<string, string>)[k] ?? k} ${resourceOf(save, id, k)}/${max}`)
         .join(' ');
       const marks = [
         m.lumps ? `혹 ${m.lumps}` : '',
@@ -62,6 +62,8 @@ export class LedgerScene extends Phaser.Scene {
         m.offeringDebt ? '예물 외상' : '',
         m.wound ? `${m.wound.name} ${m.wound.days}일` : '',
         save.journey.away.includes(id) ? save.journey.wolf || '멀리' : '',
+        // 장부 유안 칸 = 「잃은 것」(최근 셋)
+        id === 'yuan' && j.lost.length ? `잃은 것 ${j.lost.slice(-3).join('·')}${j.lost.length > 3 ? ` 외 ${j.lost.length - 3}` : ''}` : '',
       ]
         .filter((s) => s)
         .join(' · ');
@@ -72,7 +74,7 @@ export class LedgerScene extends Phaser.Scene {
     // 여정 기록
     const stage = favorStage(j.favor);
     const facts = [
-      `${chapterName(j.chapter)} · ${j.day}일째 · 돈 ${formatMoney(j.money)} · 식량 ${j.food}`,
+      `${chapterName(j.chapter)} · ${j.day}일째 · 돈 ${formatMoney(j.money)}${j.barley || j.chapter >= 11 ? ` · 보리 ${j.barley}되` : ''} · 식량 ${j.food}`,
       `끝낸 의뢰 ${j.done.length} · 이긴 이야기 전투 ${j.cleared.length}${isJoined(save, 'nika') ? ` · 니카의 판 경험 ${j.gambleWins}판(단계 ${luckStage(save)})` : ''}`,
       [
         isJoined(save, 'gosh') ? `숲의 호의 ${j.favor}(단계 ${stage})` : '',

@@ -1,7 +1,8 @@
 import { GAME_DATA } from '../battle/data';
 import { EROSION } from '../battle/engine';
 import { josa } from '../ui/josa';
-import { hpOf, isJoined, joinedIds, joinMember, maxHpOf, RING_CRACKED_STAFF, type SaveData } from './progress';
+import { newDay } from './journey';
+import { hpOf, isJoined, joinedIds, joinMember, maxHpOf, MAX_FRONT, RING_CRACKED_STAFF, type SaveData } from './progress';
 import { WORLD, endChapter, type MapNode, type StoryEffect } from './world';
 
 /**
@@ -102,10 +103,20 @@ const UNLOCK_NAMES: Record<string, string> = {
   grassLine: '소문 둘째 줄 「풀 고를 줄 안대」 — 실베인 땅(7·8장)에서 켈리가 출전해 있으면 먹을 것 채집 +1',
   shareBear: '「어귀의 말」 — 나눠 진 몫은 받는 쪽에 1라운드 늦게 오고, 동료가 덜 거절한다(HP 15%·청구서 넷 넘게일 때만)',
   ringCracked: `쇠 테가 갈라졌다 — 켈리의 지팡이는 ${RING_CRACKED_STAFF}까지만 찬다(수리해도)`,
+  gate: '유안의 「외길의 문」 — 동료·술법에서 장착',
+  pursuit: '자플랜 추적대가 산 밖 길에서 기다린다 — 할름에 오래 머물수록 바깥 길 습격이 잦아진다',
+  broker: '타르실 중개인이 할름에 좌판을 폈다 — 돈을 보리로 바꿔 준다(10돈 → 1되)',
+  passage: '그렌의 통행 허가 — 추적대 순찰이 끝났다',
+};
+/** 배움이 아닌 소식(그대로 알린다) */
+const NEWS = new Set(['ringCracked', 'pursuit', 'broker', 'passage']);
+/** 지우는 배움의 소식(은실 테) */
+const DROP_NAMES: Record<string, string> = {
+  ringCracked: '은실 테 두 줄 — 쇠 테 갈라짐이 풀렸다. 켈리의 지팡이가 다시 100까지 찬다',
 };
 
-/** 이야기 효과를 저장본에 적용한다. 장은 앞으로만 넘어간다. */
-export function applyEffect(save: SaveData, eff: StoryEffect | undefined): EffectNotes {
+/** 이야기 효과를 저장본에 적용한다. 장은 앞으로만 넘어간다. rng 는 머무는 날(days)의 날씨에 쓴다. */
+export function applyEffect(save: SaveData, eff: StoryEffect | undefined, rng: () => number = Math.random): EffectNotes {
   const out: EffectNotes = { joined: [], unlocked: [], notes: [] };
   if (!eff) return out;
   const j = save.journey;
@@ -126,8 +137,14 @@ export function applyEffect(save: SaveData, eff: StoryEffect | undefined): Effec
     if (j.unlocks.includes(key)) continue;
     j.unlocks.push(key);
     out.unlocked.push(key);
-    // 배움이 아닌 것(쇠 테 갈라짐)은 그대로 알린다
-    out.notes.push(key === 'ringCracked' ? UNLOCK_NAMES[key] : `배웠다: ${UNLOCK_NAMES[key] ?? key}`);
+    // 배움이 아닌 것(쇠 테 갈라짐 · 추적대 · 중개인 · 통행 허가)은 그대로 알린다
+    out.notes.push(NEWS.has(key) ? UNLOCK_NAMES[key] : `배웠다: ${UNLOCK_NAMES[key] ?? key}`);
+    if (key === 'pursuit' && !j.pursuitDay) j.pursuitDay = j.day;
+  }
+  for (const key of eff.drop ?? []) {
+    if (!j.unlocks.includes(key)) continue;
+    j.unlocks = j.unlocks.filter((k) => k !== key);
+    out.notes.push(DROP_NAMES[key] ?? `${key} — 풀렸다`);
   }
   if (eff.food) {
     j.food += eff.food;
@@ -136,6 +153,10 @@ export function applyEffect(save: SaveData, eff: StoryEffect | undefined): Effec
   if (eff.money) {
     j.money += eff.money;
     out.notes.push(`돈 +${eff.money}돈`);
+  }
+  if (eff.barley) {
+    j.barley += eff.barley;
+    out.notes.push(`보리 +${eff.barley}되 (${j.barley}되)`);
   }
   if (eff.heal) {
     for (const id of joinedIds(save)) {
@@ -154,9 +175,9 @@ export function applyEffect(save: SaveData, eff: StoryEffect | undefined): Effec
   for (const [id, n] of Object.entries(eff.erosion ?? {})) {
     const m = save.members[id];
     if (!m || !isJoined(save, id)) continue;
-    m.erosion = Math.min(EROSION.max, m.erosion + n);
+    m.erosion = Math.min(EROSION.max, Math.max(0, m.erosion + n));
     // 멀리 가는 동료(늑대가 된 고슈)의 침식은 따로 알리지 않는다
-    if (!eff.away?.includes(id)) out.notes.push(`${GAME_DATA.characters[id].name}의 침식 +${n} (${m.erosion})`);
+    if (!eff.away?.includes(id)) out.notes.push(`${GAME_DATA.characters[id].name}의 침식 ${n > 0 ? '+' : ''}${n} (${m.erosion})`);
   }
   for (const [id, change] of Object.entries(eff.resources ?? {})) {
     const m = save.members[id];
@@ -166,6 +187,12 @@ export function applyEffect(save: SaveData, eff: StoryEffect | undefined): Effec
       m.resources[res] = Math.min(max, Math.max(0, (m.resources[res] ?? max) + delta));
       out.notes.push(`${GAME_DATA.characters[id].name}의 ${RESOURCE_NAMES[res] ?? res} ${delta > 0 ? '+' : ''}${delta}`);
     }
+  }
+  for (const [id, n] of Object.entries(eff.lumps ?? {})) {
+    const m = save.members[id];
+    if (!m || !isJoined(save, id)) continue;
+    m.lumps += n;
+    out.notes.push(`${GAME_DATA.characters[id].name}의 혹 +${n} (${m.lumps})`);
   }
   const wounded: string[] = [];
   for (const [id, w] of Object.entries(eff.wounds ?? {})) {
@@ -183,7 +210,18 @@ export function applyEffect(save: SaveData, eff: StoryEffect | undefined): Effec
     if (!save.formation.length) save.formation = ['kelly'];
     out.notes.push(`${josa(GAME_DATA.characters[id].name, '은')} 멀리 있다 — 출전할 수 없다`);
   }
-  if (eff.wolf) j.wolf = eff.wolf;
+  if (eff.wolf !== undefined) j.wolf = eff.wolf;
+  for (const id of eff.back ?? []) {
+    if (!j.away.includes(id)) continue;
+    j.away = j.away.filter((x) => x !== id);
+    if (save.formation.length < MAX_FRONT && !save.formation.includes(id)) save.formation.push(id);
+    out.notes.push(`${josa(GAME_DATA.characters[id].name, '이')} 돌아왔다 — 다시 출전할 수 있다`);
+  }
+  if (eff.days) {
+    const healed: string[] = [];
+    for (let d = 0; d < eff.days; d++) healed.push(...newDay(save, rng));
+    out.notes.push(`${eff.days === 1 ? '하루' : `${eff.days}일`}가 지났다 — ${j.day}일째`, ...healed);
+  }
   return out;
 }
 

@@ -150,8 +150,8 @@ def extend(path, fw, fh, face):
     return True
 
 
-# 마을 거리에서 걷는 동료(전투 시트 대기 그림에서 만든다). 짐승 모습·손님은 걷지 않는다.
-NO_WALK = ('gavril', 'gosh_wolf')
+# 마을 거리에서 걷는 동료(전투 시트 대기 그림에서 만든다). 짐승 모습·손님(가브릴·호른 가르)은 걷지 않는다.
+NO_WALK = ('gavril', 'gosh_wolf', 'horn')
 
 
 def stride(f, s):

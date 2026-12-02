@@ -106,5 +106,26 @@
     },
     "slots": { "1": 3, "6": 4 },
     "resources": {}
+  },
+
+  "yuan": {
+    "name": "유안",
+    "hp": 72, "atk": 6, "def": 5, "mag": 14, "spd": 12,
+    "growth": { "hp": 7, "atk": 0.5, "def": 0.6, "mag": 1.9, "spd": 0.9 },
+    "strongVs": ["yokai"], "weakVs": ["beast"],
+    "gearRefusal": "유안: 「붓보다 무거운 것을 들면 획이 틀어집니다.」",
+    "sprite": "party.yuan.battle",
+    "learn": {
+      "yuan_wind": 1,
+      "yuan_wall": 1,
+      "yuan_fire": 1,
+      "yuan_mist": 1,
+      "yuan_arrows": 1,
+      "yuan_door": 1,
+      "yuan_eye": 14,
+      "yuan_blade": 16
+    },
+    "slots": { "1": 3, "6": 4 },
+    "resources": { "paper": 10 }
   }
 }
