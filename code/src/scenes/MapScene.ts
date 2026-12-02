@@ -16,6 +16,7 @@ import {
   goshScents,
   hire,
   hireAt,
+  huntCounts,
   isLocalMove,
   moveTo,
   neighbors,
@@ -36,7 +37,7 @@ import {
   talkAt,
   type Arrival,
 } from '../game/journey';
-import { inFront, isJoined, isStarving, loadSave, storeSave, type SaveData } from '../game/progress';
+import { inFront, isJoined, isStarving, loadSave, storeSave, wrathStage, type SaveData } from '../game/progress';
 import { seenScene, takeBanter, takeScene } from '../game/story';
 import { WORLD, type MapDecor, type MapNode } from '../game/world';
 import { addButton } from '../ui/button';
@@ -669,7 +670,9 @@ export class MapScene extends Phaser.Scene {
       const area = here.type !== 'town' && here.level ? ` · 지역 Lv${here.level}` : '';
       const fog = here.fog ? ' · 산안개 — 길잡이(유안 · 출전한 고슈) 없이 들어오면 길을 잃기도 한다' : '';
       const chase = here.pursuit && pursuitActive(this.save) ? ` · 추적대 순찰(습격 +${Math.round(pursuitBonus(this.save) * 100)}%)` : '';
-      desc = `${here.name}${area} — ${TYPE_NAMES[here.type]}${fog}${chase}${tiredNote || rest}${isStarving(this.save) ? ' · 굶주림: 켈리 강화 위력 -30%, 최대 HP -20%' : ''}`;
+      const wrath = wrathStage(j.favor);
+      const angry = wrath && here.type !== 'town' ? ` · 숲의 분노 ${wrath}단계(습격 +${wrath}할)` : '';
+      desc = `${here.name}${area} — ${TYPE_NAMES[here.type]}${fog}${chase}${angry}${tiredNote || rest}${isStarving(this.save) ? ' · 굶주림: 켈리 강화 위력 -30%, 최대 HP -20%' : ''}`;
     }
     const color = this.note && !this.walking ? COLORS.accent : COLORS.silver;
     P.add(addText(this, 12, 224, desc, { size: 'small', color }).setWordWrapWidth(left - 18, true));
@@ -848,7 +851,8 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     this.pending = a;
-    this.note = `고슈: 「…${enc.name}. 온다.」 — 미리 알았다. 맞서거나, 회유하거나, 피한다.`;
+    const hunt = huntCounts(this.save, a.encounter) ? ' (맞서서 쓰러뜨리면 숲의 호의 -1)' : '';
+    this.note = `고슈: 「…${enc.name}. 온다.」 — 미리 알았다. 맞서거나, 회유하거나, 피한다.${hunt}`;
     this.redraw();
     this.drawPanel();
   }
@@ -972,7 +976,7 @@ export class MapScene extends Phaser.Scene {
     if (r.success) {
       playSfx('pacify');
       const ups = r.levelUps?.length ? ` · 레벨업 ${r.levelUps.length}명` : '';
-      await this.finishRoad(`${how} 성공 — 무리가 돌아갔다. 경험치 ${r.exp}${ups}`);
+      await this.finishRoad(`${how} 성공 — 무리가 돌아갔다. 경험치 ${r.exp}${ups}${r.note ? ` · ${r.note}` : ''}`);
       return;
     }
     this.pending = null;

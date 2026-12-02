@@ -92,9 +92,14 @@ export class BattleResultScene extends Phaser.Scene {
       }
       news.push(...(data.notes ?? []));
       if (data.outcome === 'fled') news.push('도망쳤다 — 몸 상태는 그대로 남는다');
-      // 소식이 많으면(쇠 테 — 장 넘김 · 상처 · 쇠 테) 한 문단으로 작게
+      // 소식이 많으면(쇠 테 — 장 넘김 · 상처 · 쇠 테) 한 문단으로 작게 — 줄이 단추에 닿을 때도
       const many = news.length > 3;
-      addText(this, 16, benchY + 15, news.join(many ? ' · ' : '\n'), { size: many ? 'tiny' : 'small', color: data.wiped ? COLORS.bad : COLORS.accent }).setWordWrapWidth(450, true);
+      const color = data.wiped ? COLORS.bad : COLORS.accent;
+      const text = addText(this, 16, benchY + 15, news.join(many ? ' · ' : '\n'), { size: many ? 'tiny' : 'small', color }).setWordWrapWidth(450, true);
+      if (!many && text.y + text.height > 250) {
+        text.destroy();
+        addText(this, 16, benchY + 15, news.join(' · '), { size: 'tiny', color }).setWordWrapWidth(450, true);
+      }
 
       addButton(this, 400, 260, data.wiped ? '마을에서 깨어난다' : '계속', () => goJourney(this), { width: 120, height: 16, highlight: true });
       addButton(this, 70, 260, '동료 · 술법', () => this.scene.start('Party', { back: journeyTarget() }), { width: 96, height: 16 });

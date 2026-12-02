@@ -60,7 +60,7 @@ export interface JourneyState {
   done: string[];
   /** 이긴 이야기 전투의 노드 */
   cleared: string[];
-  /** 회유한 짐승 수 — 숲의 호의 */
+  /** 숲의 호의 — 회유한 짐승 1마리에 +1, 사냥한 전투 하나에 -1. 0 아래는 숲의 분노(최저 FAVOR_FLOOR) */
   favor: number;
   /** 계약으로 얻은 요괴 술법(오벨) */
   captured: string[];
@@ -152,11 +152,13 @@ const PROLOGUE_TEACHER = 'bart';
 export function prologueKelly(save: SaveData): boolean {
   return !save.journey.joined.includes(PROLOGUE_TEACHER);
 }
+/** 숲의 손님(고슈)을 쓰는 숲의 호의 단계 — 내려가면 못 쓴다 */
+export const GUEST_FAVOR_STAGE = 3;
 /** 레벨보다 먼저 이야기·성장으로 익히는 술법 */
 const EARLY_SKILLS: Record<string, (save: SaveData) => boolean> = {
   obel_soemeogi: (s) => s.journey.unlocks.includes('soemeogi'),
   nika_raise: (s) => luckStage(s) >= 1,
-  gosh_guest: (s) => favorStage(s.journey.favor) >= 3,
+  gosh_guest: (s) => favorStage(s.journey.favor) >= GUEST_FAVOR_STAGE,
 };
 
 export interface LevelUp {
@@ -372,7 +374,7 @@ export function skillList(save: SaveData, id: string, data: GameData = GAME_DATA
 }
 
 /** 익힌 술법이 바뀌었을 때: 모르는 술법은 빼고, 빈 칸은 익힌 술법으로 채운다. */
-function refreshEquipped(save: SaveData, id: string, data: GameData): void {
+export function refreshEquipped(save: SaveData, id: string, data: GameData = GAME_DATA): void {
   const m = save.members[id];
   const known = knownSkills(save, id, data);
   const kept = m.equipped.filter((s) => known.includes(s));
@@ -461,7 +463,7 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
     ),
     done: strings(j.done).filter((id) => id in WORLD.quests),
     cleared,
-    favor: Math.max(0, Math.floor(num(j.favor))),
+    favor: Math.max(FAVOR_FLOOR, Math.floor(num(j.favor))),
     captured: strings(j.captured).filter((s) => s in data.skills),
     gambleDay: num(j.gambleDay),
     gamblePlays: num(j.gamblePlays),
@@ -776,9 +778,17 @@ export function battleSetup(
   };
 }
 
-/** 숲의 호의 단계: 회유한 짐승 1·3·6·10마리에 한 단계씩. */
+/** 숲의 호의 단계: 호의 1·3·6·10에 한 단계씩. */
 export function favorStage(favor: number): number {
   return [1, 3, 6, 10].filter((n) => favor >= n).length;
+}
+
+/** 숲의 호의는 여기까지만 내려간다(분노가 끝없이 커지지 않게). */
+export const FAVOR_FLOOR = -6;
+
+/** 숲의 분노 단계: 호의 -3 이하 1단계, -6 2단계. 단계마다 습격 +1할. */
+export function wrathStage(favor: number): number {
+  return [-3, -6].filter((n) => favor <= n).length;
 }
 
 /**

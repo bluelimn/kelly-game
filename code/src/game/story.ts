@@ -1,7 +1,7 @@
 import storyJson from '../../../data/story.json';
 import { GAME_DATA } from '../battle/data';
 import type { Weather } from '../battle/types';
-import { favorStage, isAway, isJoined, isStarving, wearsFreeClothes, type SaveData } from './progress';
+import { favorStage, isAway, isJoined, isStarving, wearsFreeClothes, wrathStage, type SaveData } from './progress';
 import type { Rng } from './journey';
 
 /**
@@ -71,6 +71,8 @@ export interface BanterDef {
     notCleared?: string[];
     /** 숲의 호의 단계 이상 */
     favor?: number;
+    /** 숲의 분노 단계 이상 */
+    wrath?: number;
     /** 이 장부터 */
     chapter?: number;
   };
@@ -117,6 +119,7 @@ function banterOk(save: SaveData, b: BanterDef): boolean {
   if (w.cleared && !w.cleared.every((n) => j.cleared.includes(n))) return false;
   if (w.notCleared && w.notCleared.some((n) => j.cleared.includes(n))) return false;
   if (w.favor !== undefined && favorStage(j.favor) < w.favor) return false;
+  if (w.wrath !== undefined && wrathStage(j.favor) < w.wrath) return false;
   if (w.chapter !== undefined && j.chapter < w.chapter) return false;
   return true;
 }

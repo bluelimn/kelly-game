@@ -50,10 +50,11 @@ import {
   refreshForecast,
   sellPrice,
   work,
+  wrathBonus,
   YUAN_LOSS,
   type BattleSummary,
 } from './journey';
-import { battleSetup, gearBonus, hpOf, isAway, isJoined, itemStatsFor, maxHpOf, newSave, newVeteranSave, normalize, resourceMax, resourceOf, toggleFormation, woundBonus } from './progress';
+import { battleSetup, FAVOR_FLOOR, gearBonus, hpOf, isAway, isJoined, itemStatsFor, knownSkills, maxHpOf, newSave, newVeteranSave, normalize, resourceMax, resourceOf, toggleFormation, woundBonus } from './progress';
 import { enemyExp } from '../battle/engine';
 import { applyEffect, arriveEffects, chapterCardKey, chapterName, lockReason, nextGoal, nodeOpen, winEffects } from './chapter';
 import { endChapter, WORLD } from './world';
@@ -464,7 +465,7 @@ describe('전투 정산(여정)', () => {
     expect(Object.values(GAME_DATA.enemies).every((e) => !(e.loot && 'money' in e.loot))).toBe(true);
   });
 
-  it('HP·자원·피로가 이어지고, 쓰러졌던 동료는 HP 1로 일어난다. 쓰러뜨린 짐승은 고기·가죽을 남긴다', () => {
+  it('HP·자원·피로가 이어지고, 쓰러졌던 동료는 HP 1로 일어난다. 쓰러뜨린 짐승은 고기·가죽을 남긴다(숲의 호의는 회유 +1 · 사냥 -1)', () => {
     const save = newVeteranSave();
     const s = summary(save, {
       enemies: [
@@ -482,7 +483,7 @@ describe('전투 정산(여정)', () => {
     expect(save.members[s.lines[1].id].fatigue).toBe(1);
     expect(report.loot).toEqual({ money: 0, food: 1, items: { hide: 1 } });
     expect(save.journey.food).toBe(food + 1);
-    expect(save.journey.favor).toBe(1);
+    expect(save.journey.favor).toBe(0);
   });
 
   it('전투 중에 레벨이 오르면 오른 최대 HP만큼 지금 HP도 오른다', () => {
@@ -961,6 +962,62 @@ describe('11·12장 — 할름과 드란', () => {
     quiet.formation = ['kelly', 'yuan'];
     applyBattle(quiet, summary(quiet, { encounter: 'w_ibex', paper: { yuan: 2 } }), { mode: 'journey', node: 'terraces' }, fixed(0));
     expect(quiet.journey.lost).toEqual([]);
+  });
+});
+
+describe('숲의 호의 — 사냥과 숲의 분노', () => {
+  const dog = (away: 'fled' | null = null) => ({ defId: 'wild_dog', level: 5, away, ko: !away });
+
+  it('사냥: 짐승만 나온 야생 습격·의뢰에서 짐승을 쓰러뜨리면 전투 하나에 호의 -1. 이야기 전투 · 사람이 섞인 싸움 · 달아난 짐승 · 고슈가 멀리 있을 때는 세지 않는다', () => {
+    const save = newVeteranSave();
+    expect(isJoined(save, 'gosh')).toBe(true);
+    save.journey.favor = 5;
+    const r = applyBattle(save, summary(save, { encounter: 'w_dogs2', enemies: [dog(), dog()] }), { mode: 'journey' });
+    expect(save.journey.favor).toBe(4);
+    expect(r.notes.join(' · ')).toContain('짐승을 사냥했다 — 숲의 호의 -1');
+    applyBattle(save, summary(save, { encounter: 'c1_hunger', enemies: [dog()] }), { mode: 'journey', story: 'dry_creek' });
+    applyBattle(save, summary(save, { encounter: 'w_patrol', enemies: [{ defId: 'hound', level: 5, away: null, ko: true }] }), { mode: 'journey' });
+    applyBattle(save, summary(save, { encounter: 'w_dogs2', enemies: [dog('fled')] }), { mode: 'journey' });
+    save.journey.away = ['gosh'];
+    applyBattle(save, summary(save, { encounter: 'w_dogs2', enemies: [dog()] }), { mode: 'journey' });
+    expect(save.journey.favor).toBe(4);
+  });
+
+  it('단계가 내려가면 그 효과도 꺼진다 — 3단계 아래면 숲의 손님을 못 쓰고 장착에서도 빠진다', () => {
+    const save = newVeteranSave();
+    save.journey.favor = 6;
+    expect(knownSkills(save, 'gosh')).toContain('gosh_guest');
+    save.members.gosh.equipped = ['gosh_guest', ...save.members.gosh.equipped.filter((s) => s !== 'gosh_guest')];
+    const r = applyBattle(save, summary(save, { encounter: 'w_dog1', enemies: [dog()] }), { mode: 'journey' });
+    expect(r.notes).toContain('짐승을 사냥했다 — 숲의 호의 -1 · 숲의 호의가 2단계로 내려갔다 · 숲의 손님이 오지 않는다 — 호의 3단계부터');
+    expect(knownSkills(save, 'gosh')).not.toContain('gosh_guest');
+    expect(save.members.gosh.equipped).not.toContain('gosh_guest');
+  });
+
+  it('숲의 분노: 호의 -3이면 1단계(습격 +1할), -6에서 멈춘다(2단계 +2할). 분노가 더한 몫의 습격은 짐승이고, 회유하면 풀린다', () => {
+    const save = newVeteranSave();
+    save.journey.chapter = 12;
+    save.journey.node = 'harlm';
+    save.journey.seen.push('done.stone_wall');
+    save.journey.favor = -2;
+    // 분노 없음: 0.35는 3할 밖 — 습격 없음
+    refreshForecast(save, fixed(0.35));
+    expect(save.journey.forecast.gorge_road).toBeNull();
+    const r = applyBattle(save, summary(save, { encounter: 'w_dog1', enemies: [dog()] }), { mode: 'journey' });
+    expect(save.journey.favor).toBe(-3);
+    expect(r.notes.join(' · ')).toContain('숲이 성났다 — 분노 1단계(습격 +1할)');
+    expect(wrathBonus(save)).toBeCloseTo(0.1);
+    // 골짜기 아랫길(탈영병 · 산양): 분노 몫은 짐승(산양)
+    refreshForecast(save, fixed(0.35));
+    expect(save.journey.forecast.gorge_road).toBe('w_ibex');
+    save.journey.favor = FAVOR_FLOOR;
+    applyBattle(save, summary(save, { encounter: 'w_dog1', enemies: [dog()] }), { mode: 'journey' });
+    expect(save.journey.favor).toBe(FAVOR_FLOOR);
+    expect(wrathBonus(save)).toBeCloseTo(0.2);
+    // 회유 3마리 → -3: 분노 1단계로 가라앉는다
+    const calm = applyBattle(save, summary(save, { encounter: 'w_dogs2', enemies: [1, 2, 3].map(() => ({ defId: 'wild_dog', level: 5, away: 'pacified' as const, ko: false })) }), { mode: 'journey' });
+    expect(save.journey.favor).toBe(-3);
+    expect(calm.notes.join(' · ')).toContain('숲의 분노가 가라앉았다 — 분노 1단계');
   });
 });
 

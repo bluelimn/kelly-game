@@ -4,7 +4,9 @@ import type { Outcome, SettlementLine } from '../battle/types';
 import {
   expShares,
   favorStage,
+  FAVOR_FLOOR,
   grantExp,
+  GUEST_FAVOR_STAGE,
   hpOf,
   inFront,
   isAway,
@@ -13,9 +15,11 @@ import {
   maxHpOf,
   MAX_FRONT,
   memberExp,
+  refreshEquipped,
   resourceMax,
   resourceOf,
   carryOver,
+  wrathStage,
   type GearSlot,
   type LevelUp,
   type SaveData,
@@ -86,6 +90,11 @@ export const BARLEY = { rate: 6, broker: 10, field: 6 } as const;
 export const FOG = { lost: 0.5, paper: 1 } as const;
 /** 추적대 순찰: 북쪽 망루 뒤 하루마다 습격 +perDay(최대 max), 습격의 share 는 추적대(조우 encounter). */
 export const PURSUIT = { perDay: 0.06, max: 0.3, share: 0.5, encounter: 'w_tracker' } as const;
+/**
+ * 사냥: 짐승만 나온 싸움(야생 습격·의뢰 — 이야기 전투는 빼고)에서 짐승을 쓰러뜨리면 그 전투 하나에 숲의 호의 -hunt.
+ * 고슈가 일행에 있을 때만 센다. 호의가 0 아래로 내려가면 숲의 분노 — 분노 단계마다 습격 +rate, 그 몫의 습격은 짐승이다.
+ */
+export const FOREST = { hunt: 1, rate: 0.1 } as const;
 
 const OK: Result = { ok: true };
 const fail = (reason: string): Result => ({ ok: false, reason });
@@ -979,10 +988,11 @@ export function pursuitBonus(save: SaveData): number {
   return Math.min(PURSUIT.max, PURSUIT.perDay * Math.max(0, save.journey.day - save.journey.pursuitDay));
 }
 
-/** 이웃 노드의 습격을 미리 정해 둔다(고슈가 출전 중이면 냄새로 보인다). 추적대 순찰 길은 날이 갈수록 잦고, 절반은 추적대다. */
+/** 이웃 노드의 습격을 미리 정해 둔다(고슈가 출전 중이면 냄새로 보인다). 추적대 순찰 길은 날이 갈수록 잦고, 절반은 추적대다. 숲이 성나 있으면 더 잦고, 그 몫은 짐승이다. */
 export function refreshForecast(save: SaveData, rng: Rng): void {
   const j = save.journey;
   const rate = WORLD.map.encounterRate * (favorStage(j.favor) >= 1 ? 1 - ECONOMY.favorEncounterCut : 1);
+  const wrath = wrathBonus(save);
   const chase = pursuitActive(save);
   j.forecast = {};
   for (const id of node(j.node).links) {
@@ -990,12 +1000,52 @@ export function refreshForecast(save: SaveData, rng: Rng): void {
     const wild = n.wild;
     if (!wild?.length || !nodeOpen(save, id)) continue;
     const patrol = chase && !!n.pursuit;
-    if (rng() >= rate + (patrol ? pursuitBonus(save) : 0)) {
+    const calm = rate + (patrol ? pursuitBonus(save) : 0);
+    const roll = rng();
+    if (roll >= calm + wrath) {
       j.forecast[id] = null;
+      continue;
+    }
+    const beasts = roll >= calm ? wild.filter(beastPack) : [];
+    if (beasts.length) {
+      j.forecast[id] = beasts[Math.floor(rng() * beasts.length)];
       continue;
     }
     j.forecast[id] = patrol && rng() < PURSUIT.share ? PURSUIT.encounter : wild[Math.floor(rng() * wild.length)];
   }
+}
+
+/** 짐승만 나오는 싸움인가 */
+export function beastPack(encounterId: string): boolean {
+  const ids = GAME_DATA.encounters[encounterId]?.enemies ?? [];
+  return ids.length > 0 && ids.every((id) => GAME_DATA.enemies[id]?.kind === 'beast');
+}
+
+/** 숲의 분노가 더하는 습격 몫(분노 단계 × 1할) */
+export function wrathBonus(save: SaveData): number {
+  return wrathStage(save.journey.favor) * FOREST.rate;
+}
+
+/** 이 싸움에서 짐승을 쓰러뜨리면 사냥으로 치는가: 고슈가 일행에 있고(멀리 있지 않고), 짐승만 나온 야생 습격·의뢰(이야기 전투는 아니다) */
+export function huntCounts(save: SaveData, encounterId: string, story?: string): boolean {
+  return !story && isJoined(save, 'gosh') && !isAway(save, 'gosh') && beastPack(encounterId);
+}
+
+/** 숲의 호의가 before 에서 지금 값으로 바뀐 뒤의 소식. 숲의 손님 단계 아래로 내려가면 고슈의 장착에서도 뺀다. */
+export function favorNotes(save: SaveData, before: number): string[] {
+  const after = save.journey.favor;
+  const [s0, s1] = [favorStage(before), favorStage(after)];
+  const [w0, w1] = [wrathStage(before), wrathStage(after)];
+  const notes: string[] = [];
+  if (s1 > s0) notes.push(`숲의 호의가 ${s1}단계가 되었다`);
+  if (s1 < s0) notes.push(s1 ? `숲의 호의가 ${s1}단계로 내려갔다` : '숲의 호의가 다했다');
+  if (w1 > w0) notes.push(`숲이 성났다 — 분노 ${w1}단계(습격 +${w1}할)`);
+  if (w1 < w0) notes.push(w1 ? `숲의 분노가 가라앉았다 — 분노 ${w1}단계` : '숲의 분노가 풀렸다');
+  if (s0 >= GUEST_FAVOR_STAGE && s1 < GUEST_FAVOR_STAGE && isJoined(save, 'gosh')) {
+    refreshEquipped(save, 'gosh');
+    notes.push(`숲의 손님이 오지 않는다 — 호의 ${GUEST_FAVOR_STAGE}단계부터`);
+  }
+  return notes;
 }
 
 /** 산안개의 길잡이: 출전한 고슈(냄새로 길을 읽는다) → 유안(부적 종이 1장 — 바람의 길잡이) → 없음 */
@@ -1148,9 +1198,10 @@ export function prePacify(
   const expBy = memberExp(save, lines, enemies);
   const levelUps = Object.entries(expBy).flatMap(([id, n]) => grantExp(save, [id], n));
   const exp = Math.max(0, ...front.map((id) => expBy[id] ?? 0));
+  const before = save.journey.favor;
   save.journey.favor += enc.enemies.length;
   log(save, `회유: ${enc.name} — 전투 없이 돌려보냈다`);
-  return { ok: true, success: true, levelUps, exp };
+  return { ok: true, success: true, levelUps, exp, note: favorNotes(save, before).join(' · ') || undefined };
 }
 
 // ───────── 전투 정산 ─────────
@@ -1307,10 +1358,13 @@ export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext
     }
   }
   const pacified = s.enemies.filter((e) => e.away === 'pacified').length;
-  if (pacified) {
-    const before = favorStage(j.favor);
-    j.favor += pacified;
-    if (favorStage(j.favor) > before) report.notes.push(`숲의 호의가 ${favorStage(j.favor)}단계가 되었다`);
+  // 사냥: 짐승만 나온 싸움에서 짐승을 쓰러뜨렸다(고슈가 일행에 있을 때 — 숲이 본다)
+  const hunted = huntCounts(save, s.encounter, ctx.story) && s.enemies.some((e) => e.ko && !e.away);
+  if (pacified || hunted) {
+    const before = j.favor;
+    j.favor = Math.max(FAVOR_FLOOR, j.favor + pacified - (hunted ? FOREST.hunt : 0));
+    const forest = [hunted ? `짐승을 사냥했다 — 숲의 호의 -${FOREST.hunt}` : '', ...favorNotes(save, before)].filter((t) => t);
+    if (forest.length) report.notes.push(forest.join(' · '));
   }
   if (s.moneyLost) {
     j.money = Math.max(0, j.money - s.moneyLost);

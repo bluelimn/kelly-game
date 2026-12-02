@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { GAME_DATA } from '../battle/data';
 import { COLORS, GAME_WIDTH } from '../config';
 import { formatMoney } from '../game/journey';
-import { favorStage, hpOf, inFront, isJoined, joinedIds, loadSave, luckStage, maxHpOf, resourceOf } from '../game/progress';
+import { favorStage, hpOf, inFront, isJoined, joinedIds, loadSave, luckStage, maxHpOf, resourceOf, wrathStage } from '../game/progress';
 import { chapterName } from '../game/chapter';
 import { STORY } from '../game/story';
 import { WORLD } from '../game/world';
@@ -73,11 +73,12 @@ export class LedgerScene extends Phaser.Scene {
 
     // 여정 기록
     const stage = favorStage(j.favor);
+    const wrath = wrathStage(j.favor);
     const facts = [
       `${chapterName(j.chapter)} · ${j.day}일째 · 돈 ${formatMoney(j.money)}${j.barley || j.chapter >= 11 ? ` · 보리 ${j.barley}되` : ''} · 식량 ${j.food}`,
       `끝낸 의뢰 ${j.done.length} · 이긴 이야기 전투 ${j.cleared.length}${isJoined(save, 'nika') ? ` · 니카의 판 경험 ${j.gambleWins}판(단계 ${luckStage(save)})` : ''}`,
       [
-        isJoined(save, 'gosh') ? `숲의 호의 ${j.favor}(단계 ${stage})` : '',
+        isJoined(save, 'gosh') ? (wrath ? `숲의 분노 ${wrath}단계(호의 ${j.favor} · 습격 +${wrath}할)` : `숲의 호의 ${j.favor}(단계 ${stage})`) : '',
         isJoined(save, 'obel') ? `계약 요괴 ${j.captured.map((s) => GAME_DATA.skills[s]?.name ?? s).join(', ') || '없음'}` : '',
       ]
         .filter((s) => s)
