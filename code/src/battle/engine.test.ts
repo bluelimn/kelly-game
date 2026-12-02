@@ -219,6 +219,26 @@ describe('켈리의 새 술법', () => {
     expect(b.outcome).toBe('lose');
   });
 
+  it('통각 차단 중에는 HP가 넉넉해도 맞을 때마다 HP 1만 줄고, 받은 피해는 고스란히 미룬 아픔이 되어 끝날 때 절반이 온다', () => {
+    const b = new Battle(encounter(['wild_dog', 'wild_dog'], ['kelly']), fixed(0.5), GAME_DATA, kelly(6, ['kelly_painblock']));
+    act(b, { type: 'skill', skill: 'kelly_painblock', gauge: 4 });
+    const k = b.byId('kelly');
+    const start = k.hp;
+    const ev: BattleEvent[] = [];
+    for (let i = 0; i < 3 && !ev.some((e) => e.t === 'billArrive'); i++) act(b, { type: 'guard' }, ev);
+    const arrive = ev.findIndex((e) => e.t === 'billArrive');
+    expect(arrive).toBeGreaterThan(0);
+    const before = ev.slice(0, arrive);
+    const hits = before.flatMap((e) => (e.t === 'damage' && e.who === 'kelly' ? [e.amount] : []));
+    expect(hits.length).toBeGreaterThan(0);
+    const endures = before.flatMap((e) => (e.t === 'endure' ? [e] : []));
+    expect(endures.map((e) => e.stored)).toEqual(hits);
+    expect(endures.every((e) => e.taken === 1)).toBe(true);
+    const debt = hits.reduce((s, n) => s + n, 0);
+    const pain = Math.max(Math.round(k.maxHp * 0.1), Math.round(debt * 0.5));
+    expect(ev).toContainEqual({ t: 'billHurt', who: 'kelly', amount: pain, hp: start - hits.length - pain, debt });
+  });
+
   it('폭발은 조준이 안 되어 동료에게 갈 수도 있다', () => {
     const b = new Battle(encounter(['wild_dog'], ['kelly']), fixed(0.75), GAME_DATA, kelly(8, ['kelly_blast']));
     const ev = act(b, { type: 'skill', skill: 'kelly_blast' });

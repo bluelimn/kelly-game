@@ -1793,15 +1793,15 @@ export class Battle {
   /** HP를 깎는다. 통각 차단(무감각) 중에는 HP 1에서 버티고, 넘친 피해는 미뤄 둔 아픔으로 쌓인다. */
   private loseHp(c: Combatant, amount: number, ev: BattleEvent[]): void {
     if (this.isBreakOnly(c)) return;
-    const next = c.hp - amount;
-    if (next <= 0 && this.findStatus(c, 'numb')) {
-      const stored = 1 - next;
-      c.hp = 1;
-      c.painDebt += stored;
-      ev.push({ t: 'endure', who: c.id, stored, debt: c.painDebt });
+    // 통각 차단: 맞을 때마다 HP는 1만 줄고(HP 1이면 그대로) 받은 피해는 고스란히 「미룬 아픔」으로 쌓인다.
+    if (amount > 0 && this.findStatus(c, 'numb')) {
+      const taken = c.hp > 1 ? 1 : 0;
+      c.hp -= taken;
+      c.painDebt += amount;
+      ev.push({ t: 'endure', who: c.id, stored: amount, debt: c.painDebt, taken });
       return;
     }
-    c.hp = Math.max(0, next);
+    c.hp = Math.max(0, c.hp - amount);
   }
 
   private heal(

@@ -622,7 +622,7 @@ export type BattleEvent =
       lumps: number;
     }
   | { t: 'billHurt'; who: string; amount: number; hp: number; debt?: number }
-  | { t: 'endure'; who: string; stored: number; debt: number }
+  | { t: 'endure'; who: string; stored: number; debt: number; taken: number }
   | {
       t: 'damage';
       who: string;

@@ -520,7 +520,7 @@ export class BattleScene extends Phaser.Scene {
         return;
       }
       case 'endure':
-        this.popup(e.who, `버틴다 — 미룬 아픔 +${e.stored}`, COLORS.accent, 'small');
+        this.popup(e.who, `${e.taken ? 'HP −1만' : '버틴다'} — 미룬 아픔 +${e.stored}`, COLORS.accent, 'small');
         await this.wait(350);
         return;
       case 'overflow':

@@ -11,7 +11,7 @@
   "jointShock": { "name": "관절 충격", "short": "관절", "desc": "무게를 되돌린 충격이 관절에 남았다. 방어가 30% 떨어진다.", "mods": { "def": 0.7 }, "bad": true },
   "barrier": { "name": "결계", "short": "결계", "desc": "다음에 받는 피해 한 번을 80% 막는다." },
   "bound": { "name": "속박", "short": "속박", "desc": "엉뚱한 자리에 선 결계에 갇혀 차례를 건너뛴다.", "skipTurn": true, "bad": true },
-  "numb": { "name": "통각 차단", "short": "무감각", "desc": "아픔을 못 느낀다. HP 1 아래로 떨어지지 않고, 넘친 피해는 미룬 아픔으로 쌓인다." },
+  "numb": { "name": "통각 차단", "short": "무감각", "desc": "아픔을 못 느낀다. 맞아도 HP는 1만 줄고(1 아래로는 안 떨어진다) 받은 피해는 미룬 아픔으로 쌓인다." },
   "aftershock": { "name": "몰려온 통증", "short": "통증", "desc": "미뤄 둔 아픔의 절반(최소 최대 HP 10%)이 한꺼번에 온다. 쓰러질 수 있고, 차례를 건너뛴다.", "skipTurn": true, "noShare": true, "bad": true },
   "exhausted": { "name": "탈진", "short": "탈진", "desc": "몸의 비축이 바닥났다. 공격과 속도가 30% 떨어진다.", "mods": { "atk": 0.7, "spd": 0.7 }, "bad": true },
   "stalled": { "name": "멈춘 쇠", "short": "멈춤", "desc": "오염된 연료로 쇠틀이 멈췄다. 차례를 건너뛴다.", "skipTurn": true, "bad": true },
