@@ -123,15 +123,15 @@ def hit(f, face):
     return tint(lean(f, -2 * face), HURT, 0.22)
 
 
-def knocked_out(f, face):
+def knocked_out(f, face, lie=False):
     box = f.getbbox()
     out = Image.new('RGBA', f.size, (0, 0, 0, 0))
     if not box:
         return out
     body = f.crop(box)
-    # 사람처럼 세로로 긴 그림은 머리가 적과 반대쪽으로 가게 눕힌다
+    # 사람처럼 세로로 긴 그림은 머리가 적과 반대쪽으로 가게 눕힌다(lie 면 칼을 앞으로 뻗어 옆으로 긴 사람도)
     lying = body.rotate(-90 if face < 0 else 90, expand=True)
-    if body.height > body.width and lying.width <= f.width and lying.height <= f.height:
+    if (body.height > body.width or lie) and lying.width <= f.width and lying.height <= f.height:
         out.alpha_composite(darken(lying, 0.8), ((f.width - lying.width) // 2, f.height - lying.height))
         return out
     # 짐승처럼 옆으로 긴 그림은 납작하게 주저앉힌다
@@ -140,12 +140,17 @@ def knocked_out(f, face):
     return out
 
 
+# 칼을 앞으로 길게 뻗어 그림이 옆으로 긴 사람: 쓰러짐 칸에서 주저앉히지 않고 눕힌다(img/ 기준 경로).
+LIE_DOWN = ('enemy/wieg.png', 'enemy/dock_blade.png', 'enemy/dock_boss.png')
+
+
 def extend(path, fw, fh, face):
     frames = frames_of(path, fw, fh)
     if len(frames) < 2:
         return False
     base = frames[0]
-    sheet = strip(frames[:2] + [attack(base, face), cast(base), hit(base, face), knocked_out(base, face)])
+    lie = Path(path).relative_to(IMG).as_posix() in LIE_DOWN
+    sheet = strip(frames[:2] + [attack(base, face), cast(base), hit(base, face), knocked_out(base, face, lie)])
     save(sheet, path)
     return True
 

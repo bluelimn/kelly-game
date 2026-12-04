@@ -1,4 +1,4 @@
-"""마을 거리: 옆에서 보는 걷는 마을(타르실·로엔·실베인·소아레·윗늪·할름).
+"""마을 거리: 옆에서 보는 걷는 마을(타르실·로엔·실베인·소아레·윗늪·할름·들머리 마을·장터 마을·남쪽 큰 창고 마을).
 
 data/towns.json 의 street(폭·대문 자리·시설마다 문 자리)를 읽어 건물을 문 자리에 맞춰 그린다 — 게임(TownScene)도 같은 자리를
 쓰므로 자리를 바꾸면 이 스크립트를 다시 돌린다. 간판은 판자만 그리고 글씨는 게임이 그 위에 쓴다(STREET.signY = SIGN_Y).
@@ -1413,6 +1413,393 @@ def harlm_props(img, d, s, width, doors, rnd):
     mist(img, 250, 268, (240, 232, 210), 14, rnd, blobs=8)
 
 
+# ───────── M10: 로엔 북부(13~14장) — 들머리 마을 · 장터 마을 · 남쪽 큰 창고 마을 ─────────
+# 로엔 거리와 같은 집(회벽에 나무 뼈대)을 쓰되 마을마다 결을 달리한다. 늦여름이라 밀밭이 마르고 누렇다.
+#  - 들머리 마을: 드란 산기슭 아래 첫 마을(작다). 북쪽 지평선에 흐린 산줄기, 낡은 초가, 곡물청 창고 앞에 수레들(하나는 바퀴가 빠졌다),
+#    마른 밀밭 가운데 눌린 원 하나. 시설: shop 들머리 잡화 · inn 수레꾼 쉼터 · granary 곡물청 창고.
+#  - 장터 마을: 장날. 기와 지붕의 황토 회벽 집, 집 사이 깃발 줄, 장날 좌판(여러 빛깔 차양). 시설: shop · stall 장날 좌판 · inn.
+#  - 남쪽 큰 창고 마을: 뒤로 긴 창고 지붕들이 늘어서고 곡물청 깃발이 선다. 짙은 기와, 돌 밑단, 쌓인 곡식 자루와 수레.
+#    시설: shop · smith 창고 대장간(화덕) · inn 창고 여관(두 층) · board 곡물청 청 · granary 곡물청 창고(큰 헛간 문·자루).
+
+SHEAF = (222, 186, 98)
+BUREAU_GREEN = (70, 96, 72)
+
+
+def sheaf_emblem(d, cx, cy, r=7):
+    """곡물청 표: 짙은 녹색 둥근 판에 묶은 밀단."""
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=BUREAU_GREEN, outline=shade(BUREAU_GREEN, 0.6))
+    for dx in (-3, -1, 1, 3):
+        d.line([(cx, cy + r - 2), (cx + dx, cy - r + 2)], fill=SHEAF)
+        d.point((cx + dx, cy - r + 2), fill=shade(SHEAF, 1.12))
+    d.line([(cx - 2, cy + 1), (cx + 2, cy + 1)], fill=shade(SHEAF, 0.6))
+
+
+def sack_pile(d, x, base, n=3, color=(204, 186, 140)):
+    """곡식 자루 더미: 아래 줄 n 개, 위로 하나씩 줄여 쌓는다."""
+    for row in range(n):
+        for k in range(n - row):
+            sack(d, x + row * 6 + k * 12, base - 13 - row * 11, 11, 12, shade(color, (0.94, 1.0, 1.05)[(row + k) % 3]))
+
+
+def cart_side(d, x, base, s, wheel=True, load=True):
+    """곡물청 수레(옆모습): 큰 바퀴, 깊은 짐칸, 끌채. wheel=False 면 바퀴가 빠져 나무토막으로 괴었다."""
+    wood, dark = shade(s.wood, 1.2), shade(s.wood, 0.75)
+    x0, x1 = x, x + 52
+    top = base - 34
+    if load:
+        for k in range(4):
+            sack(d, x0 + 3 + k * 12, top - 9, 11, 10, (206, 190, 146))
+    d.rectangle([x0, top, x1, top + 14], fill=wood, outline=dark)
+    for k in (1, 2):
+        d.line([(x0, top + k * 5), (x1, top + k * 5)], fill=dark)
+    d.line([(x1, top + 11), (x1 + 22, base - 4)], fill=dark, width=2)
+    wx, wy, r = x0 + 22, base - 12, 12
+    if wheel:
+        d.ellipse([wx - r, wy - r, wx + r, wy + r], outline=dark, width=2)
+        for a in range(0, 360, 45):
+            d.line([(wx, wy), (wx + (r - 1) * math.cos(math.radians(a)), wy + (r - 1) * math.sin(math.radians(a)))], fill=wood)
+        d.ellipse([wx - 2, wy - 2, wx + 2, wy + 2], fill=(170, 140, 70))
+    else:
+        d.rectangle([wx - 6, base - 12, wx + 6, base], fill=shade(s.wood, 0.9), outline=dark)
+        d.line([(wx - 3, top + 14), (wx - 3, base - 12)], fill=dark, width=2)
+        # 빠진 바퀴는 옆에 눕혀 두었다
+        d.ellipse([x1 + 4, base - 5, x1 + 30, base + 1], outline=dark, width=2)
+
+
+def granary(img, d, cx, s, rnd, w=112, wall_h=88):
+    """곡물청 창고: 판자벽의 큰 헛간 — 돌 밑단, 높은 지붕, 다락 문과 도르래, 가운데 큰 두 짝 헛간 문(한 짝을 조금 열었다),
+    곡물청 표(밀단), 문 양옆에 쌓은 곡식 자루."""
+    x0, x1 = cx - w // 2, cx + w // 2
+    top = BASE - wall_h
+    barn = s.barn
+    wall(d, (x0, top, x1, BASE), barn, rnd, 'plank')
+    d.rectangle([x0, BASE - 7, x1, BASE], fill=s.stone)
+    for x in range(x0, x1, 10):
+        d.line([(x, BASE - 7), (x, BASE)], fill=shade(s.stone, 0.7))
+    d.rectangle([x0, top, x1, top + 3], fill=shade(barn, 0.6))
+    roof(d, x0, x1, top - 34, top, s.roof, s.roof_style, rnd, over=8)
+    # 다락 문과 도르래 보(밧줄 끝에 자루 하나)
+    d.rectangle([cx - 9, top + 6, cx + 9, top + 22], fill=(46, 38, 32), outline=shade(barn, 0.55))
+    for k in range(3):
+        d.ellipse([cx - 8 + k * 6, top + 14, cx - 2 + k * 6, top + 21], fill=(196, 180, 136), outline=(130, 116, 84))
+    hx = x1 - 14
+    d.line([(hx, top - 2), (hx, top - 10)], fill=s.wood, width=2)
+    d.line([(hx - 4, top - 10), (hx + 14, top - 10)], fill=s.wood, width=3)
+    d.ellipse([hx + 9, top - 9, hx + 13, top - 5], fill=(70, 66, 62))
+    d.line([(hx + 11, top - 5), (hx + 11, top + 26)], fill=(150, 126, 84))
+    sack(d, hx + 6, top + 26, 10, 11, (204, 186, 138))
+    sheaf_emblem(d, x0 + 18, top + 14)
+    # 큰 두 짝 헛간 문(Z 자 버팀대, 쇠 경첩), 오른쪽 짝을 조금 열어 안의 자루가 보인다
+    dw, dh = 40, 34
+    dx0, dy0 = cx - dw // 2, BASE - dh
+    d.rectangle([dx0 - 3, dy0 - 3, dx0 + dw + 2, BASE], fill=shade(s.wood, 0.7))
+    d.rectangle([dx0, dy0, dx0 + dw - 1, BASE - 1], fill=(40, 34, 30))
+    for k in range(4):
+        sack(d, dx0 + 22 + (k % 2) * 8, BASE - 11 - (k // 2) * 9, 9, 9, (176, 160, 120))
+    leaf = shade(s.wood, 1.25)
+    for lx0, lx1 in ((dx0, dx0 + dw // 2 - 1), (dx0 + dw // 2 + 6, dx0 + dw - 1)):
+        d.rectangle([lx0, dy0, lx1, BASE - 1], fill=leaf, outline=shade(leaf, 0.6))
+        for x in range(lx0 + 4, lx1, 4):
+            d.line([(x, dy0), (x, BASE - 1)], fill=shade(leaf, 0.82))
+        d.line([(lx0, dy0 + 4), (lx1, dy0 + 4)], fill=shade(leaf, 0.7), width=2)
+        d.line([(lx0, BASE - 5), (lx1, BASE - 5)], fill=shade(leaf, 0.7), width=2)
+        d.line([(lx0, BASE - 5), (lx1, dy0 + 4)], fill=shade(leaf, 0.7), width=2)
+        for y in (dy0 + 3, BASE - 6):
+            d.rectangle([lx0, y, lx0 + 5, y + 1], fill=(60, 60, 64))
+    # 문 양옆 자루 더미
+    sack_pile(d, x0 + 2, BASE, 2)
+    sack_pile(d, x1 - 24, BASE, 2, (196, 178, 132))
+
+
+def depot_granary(img, d, cx, s, rnd):
+    """남쪽 큰 창고의 곡물청 창고: 들머리 마을 것보다 넓고 높다."""
+    granary(img, d, cx, s, rnd, w=124, wall_h=96)
+
+
+def carters_inn(img, d, cx, s, rnd):
+    """수레꾼 쉼터(여관): 두 층 여관 옆에 기대 세운 수레바퀴와 소 물통."""
+    inn(img, d, cx, s, rnd)
+    x1 = cx + 54
+    wx, wy, r = x1 + 13, BASE - 13, 13
+    d.ellipse([wx - r, wy - r, wx + r, wy + r], outline=shade(s.wood, 0.75), width=2)
+    for a in range(0, 360, 45):
+        d.line([(wx, wy), (wx + (r - 1) * math.cos(math.radians(a)), wy + (r - 1) * math.sin(math.radians(a)))], fill=shade(s.wood, 1.1))
+    d.ellipse([wx - 2, wy - 2, wx + 2, wy + 2], fill=(170, 140, 70))
+    d.rectangle([cx - 54 - 26, BASE - 9, cx - 54 - 4, BASE], fill=shade(s.wood, 0.9), outline=shade(s.wood, 0.6))
+    d.line([(cx - 54 - 24, BASE - 7), (cx - 54 - 6, BASE - 7)], fill=(110, 140, 150))
+
+
+def market_shop(img, d, cx, s, rnd):
+    """장터 좌판 거리(상점): 차양 아래 좌판에 바구니와 자루를 더 늘어놓았다."""
+    shop(img, d, cx, s, rnd)
+    for k, x in enumerate((cx - 64, cx + 52)):
+        d.ellipse([x, BASE - 10, x + 13, BASE], fill=(176, 146, 92), outline=(120, 96, 58))
+        for gx in range(x + 2, x + 11, 3):
+            d.ellipse([gx, BASE - 13, gx + 3, BASE - 9], fill=rnd.choice(s.produce))
+
+
+def market_stalls(img, d, cx, s, rnd):
+    """장날 좌판: 건물 없이 기둥 위에 친 차양 셋(빛깔이 다 다르다) — 탁자마다 채소·달걀 바구니·단지, 매단 마늘 줄.
+    간판은 가운데 차양 아래 가로보에 건다."""
+    stalls = ((cx - 58, cx - 22, ((188, 64, 52), (236, 226, 200))), (cx - 20, cx + 20, ((70, 120, 84), (236, 226, 200))),
+              (cx + 22, cx + 58, ((60, 96, 160), (236, 226, 200))))
+    ay = SIGN_Y - 36
+    for i, (x0, x1, colors) in enumerate(stalls):
+        top = ay + (4 if i != 1 else 0)
+        for px in (x0 + 1, x1 - 3):
+            d.rectangle([px, top, px + 2, BASE], fill=s.wood)
+            d.line([(px + 2, top), (px + 2, BASE)], fill=shade(s.wood, 0.65))
+        for j, x in enumerate(range(x0 - 3, x1 + 3, 6)):
+            c = colors[j % 2]
+            d.polygon([(x + 1, top), (x + 7, top), (x + 8, top + 13), (x, top + 13)], fill=c)
+            d.polygon([(x, top + 14), (x + 8, top + 14), (x + 4, top + 17)], fill=c)
+        d.line([(x0 - 3, top), (x1 + 3, top)], fill=shade(s.wood, 0.8), width=2)
+        d.rectangle([x0 + 2, BASE - 21, x1 - 2, BASE - 18], fill=shade(s.wood, 1.1))
+        d.rectangle([x0 + 3, BASE - 18, x1 - 3, BASE], fill=shade(s.wood, 0.7))
+    sign_beam(d, cx, s, half=24, posts=False)
+    # 탁자 위 물건
+    lx0 = stalls[0][0]
+    for gx in range(lx0 + 4, lx0 + 32, 5):
+        d.ellipse([gx, BASE - 26, gx + 5, BASE - 21], fill=rnd.choice(((110, 160, 80), (130, 176, 90))), outline=(70, 110, 54))
+    mx0 = stalls[1][0]
+    d.ellipse([mx0 + 4, BASE - 29, mx0 + 18, BASE - 20], fill=(176, 146, 92), outline=(120, 96, 58))
+    for gx in range(mx0 + 6, mx0 + 17, 3):
+        d.ellipse([gx, BASE - 30, gx + 3, BASE - 26], fill=(236, 228, 206))
+    for gx in (mx0 + 22, mx0 + 30):
+        d.rounded_rectangle([gx, BASE - 30, gx + 6, BASE - 21], radius=2, fill=(160, 92, 60), outline=(100, 58, 40))
+    rx0 = stalls[2][0]
+    for gx in range(rx0 + 4, rx0 + 32, 6):
+        d.ellipse([gx, BASE - 26, gx + 6, BASE - 20], fill=rnd.choice(((222, 190, 90), (210, 120, 60), (200, 184, 150))))
+    for k in range(4):
+        d.ellipse([rx0 + 6 + k * 3, ay + 18 + k * 3, rx0 + 10 + k * 3, ay + 22 + k * 3], fill=(236, 230, 214), outline=(170, 160, 140))
+    d.line([(rx0 + 5, ay + 17), (rx0 + 18, ay + 31)], fill=(140, 120, 90))
+
+
+def bureau_office(img, d, cx, s, rnd):
+    """곡물청 청(의뢰): 돌 밑층 위 회벽 집, 문 위 곡물청 표, 문 옆 벽에 건 알림 판(값표·의뢰지), 지붕 위 밀단 깃발."""
+    x0, x1, top = house(img, d, cx, s, rnd, w=100, wall_h=88, windows=2, arch=True, door_color=shade(BUREAU_GREEN, 1.1))
+    wall(d, (x0, BASE - 30, x1, BASE), s.stone, rnd, 'stone')
+    door(d, cx, BASE, color=shade(BUREAU_GREEN, 1.1), frame=s.frame, arch=True)
+    sheaf_emblem(d, cx, top + 16, r=8)
+    px0, py0 = x0 + 6, BASE - 58
+    d.rectangle([px0, py0, px0 + 24, py0 + 26], fill=(96, 70, 46), outline=(60, 44, 30))
+    for _ in range(7):
+        w, h = rnd.randint(6, 8), rnd.randint(7, 9)
+        x, y = rnd.randint(px0 + 2, px0 + 22 - w), rnd.randint(py0 + 2, py0 + 24 - h)
+        d.rectangle([x, y, x + w, y + h], fill=rnd.choice(((226, 218, 196), (230, 214, 160), (210, 200, 176))))
+        d.line([(x + 1, y + 3), (x + w - 2, y + 3)], fill=(130, 120, 100))
+    fx = x1 - 14
+    d.line([(fx, top - 30), (fx, top - 62)], fill=(80, 64, 48), width=2)
+    d.polygon([(fx + 1, top - 62), (fx + 22, top - 58), (fx + 1, top - 50)], fill=BUREAU_GREEN)
+    d.line([(fx + 6, top - 59), (fx + 6, top - 53)], fill=SHEAF)
+    d.line([(fx + 9, top - 58), (fx + 8, top - 53)], fill=SHEAF)
+
+
+def depot_inn(img, d, cx, s, rnd):
+    """창고 여관: 두 층 여관 — 2층 창이 골목으로 났다, 옆에 낮은 헛간과 꼴더미."""
+    inn(img, d, cx, s, rnd)
+    x0 = cx - 54
+    d.polygon([(x0 - 30, BASE - 30), (x0, BASE - 44), (x0, BASE - 30)], fill=shade(s.roof, 0.9))
+    d.rectangle([x0 - 28, BASE - 30, x0 - 1, BASE], fill=shade(s.barn, 0.85))
+    for x in range(x0 - 28, x0, 5):
+        d.line([(x, BASE - 30), (x, BASE)], fill=shade(s.barn, 0.6))
+    d.chord([x0 - 26, BASE - 16, x0 - 4, BASE + 6], 180, 360, fill=(196, 170, 100))
+
+
+def edge_bg(img, d, width, rnd):
+    """들머리 마을 뒤: 옅은 늦여름 하늘, 북쪽 지평선의 흐린 드란 산줄기, 마른 누런 구릉, 밀밭(눌린 원 하나)."""
+    gradient(d, 0, BASE, (146, 178, 206), (240, 224, 186), steps=10, x1=width)
+    peaks = [(x + rnd.randint(-20, 20), rnd.randint(110, 124), rnd.uniform(0.35, 0.5)) for x in range(-40, width + 120, 150)]
+    m9.mountains(d, -10, width + 10, 150, peaks, (170, 180, 196), rnd, jag=1)
+    for k, (base_y, amp, color) in enumerate(((152, 7, (198, 174, 110)), (166, 5, (184, 158, 94)))):
+        phase = rnd.random() * 6
+        for x in range(width):
+            y = base_y + amp * math.sin(x / (80 + k * 30) + phase)
+            d.line([(x, round(y)), (x, BASE)], fill=color)
+    d.rectangle([0, 176, width, BASE], fill=(214, 182, 104))
+    for _ in range(width * 3):
+        x, y = rnd.randrange(width), rnd.randrange(176, BASE)
+        d.line([(x, y), (x, y - 3)], fill=rnd.choice(((232, 204, 124), (186, 154, 82), (222, 190, 106))))
+    for x in (int(width * 0.36), int(width * 0.9)):
+        d.rectangle([x, 150, x + 2, 168], fill=(110, 96, 70))
+        d.ellipse([x - 9, 136, x + 11, 156], fill=(142, 150, 96))
+
+
+def pressed_circle(d, cx, cy):
+    """마른 밀밭 가운데 눌린 원: 밀대가 모두 바깥으로 눕고, 한가운데 흙이 구운 그릇 겉처럼 반들거린다(재는 없다)."""
+    d.ellipse([cx - 24, cy - 6, cx + 24, cy + 6], fill=(230, 204, 134))
+    for a in range(0, 360, 18):
+        ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+        d.line([(cx + 9 * ca, cy + 2.2 * sa), (cx + 23 * ca, cy + 5.6 * sa)], fill=(194, 162, 88))
+    d.ellipse([cx - 9, cy - 2, cx + 9, cy + 2], fill=(150, 110, 70))
+    d.line([(cx - 5, cy - 1), (cx + 3, cy - 1)], fill=(196, 158, 110))
+
+
+def edge_ground(img, d, width, rnd):
+    d.rectangle([0, BASE, width, H], fill=(164, 136, 96))
+    for _ in range(width * 2):
+        x, y = rnd.randrange(width), rnd.randrange(BASE, H)
+        d.point((x, y), fill=rnd.choice(((146, 118, 82), (184, 156, 112), (156, 128, 90))))
+    for ry in (220, 244):
+        x = 0
+        while x < width:
+            w = rnd.randint(20, 70)
+            dy = rnd.choice((-1, 0, 0, 1))
+            d.rectangle([x, ry + dy, x + w, ry + dy + rnd.randint(1, 2)], fill=(138, 110, 76))
+            d.line([(x, ry + dy - 1), (x + w, ry + dy - 1)], fill=(184, 156, 112))
+            x += w + rnd.randint(4, 26)
+    for x in range(0, width, 3):
+        if rnd.random() < 0.6:
+            d.line([(x, BASE), (x + rnd.randint(-1, 1), BASE - rnd.randint(2, 6))], fill=rnd.choice(((176, 160, 96), (150, 140, 84))))
+        if rnd.random() < 0.4:
+            d.line([(x, H), (x, H - rnd.randint(2, 7))], fill=rnd.choice(((176, 160, 96), (150, 140, 84))))
+
+
+def edge_props(img, d, s, width, doors, rnd):
+    xs = sorted(doors.values())
+    for a, b in zip(xs, xs[1:]):
+        x0, x1 = a + 58, b - 60
+        for x in range(x0, x1, 9):
+            d.rectangle([x, BASE - 13, x + 2, BASE], fill=(116, 86, 58))
+        for y in (BASE - 10, BASE - 5):
+            d.line([(x0, y), (x1, y)], fill=(134, 100, 66), width=2)
+    # 곡물청 창고 앞 수레 줄(마지막 하나는 바퀴가 빠졌다)
+    gx = doors.get('granary', xs[-1])
+    cart_side(d, gx + 64, BASE, s)
+    cart_side(d, gx + 64 + 64, BASE, s, wheel=False, load=False)
+    # 대문과 첫 집 사이로 보이는 밀밭의 눌린 원
+    pressed_circle(d, xs[0] - 88, 186)
+
+
+def market_bg(img, d, width, rnd):
+    """장터 마을 뒤: 한낮의 맑은 하늘, 뒤로 겹쳐 선 기와·초가 지붕들과 큰 곡물 창고, 그 너머 마른 밀밭."""
+    gradient(d, 0, BASE, (116, 164, 214), (232, 226, 206), steps=10, x1=width)
+    d.rectangle([0, 170, width, BASE], fill=(210, 180, 104))
+    for _ in range(width * 2):
+        x, y = rnd.randrange(width), rnd.randrange(170, BASE)
+        d.line([(x, y), (x, y - 2)], fill=rnd.choice(((230, 202, 122), (186, 154, 82))))
+    x = -20
+    while x < width:
+        w = rnd.randint(30, 54)
+        top = rnd.randint(118, 146)
+        wall_c = rnd.choice(((214, 196, 160), (204, 184, 146), (222, 204, 168)))
+        d.rectangle([x, top, x + w, BASE], fill=shade(wall_c, 0.9))
+        roof_c = rnd.choice(((150, 98, 70), (170, 136, 82)))
+        d.polygon([(x - 3, top), (x + w + 3, top), (x + w // 2, top - rnd.randint(10, 16))], fill=shade(roof_c, 0.92))
+        for _ in range(2):
+            wx = rnd.randint(x + 4, x + w - 6)
+            d.rectangle([wx, top + 8, wx + 3, top + 12], fill=(70, 66, 70))
+        x += w + rnd.randint(-4, 8)
+    gx = int(width * 0.62)
+    d.rectangle([gx, 96, gx + 120, BASE], fill=(196, 170, 112))
+    d.polygon([(gx - 8, 98), (gx + 128, 98), (gx + 110, 70), (gx + 10, 70)], fill=(166, 134, 80))
+    d.line([(gx - 8, 98), (gx + 128, 98)], fill=(120, 92, 56), width=2)
+    for x in range(gx, gx + 121, 30):
+        d.rectangle([x, 98, x + 3, BASE], fill=(118, 88, 58))
+    sheaf_emblem(d, gx + 60, 84, r=6)
+
+
+def market_ground(img, d, width, rnd):
+    d.rectangle([0, BASE, width, H], fill=(176, 150, 110))
+    for _ in range(width * 2):
+        x, y = rnd.randrange(width), rnd.randrange(BASE, H)
+        d.point((x, y), fill=rnd.choice(((160, 134, 96), (196, 172, 128), (168, 142, 104))))
+    for _ in range(width // 6):
+        x, y = rnd.randrange(width), rnd.randrange(BASE + 4, H)
+        d.line([(x, y), (x + 3, y - 1)], fill=rnd.choice(((222, 194, 112), (186, 154, 82))))
+    for _ in range(width // 40):
+        x, y = rnd.randrange(width), rnd.randrange(BASE + 6, H - 4)
+        d.ellipse([x, y, x + 5, y + 3], fill=rnd.choice(((112, 160, 80), (200, 110, 70))))
+    d.line([(0, BASE), (width, BASE)], fill=(140, 116, 82))
+
+
+def bunting(d, a, b, sag=8, colors=((196, 64, 52), (238, 200, 80), (70, 120, 170), (236, 232, 220))):
+    (ax, ay), (bx, by) = a, b
+    n = max(2, int(abs(bx - ax) // 6))
+    pts = [(ax + (bx - ax) * t / n, ay + (by - ay) * t / n + sag * math.sin(math.pi * t / n)) for t in range(n + 1)]
+    d.line(pts, fill=(80, 66, 50))
+    for i, (px, py) in enumerate(pts[1:-1]):
+        d.polygon([(px - 2, py), (px + 2, py), (px, py + 5)], fill=colors[i % len(colors)])
+
+
+def market_props(img, d, s, width, doors, rnd):
+    xs = sorted(doors.values())
+    for a, b in zip(xs, xs[1:]):
+        bunting(d, (a + 40, 112), (b - 40, 114))
+        mid = (a + b) // 2
+        barrel(d, mid - 6, BASE - 15)
+    bunting(d, (xs[0] - 110, 104), (xs[0] - 44, 110))
+    # 손수레와 바구니
+    hx = xs[-1] + 70
+    d.rectangle([hx, BASE - 16, hx + 30, BASE - 8], fill=shade(s.wood, 1.15), outline=shade(s.wood, 0.7))
+    d.ellipse([hx + 8, BASE - 12, hx + 20, BASE], outline=shade(s.wood, 0.7), width=2)
+    d.line([(hx + 30, BASE - 12), (hx + 44, BASE - 18)], fill=shade(s.wood, 0.7), width=2)
+    for k in range(3):
+        d.ellipse([hx + 2 + k * 9, BASE - 22, hx + 10 + k * 9, BASE - 15], fill=rnd.choice(s.produce))
+    crate(d, xs[0] - 72, BASE - 12, 11, s.wood)
+    sack(d, xs[0] - 58, BASE - 14, 11, 13, (196, 176, 130))
+
+
+def depot_bg(img, d, width, rnd):
+    """남쪽 큰 창고 마을 뒤: 맑은 하늘 아래 긴 창고 지붕들이 줄지어 서고, 곡물청 깃발과 그 너머 마른 밀밭."""
+    gradient(d, 0, BASE, (124, 166, 206), (236, 222, 190), steps=10, x1=width)
+    d.rectangle([0, 168, width, BASE], fill=(208, 178, 100))
+    for _ in range(width * 2):
+        x, y = rnd.randrange(width), rnd.randrange(168, BASE)
+        d.line([(x, y), (x, y - 2)], fill=rnd.choice(((228, 200, 120), (184, 152, 80))))
+    for layer, (y_top, h_roof, wall_c, roof_c) in enumerate(((92, 22, (176, 150, 112), (128, 104, 84)), (112, 18, (160, 132, 96), (112, 88, 70)))):
+        x = -30 + layer * 60
+        while x < width:
+            w = rnd.randint(110, 170)
+            d.rectangle([x, y_top, x + w, BASE], fill=wall_c)
+            for px in range(x, x + w, 7):
+                d.line([(px, y_top), (px, BASE)], fill=shade(wall_c, 0.86))
+            d.polygon([(x - 6, y_top + 1), (x + w + 6, y_top + 1), (x + w - 14, y_top - h_roof), (x + 14, y_top - h_roof)], fill=roof_c)
+            for k in range(1, h_roof, 3):
+                d.line([(x - 6 + k * 0.9, y_top - k), (x + w + 6 - k * 0.9, y_top - k)], fill=shade(roof_c, 0.86))
+            d.rectangle([x + w // 2 - 8, y_top + 12, x + w // 2 + 8, y_top + 26], fill=shade(wall_c, 0.55))
+            x += w + rnd.randint(30, 70)
+    fx = int(width * 0.48)
+    d.line([(fx, 40), (fx, 112)], fill=(84, 66, 48), width=2)
+    d.polygon([(fx + 1, 40), (fx + 30, 46), (fx + 1, 54)], fill=BUREAU_GREEN)
+    for k in range(3):
+        d.line([(fx + 7 + k * 3, 43 + k), (fx + 6 + k * 3, 51 - k)], fill=SHEAF)
+
+
+def depot_ground(img, d, width, rnd):
+    d.rectangle([0, BASE, width, H], fill=(158, 132, 96))
+    for _ in range(width * 2):
+        x, y = rnd.randrange(width), rnd.randrange(BASE, H)
+        d.point((x, y), fill=rnd.choice(((140, 114, 80), (178, 152, 112), (150, 124, 88))))
+    for ry in (214, 230, 248):
+        x = 0
+        while x < width:
+            w = rnd.randint(40, 110)
+            dy = rnd.choice((-1, 0, 0, 1))
+            d.rectangle([x, ry + dy, x + w, ry + dy + 1], fill=(128, 102, 70))
+            d.line([(x, ry + dy - 1), (x + w, ry + dy - 1)], fill=(178, 152, 110))
+            x += w + rnd.randint(4, 20)
+    for _ in range(width // 4):
+        d.point((rnd.randrange(width), rnd.randrange(BASE + 2, H)), fill=rnd.choice(((226, 196, 112), (204, 170, 92))))
+    d.line([(0, BASE), (width, BASE)], fill=(120, 98, 70))
+
+
+def depot_props(img, d, s, width, doors, rnd):
+    xs = sorted(doors.values())
+    for i, (a, b) in enumerate(zip(xs, xs[1:])):
+        mid = (a + b) // 2
+        if i % 2 == 0:
+            sack_pile(d, mid - 12, BASE, 2)
+        else:
+            barrel(d, mid - 12, BASE - 15)
+            barrel(d, mid + 1, BASE - 15)
+    gx = doors.get('granary', xs[-1])
+    cart_side(d, gx + 76, BASE, s)
+    sack_pile(d, width - 44, BASE, 3)
+    sack_pile(d, xs[0] - 96, BASE, 2, (196, 178, 132))
+    crate(d, xs[0] - 70, BASE - 12, 11, s.wood)
+
+
 def harlm_gate(img, d, x, s, rnd):
     """할름 어귀: 대문 뒤에 솟은 돌 망루(꼭대기 망대·판석 지붕·산과 창 깃발), 앞에 마른 돌 기둥 둘과 가로보."""
     m9.watchtower(d, x + 6, BASE, 36, 150, rnd, stone_c=s.stone, roof_c=s.roof, wood=s.wood)
@@ -1500,6 +1887,30 @@ STYLES = {
               'flail': inga_yard, 'field': terrace_field},
         first=('field',), colors=96,  # 타르실 중개인의 여러 빛깔 차양이 남도록 색을 조금 더 둔다
     ),
+    'roen_edge': Style(
+        walls=[(226, 212, 182), (216, 200, 168)], wall_kind='timber', stone=(150, 142, 128),
+        roof=(172, 144, 96), roof_style='thatch', wood=(102, 72, 48), frame=(88, 62, 42), door=(108, 76, 48),
+        shutters=(96, 110, 80), foundation=(140, 132, 118), raised=False, barn=(150, 116, 80),
+        awning=((126, 96, 62), (230, 216, 184)), produce=((220, 190, 110), (200, 170, 90), (176, 96, 66), (150, 160, 90)),
+        bg=edge_bg, ground=edge_ground, props=edge_props, board_building=False, gate='roen',
+        draw={'inn': carters_inn, 'granary': granary},
+    ),
+    'market': Style(
+        walls=[(232, 206, 158), (224, 196, 150), (236, 214, 172)], wall_kind='timber', stone=(150, 140, 126),
+        roof=(164, 102, 72), roof_style='tile', wood=(108, 74, 48), frame=(90, 62, 40), door=(112, 74, 46),
+        shutters=(150, 72, 56), foundation=(140, 130, 116), raised=False, barn=(150, 116, 80),
+        awning=((188, 64, 52), (236, 226, 200)), produce=((220, 190, 110), (110, 160, 80), (210, 120, 60), (200, 184, 150)),
+        bg=market_bg, ground=market_ground, props=market_props, board_building=False, gate='roen',
+        draw={'shop': market_shop, 'stall': market_stalls}, colors=96,  # 좌판 차양·깃발 줄의 여러 빛깔
+    ),
+    'depot': Style(
+        walls=[(218, 204, 174), (208, 194, 164)], wall_kind='timber', stone=(146, 138, 124),
+        roof=(118, 88, 66), roof_style='tile', wood=(98, 70, 48), frame=(82, 60, 42), door=(104, 72, 46),
+        shutters=(70, 96, 72), foundation=(136, 128, 114), raised=False, barn=(148, 112, 76),
+        awning=((70, 96, 72), (228, 214, 182)), produce=((220, 190, 110), (200, 170, 90), (176, 96, 66), (150, 160, 90)),
+        bg=depot_bg, ground=depot_ground, props=depot_props, board_building=False, gate='roen',
+        draw={'smith': smith, 'inn': depot_inn, 'board': bureau_office, 'granary': depot_granary},
+    ),
 }
 
 
@@ -1524,7 +1935,7 @@ def street(town_id, town, seed=11):
             FACILITY_DRAW[f](img, d, x, s, rnd)
         signboard(d, x, SIGN_Y)
     s.props(img, d, s, width, st['doors'], rnd)
-    gate(img, d, st['gate'], town_id, s, rnd)
+    gate(img, d, st['gate'], getattr(s, 'gate', town_id), s, rnd)
     return finish(img, colors=getattr(s, 'colors', 72))
 
 

@@ -84,5 +84,11 @@
   "mist": { "name": "물러서는 안개", "short": "안개", "desc": "안개에 싸였다 — 공격이 3할 빗나간다.", "missChance": 0.3, "bad": true },
   "mistBack": { "name": "물러선 안개", "short": "안개", "desc": "유안에게서 물러난 안개가 우리 쪽을 덮었다 — 공격이 2할 빗나간다.", "missChance": 0.2, "bad": true },
   "wakeful": { "name": "잠들지 않는 눈", "short": "눈뜸", "desc": "눈이 감기지 않는다 — 차례를 건너뛰게 하는 것(넘어짐·포박·잠)을 받지 않는다. 속도 +25%.", "mods": { "spd": 1.25 }, "steady": true },
-  "holdGap": { "name": "틈막이", "short": "틈막이", "desc": "호른과 열셋이 창을 세워 틈을 막는다 — 적의 공격을 끌어온다.", "taunt": true }
+  "holdGap": { "name": "틈막이", "short": "틈막이", "desc": "호른과 열셋이 창을 세워 틈을 막는다 — 적의 공격을 끌어온다.", "taunt": true },
+  "netted": { "name": "그물", "short": "그물", "desc": "쇠실 그물에 걸렸다 — 차례를 건너뛰고 지팡이 술법을 쓸 수 없다. 동료가 「그물 풀기」로 풀어 준다.", "skipTurn": true, "sealStaff": true, "sealReason": "그물에 걸렸다 — 동료가 풀어 줘야 한다", "bad": true },
+  "netStaff": { "name": "그물 안의 지팡이", "short": "그물 안", "desc": "지팡이는 아직 그물 안이다 — 지팡이 값이 드는 술법을 쓸 수 없다. 경화 · 결계 · 관절 타격 · 공격은 된다.", "sealStaffCost": true, "sealReason": "지팡이는 그물 안이다", "bad": true, "noCleanse": true },
+  "reacting": { "name": "반응", "short": "반응", "desc": "소리가 늘어지고 먼지 알갱이가 보인다 — 켈리를 노린 첫 공격을 흘리고 되친다." },
+  "headache": { "name": "두통", "short": "두통", "desc": "반응의 값 — 소리가 멀다. 속도가 절반이 된다.", "mods": { "spd": 0.5 }, "bad": true },
+  "knocked": { "name": "칼등", "short": "칼등", "desc": "칼등에 목덜미를 맞았다 — 차례 하나를 건너뛴다.", "skipTurn": true, "bad": true },
+  "barricade": { "name": "뒤집힌 짐수레", "short": "짐수레", "desc": "켈리가 뒤집은 짐수레가 길을 막는다 — 수레를 노린 공격이 막힌다.", "damageTaken": 0 }
 }

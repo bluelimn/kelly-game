@@ -566,6 +566,14 @@ describe('적의 레벨과 행동', () => {
     expect(encounterOutlook(boss, 10).levels).toEqual([12]);
   });
 
+  it('전투의 boost 는 그 전투에 나온 적의 HP · 공격만 올린다(방어 · 속도 · 레벨은 그대로)', () => {
+    const dog = GAME_DATA.enemies.wild_dog;
+    const s = enemyStatsAt(dog, 5);
+    const b = new Battle({ ...encounter(['wild_dog'], []), boost: { hp: 1.5, atk: 1.2 } }, fixed(0.5), GAME_DATA, [lv('kelly', 5, [])], { areaLevel: 5 });
+    const e = b.byId('e0');
+    expect([e.maxHp, e.hp, e.base.atk, e.base.def, e.base.spd, e.level]).toEqual([Math.round(s.hp * 1.5), Math.round(s.hp * 1.5), Math.round(s.atk * 1.2), s.def, s.spd, 5]);
+  });
+
   it('경험치는 동료 레벨이 적보다 높을수록 크게 줄고(+1 ×0.8 … +5 ×0.1), 낮으면 조금 는다(최대 +30%)', () => {
     expect([0, 1, 2, 3, 4, 5, 8].map((d) => expFactor(5 + d, 5))).toEqual([1, 0.8, 0.55, 0.35, 0.2, 0.1, 0.1]);
     expect(expFactor(3, 5)).toBeCloseTo(1.2);
@@ -1164,6 +1172,152 @@ describe('11·12장의 전투 규칙', () => {
     expect(horn.guest).toBe(true);
     expect(b.findStatus(horn, 'holdGap')).toBeDefined();
     expect(new Battle(enc, fixed(0.5), GAME_DATA, [lv('kelly', 17, [])], { areaLevel: 18 }).allies).toEqual([]);
+  });
+});
+
+describe('13·14장의 전투 규칙', () => {
+  const tough = (b: Battle) => {
+    for (const p of b.members) p.maxHp = p.hp = 99999;
+  };
+  const runOut = (b: Battle, until = 50): BattleEvent[] => {
+    const ev: BattleEvent[] = [];
+    while (!b.outcome && b.round < until) {
+      const s = b.step();
+      if (s.kind === 'events') ev.push(...s.events);
+      if (s.kind === 'playerTurn') ev.push(...b.submit({ type: 'guard' }));
+    }
+    return ev;
+  };
+
+  it('반응: 켈리를 노린 첫 공격을 흘리고(피해 0) 되친다. 값은 두통(청구서)', () => {
+    const b = new Battle(encounter(['levy_soldier'], []), fixed(0.1), GAME_DATA, [lv('kelly', 20, ['kelly_react'])], { areaLevel: 3 });
+    tough(b);
+    turnOf(b, 'kelly');
+    b.submit({ type: 'skill', skill: 'kelly_react', gauge: 5 });
+    expect(b.findStatus(b.byId('kelly'), 'reacting')?.value).toBe(1);
+    expect(b.byId('kelly').bills.some((x) => x.status === 'headache')).toBe(true);
+    const ev = untilPlayer(b);
+    const foe = b.enemies[0].id;
+    expect(ev).toContainEqual({ t: 'react', who: 'kelly', from: foe });
+    expect(ev.some((e) => e.t === 'damage' && e.who === 'kelly')).toBe(false);
+    expect(ev.some((e) => e.t === 'damage' && e.who === foe && e.from === 'kelly')).toBe(true);
+    expect(b.findStatus(b.byId('kelly'), 'reacting')).toBeUndefined();
+  });
+
+  it('관절 타격: 지팡이를 쓰지 않는다(HP 4%). 쇠는 방어를 무시하고 버팀 -3, 그 밖은 버팀 -1', () => {
+    const b = new Battle(encounter(['exoskeleton', 'ruin_bandit'], []), fixed(0.5), GAME_DATA, [lv('kelly', 20, ['kelly_joint'])], { areaLevel: 12 });
+    tough(b);
+    const [exo, bandit] = b.enemies;
+    const [exoBreak, banditBreak] = [exo.breakPts, bandit.breakPts];
+    turnOf(b, 'kelly');
+    const staff = b.byId('kelly').resources.staff;
+    const ev = b.submit({ type: 'skill', skill: 'kelly_joint', target: exo.id });
+    expect(exo.breakPts).toBe(exoBreak - 3);
+    expect(b.byId('kelly').resources.staff).toBe(staff);
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'cost', who: 'kelly', resource: 'hp' }));
+    turnOf(b, 'kelly');
+    b.submit({ type: 'skill', skill: 'kelly_joint', target: bandit.id });
+    expect(bandit.breakPts).toBe(banditBreak - 1);
+  });
+
+  it('그물: 그물잡이는 켈리만 노린다. 걸리면 차례를 건너뛰고, 다른 동료가 「그물 풀기」로 풀어 준다(걸린 동료가 없으면 못 쓴다)', () => {
+    const b = new Battle(encounter(['net_hunter'], []), fixed(0.1), GAME_DATA, [lv('kelly', 20, ['kelly_strength']), lv('bart', 20, [])], { areaLevel: 20 });
+    tough(b);
+    const bart = b.byId('bart');
+    expect(bart.skills).toContain('free_net');
+    expect(b.skillCheck(bart, 'free_net')).toMatchObject({ ok: false, reason: '그물에 걸린 동료가 없다' });
+    for (let g = 0; g < 50 && !b.findStatus(b.byId('kelly'), 'netted'); g++) {
+      const s = b.step();
+      if (s.kind === 'playerTurn') b.submit({ type: 'guard' });
+    }
+    expect(b.findStatus(b.byId('kelly'), 'netted')).toBeDefined();
+    expect(b.skillCheck(b.byId('kelly'), 'kelly_strength').ok).toBe(false);
+    turnOf(b, 'bart');
+    const ev = b.submit({ type: 'skill', skill: 'free_net', target: 'kelly' });
+    expect(ev).toContainEqual({ t: 'release', who: 'kelly', from: 'bart', status: 'netted' });
+    expect(b.findStatus(b.byId('kelly'), 'netted')).toBeUndefined();
+  });
+
+  it('강화 배분표: 오벨이 출전해 있으면 켈리의 첫 속도 강화는 지팡이가 들지 않는다(두 번째부터는 든다). 오벨이 없으면 처음부터 든다', () => {
+    const b = new Battle(encounter(['ruin_bandit', 'ruin_bandit'], []), fixed(0.5), GAME_DATA, [lv('kelly', 20, ['kelly_speed']), lv('obel', 20, [])], { areaLevel: 5, allot: true });
+    tough(b);
+    const kelly = b.byId('kelly');
+    const staff = kelly.resources.staff;
+    expect(b.allotFree(kelly, 'kelly_speed')).toBe(true);
+    turnOf(b, 'kelly');
+    const ev = b.submit({ type: 'skill', skill: 'kelly_speed', gauge: 4, target: b.enemies[0].id });
+    expect(ev).toContainEqual({ t: 'allot', who: 'kelly', skill: 'kelly_speed' });
+    expect(kelly.resources.staff).toBe(staff);
+    expect(b.allotFree(kelly, 'kelly_speed')).toBe(false);
+    turnOf(b, 'kelly');
+    b.submit({ type: 'skill', skill: 'kelly_speed', gauge: 4, target: b.living('enemy')[0].id });
+    expect(kelly.resources.staff).toBeLessThan(staff);
+
+    const alone = new Battle(encounter(['ruin_bandit'], []), fixed(0.5), GAME_DATA, [lv('kelly', 20, ['kelly_speed'])], { areaLevel: 5, allot: true });
+    expect(alone.allotFree(alone.byId('kelly'), 'kelly_speed')).toBe(false);
+  });
+
+  it('계약 제2조: 잠긴 술법(폭발)은 까닭과 함께 쓸 수 없다', () => {
+    const b = new Battle(encounter(['ruin_bandit'], []), fixed(0.5), GAME_DATA, [lv('kelly', 20, ['kelly_blast'])], {
+      areaLevel: 5,
+      locked: ['kelly_blast'],
+      lockReason: '계약 제2조 — 막되 사람을 죽이지 않는다',
+    });
+    expect(b.skillCheck(b.byId('kelly'), 'kelly_blast')).toEqual({ ok: false, reason: '계약 제2조 — 막되 사람을 죽이지 않는다' });
+    expect(b.locked('kelly_blast')).toBe(true);
+  });
+
+  it('부탁하러 왔소: 3라운드가 끝나면 헤델 — 인부들이 물러가 이긴다', () => {
+    const b = new Battle(GAME_DATA.encounters.c13_hedel, fixed(0.5), GAME_DATA, [lv('kelly', 18, [])], { areaLevel: 18 });
+    tough(b);
+    expect(runOut(b)).toContainEqual({ t: 'withdraw', by: 'hedel' });
+    expect(b.outcome).toBe('win');
+    expect(b.round).toBe(3);
+  });
+
+  it('물리법사(방앗간): 짐수레 뒤집기 — 수레 앞을 막고(뒤집힌 짐수레) 적 전체 버팀 -1. 지킬 수레가 없으면 못 쓴다', () => {
+    const b = new Battle(GAME_DATA.encounters.c13_mill, fixed(0.5), GAME_DATA, [lv('kelly', 19, [])], { areaLevel: 19 });
+    tough(b);
+    const kelly = b.byId('kelly');
+    expect(kelly.skills).toContain('kelly_cart');
+    const before = b.enemies.map((e) => e.breakPts);
+    turnOf(b, 'kelly');
+    b.submit({ type: 'skill', skill: 'kelly_cart' });
+    expect(b.findStatus(b.escort!, 'barricade')).toBeDefined();
+    expect(b.enemies.map((e) => e.breakPts)).toEqual(before.map((n) => n - 1));
+    const plain = new Battle(encounter(['ruin_bandit'], []), fixed(0.5), GAME_DATA, [lv('kelly', 19, [])], { areaLevel: 5 });
+    plain.byId('kelly').skills.push('kelly_cart');
+    expect(plain.skillCheck(plain.byId('kelly'), 'kelly_cart')).toMatchObject({ ok: false, reason: '지킬 수레가 없다' });
+  });
+
+  it('호송: 수레가 받은 피해만큼 잃은 몫을 센다(0~1)', () => {
+    const b = new Battle(GAME_DATA.encounters.c13_convoy, fixed(0.5), GAME_DATA, [lv('kelly', 19, [])], { areaLevel: 19 });
+    const cart = b.escort!;
+    expect(b.escortLost()).toBe(0);
+    cart.hp = Math.round(cart.maxHp * 0.75);
+    expect(b.escortLost()).toBeCloseTo(0.25);
+  });
+
+  it('두 방: 고슈가 출전해 있으면 1라운드가 끝날 때 개가 꼬리를 말고 물러난다', () => {
+    const enc = GAME_DATA.encounters.c14_rooms;
+    const withGosh = new Battle(enc, fixed(0.5), GAME_DATA, [lv('kelly', 20, []), lv('gosh', 20, [])], { areaLevel: 20 });
+    tough(withGosh);
+    const ev = runOut(withGosh, 2);
+    const dogs = withGosh.enemies.filter((e) => e.defId === 'hound');
+    expect(ev).toContainEqual({ t: 'cowed', by: 'gosh', enemies: dogs.map((d) => d.id) });
+    expect(dogs.every((d) => d.away === 'fled')).toBe(true);
+    const without = new Battle(enc, fixed(0.5), GAME_DATA, [lv('kelly', 20, [])], { areaLevel: 20, bench: [lv('gosh', 20, [])] });
+    tough(without);
+    expect(runOut(without, 2).some((e) => e.t === 'cowed')).toBe(false);
+  });
+
+  it('표적: 지팡이는 그물 안 — 지팡이 값이 드는 술법만 막히고 경화 · 관절 타격은 된다', () => {
+    const b = new Battle(GAME_DATA.encounters.c14_target, fixed(0.5), GAME_DATA, [lv('kelly', 21, ['kelly_strength', 'kelly_harden', 'kelly_joint'])], { areaLevel: 21 });
+    const kelly = b.byId('kelly');
+    expect(b.findStatus(kelly, 'netStaff')).toBeDefined();
+    expect(b.skillCheck(kelly, 'kelly_strength')).toEqual({ ok: false, reason: '지팡이는 그물 안이다' });
+    expect(b.skillCheck(kelly, 'kelly_harden').ok).toBe(true);
+    expect(b.skillCheck(kelly, 'kelly_joint').ok).toBe(true);
   });
 });
 

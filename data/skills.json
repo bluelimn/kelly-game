@@ -479,5 +479,39 @@
     "effect": { "type": "damage", "stat": "mag", "power": 1.1, "breakAny": 1 },
     "cost": { "paper": 2 },
     "talisman": { "misfire": 0.3, "alt": { "name": "발밑", "target": "allAllies", "effect": { "type": "damage", "stat": "mag", "power": 0.4 } } }
+  },
+  "kelly_react": {
+    "owner": "kelly",
+    "name": "반응",
+    "desc": "열을 신경에 건다 — 소리가 늘어지고 먼지 알갱이가 보인다. 이번 라운드 켈리를 노린 첫 공격을 흘리고(피해 0) 되친다. 청구 두통(속도 절반).",
+    "target": "self",
+    "gauge": true,
+    "effect": { "type": "status", "status": "reacting", "statusRounds": 1, "statusValue": [0.8, 1.0, 1.3] },
+    "cost": { "staff": [8, 14, 24] },
+    "bill": { "status": "headache", "delay": 1, "rounds": [1, 1, 2] }
+  },
+  "kelly_joint": {
+    "owner": "kelly",
+    "name": "관절 타격",
+    "desc": "지팡이를 내려놓고 손바닥 밑동으로 이음매만 친다(지팡이를 쓰지 않는다). 버팀 -1. 쇠(외골격 등)는 방어를 무시하고 피해 1.6배 · 버팀 -3. 넘침은 손등 실금(HP −4%).",
+    "target": "enemy",
+    "effect": { "type": "damage", "stat": "atk", "power": 1.2, "breakAny": 1, "vsKind": { "kind": "iron", "power": 1.6, "ignoreDef": true, "breakAny": 3 } },
+    "cost": { "hpPct": 0.04 }
+  },
+  "kelly_cart": {
+    "owner": "kelly",
+    "name": "짐수레 뒤집기",
+    "desc": "징발대 짐수레의 끌채를 쥐고 근력으로 뒤집어 뒤를 막는다 — 2라운드 동안 수레를 노린 공격이 막히고 적 전체 버팀 -1. 끌채가 손 모양대로 그을린다(방앗간 — 이 전투에서만).",
+    "target": "none",
+    "effect": { "type": "barricade", "status": "barricade", "statusRounds": 2, "breakAny": 1 },
+    "cost": { "staff": 20 }
+  },
+  "free_net": {
+    "owner": "",
+    "name": "그물 풀기",
+    "desc": "쇠실이라 칼로는 안 끊긴다 — 매듭을 순서대로 푼다(차례 하나). 그물에 걸린 동료가 있을 때만.",
+    "target": "ally",
+    "free": true,
+    "effect": { "type": "release", "status": "netted" }
   }
 }

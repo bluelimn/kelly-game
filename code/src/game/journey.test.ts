@@ -52,9 +52,15 @@ import {
   work,
   wrathBonus,
   YUAN_LOSS,
+  BOUNTY,
+  ECONOMY as ECON,
+  GRANARY,
+  nightFee,
+  sellBarley,
+  stall,
   type BattleSummary,
 } from './journey';
-import { battleSetup, FAVOR_FLOOR, gearBonus, hpOf, isAway, isJoined, itemStatsFor, knownSkills, maxHpOf, newSave, newVeteranSave, normalize, resourceMax, resourceOf, toggleFormation, woundBonus } from './progress';
+import { battleSetup, FAVOR_FLOOR, gearBonus, hpOf, isAway, isJoined, isStarving, itemStatsFor, knownSkills, maxHpOf, newSave, newVeteranSave, normalize, resourceMax, resourceOf, toggleEquip, toggleFormation, woundBonus } from './progress';
 import { enemyExp } from '../battle/engine';
 import { applyEffect, arriveEffects, chapterCardKey, chapterName, lockReason, nextGoal, nodeOpen, winEffects } from './chapter';
 import { endChapter, WORLD } from './world';
@@ -305,19 +311,19 @@ describe('지도와 의뢰', () => {
     trial.journey.node = 'sylvain';
     expect(neighbors(normalize(JSON.parse(JSON.stringify(trial))))).toContain('ferry');
 
-    // 지금 이야기의 끝(남쪽 산마루)에 닿은 저장본도 뒤에 덧붙인 장에서 그대로 이어진다.
+    // 지금 이야기의 끝(하렌 하류 들길)에 닿은 저장본도 뒤에 덧붙인 장에서 그대로 이어진다.
     const save = newVeteranSave();
-    save.journey.chapter = 12;
-    save.journey.node = 'south_ridge';
-    arriveEffects(save, 'south_ridge');
+    save.journey.chapter = 14;
+    save.journey.node = 'haren_road';
+    arriveEffects(save, 'haren_road');
     const end = endChapter();
     expect(save.journey.chapter).toBe(end);
     expect(chapterCardKey(end)).toBe(`end.${end}`);
     const stored = JSON.parse(JSON.stringify(save));
 
     WORLD.chapters.chapters.push({ name: '시험 장' });
-    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 30, y: 490, chapter: end, links: ['south_ridge'] };
-    WORLD.map.nodes.south_ridge.links.push('test_next');
+    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 1100, y: 740, chapter: end, links: ['haren_road'] };
+    WORLD.map.nodes.haren_road.links.push('test_next');
     try {
       const loaded = normalize(stored);
       expect(loaded.journey.chapter).toBe(end);
@@ -328,7 +334,7 @@ describe('지도와 의뢰', () => {
     } finally {
       WORLD.chapters.chapters.pop();
       delete WORLD.map.nodes.test_next;
-      WORLD.map.nodes.south_ridge.links.pop();
+      WORLD.map.nodes.haren_road.links.pop();
     }
   });
 
@@ -1018,6 +1024,138 @@ describe('숲의 호의 — 사냥과 숲의 분노', () => {
     const calm = applyBattle(save, summary(save, { encounter: 'w_dogs2', enemies: [1, 2, 3].map(() => ({ defId: 'wild_dog', level: 5, away: 'pacified' as const, ko: false })) }), { mode: 'journey' });
     expect(save.journey.favor).toBe(-3);
     expect(calm.notes.join(' · ')).toContain('숲의 분노가 가라앉았다 — 분노 1단계');
+  });
+});
+
+describe('13·14장 — 로엔 북부', () => {
+  /** 13장 들머리 마을에 막 닿은 일행(유안까지 일곱) */
+  const roenSave = () => {
+    const save = newVeteranSave();
+    save.journey.chapter = 13;
+    save.journey.joined.push('yuan');
+    save.journey.node = 'roen_edge';
+    save.journey.money = 100;
+    return save;
+  };
+
+  it('호송 의뢰 — 세 끼: 걷고 야영해도 식량이 줄지 않고 굶주리지 않는다. 그동안 이야기 전투에서는 폭발이 잠긴다(제2조). 창고에 닿으면 끝나고 남은 수레마다 사례', () => {
+    const save = roenSave();
+    applyEffect(save, WORLD.map.nodes.edge_carts.onWin);
+    save.journey.cleared.push('edge_carts');
+    expect(save.journey.carts).toBe(30);
+    save.journey.food = 0;
+    expect(isStarving(save)).toBe(false);
+    expect(moveTo(save, 'dike_road', fixed(0.99)).ok).toBe(true);
+    expect(save.journey.food).toBe(0);
+    expect(campFoodCost(save)).toBe(0);
+    const story = battleSetup(save, { encounter: 'c13_convoy' }).opts;
+    expect(story.locked).toEqual(expect.arrayContaining(['kelly_blast', 'kelly_breach']));
+    expect(story.lockReason).toContain('제2조');
+    expect(battleSetup(save, { encounter: 'w_levy' }).opts.locked).not.toContain('kelly_blast');
+
+    save.journey.carts = 25;
+    const money = save.journey.money;
+    const eff = arriveEffects(save, 'depot');
+    expect(save.journey.money).toBe(money + 25 * 4);
+    expect(eff?.notes.join(' · ')).toContain('수레 25');
+    expect(isStarving(save)).toBe(true);
+    expect(battleSetup(save, { encounter: 'c14_names' }).opts.locked).not.toContain('kelly_blast');
+  });
+
+  it('수레: 둑길에서 수레가 받은 피해 1할마다 하나를 잃고, 기병이 맨 뒤 셋을 빼앗는다. 방앗간을 이기면 되찾고 14장', () => {
+    const save = roenSave();
+    applyEffect(save, WORLD.map.nodes.edge_carts.onWin);
+    applyEffect(save, WORLD.map.nodes.dike_road.onBefore);
+    applyBattle(save, summary(save, { encounter: 'c13_convoy', escortLost: 0.25 }), { mode: 'journey', story: 'dike_road', node: 'dike_road' });
+    expect(save.journey.carts).toBe(30 - 2 - 3);
+    expect(save.journey.unlocks).toContain('allot');
+    expect(battleSetup(save, { encounter: 'c13_mill' }).opts.allot).toBe(true);
+    applyBattle(save, summary(save, { encounter: 'c13_mill' }), { mode: 'journey', story: 'weir_mill', node: 'weir_mill' });
+    expect(save.journey.carts).toBe(28);
+    expect(save.journey.chapter).toBe(14);
+  });
+
+  it('장날 좌판: 셋까지 앉혀 하루 번다(니카는 셈 +1할). 하루가 지난다. 장터 벽 전에는 자릿값이 없다', () => {
+    const save = roenSave();
+    save.journey.chapter = 14;
+    save.journey.node = 'market';
+    save.journey.money = 0;
+    const day = save.journey.day;
+    const r = stall(save, 'market', ['kelly', 'obel', 'yuan', 'gosh'], fixed(0.9));
+    expect(r.ok).toBe(true);
+    expect(r.earned).toBe(Math.round((20 + 15 + 18) * 1.1));
+    expect(save.journey.money).toBe(r.earned);
+    expect(save.journey.day).toBe(day + 1);
+    expect(save.journey.stallDay).toBe(day);
+    const oops = stall(save, 'market', ['yuan'], fixed(0.1));
+    expect(oops.earned).toBe(0);
+    expect(oops.note).toContain('옆 가게');
+  });
+
+  it('쫓겨남: 장터 벽을 이긴 뒤에는 자릿값 — 못 내면 가진 돈을 다 내고 장터 남쪽 둑으로, 장터 마을은 닫힌다', () => {
+    const save = roenSave();
+    save.journey.chapter = 14;
+    save.journey.node = 'market';
+    save.journey.money = 25;
+    expect(nightFee(save, 'market')).toBe(0);
+    save.journey.cleared.push('market_wall');
+    expect(nightFee(save, 'market')).toBe(10);
+    const r = rest(save, 'market', fixed(0.9));
+    expect(r).toMatchObject({ ok: true, expelled: true });
+    expect(save.journey.money).toBe(0);
+    expect(save.journey.node).toBe('levee_camp');
+    expect(nodeOpen(save, 'market')).toBe(false);
+    expect(lockReason(save, 'market')).toContain('감고');
+    expect(nodeOpen(save, 'depot')).toBe(true);
+  });
+
+  it('장터 벽: 부순 좌판 값을 다 못 내면 이겨도 감고가 내보낸다', () => {
+    const save = roenSave();
+    save.journey.chapter = 14;
+    save.journey.node = 'market_wall';
+    save.journey.money = 20;
+    const report = applyBattle(save, summary(save, { encounter: 'c14_names', wreck: 10 }), { mode: 'journey', story: 'market_wall', node: 'market_wall' });
+    expect(report.expelled).toBe(true);
+    expect(save.journey.cleared).toContain('market_wall');
+    expect(save.journey.node).toBe('levee_camp');
+    expect(save.journey.unlocks).toContain('expelled');
+    const paid = roenSave();
+    paid.journey.chapter = 14;
+    paid.journey.node = 'market_wall';
+    paid.journey.money = 200;
+    expect(applyBattle(paid, summary(paid, { encounter: 'c14_names', wreck: 10 }), { mode: 'journey', story: 'market_wall', node: 'market_wall' }).expelled).toBeUndefined();
+    expect(paid.journey.money).toBe(200 - 10 * ECON.wreckPrice);
+  });
+
+  it('곡물청 창고: 남은 보리를 1되에 5돈으로 산다', () => {
+    const save = roenSave();
+    save.journey.barley = 7;
+    expect(sellBarley(save, 'roen_edge', 2).ok).toBe(true);
+    expect(sellBarley(save, 'roen_edge').ok).toBe(true);
+    expect(save.journey.barley).toBe(0);
+    expect(save.journey.money).toBe(100 + 7 * GRANARY.rate);
+    expect(sellBarley(save, 'roen_edge')).toMatchObject({ ok: false });
+  });
+
+  it('현상금(두 방 뒤): 현상금 길의 습격 +1할, 그 절반은 현상금 사냥꾼', () => {
+    const save = roenSave();
+    save.journey.chapter = 14;
+    save.journey.node = 'depot';
+    save.journey.cleared.push('market_wall', 'depot_inn');
+    refreshForecast(save, fixed(0.35));
+    expect(save.journey.forecast.haren_fields).toBeNull();
+    applyEffect(save, WORLD.map.nodes.depot_inn.onWin);
+    refreshForecast(save, fixed(0.35));
+    expect(save.journey.forecast.haren_fields).toBe(BOUNTY.encounter);
+  });
+
+  it('반응 · 관절 타격은 이야기로 익힌다(장터 벽 · 여관 뒷골목 앞)', () => {
+    const save = roenSave();
+    expect(knownSkills(save, 'kelly')).not.toContain('kelly_react');
+    expect(toggleEquip(save, 'kelly', 'kelly_react')).toMatchObject({ ok: false, reason: '이야기에서 배운다(14장 장터 벽)' });
+    applyEffect(save, WORLD.map.nodes.market_wall.onBefore);
+    applyEffect(save, WORLD.map.nodes.depot_inn.onBefore);
+    expect(knownSkills(save, 'kelly')).toEqual(expect.arrayContaining(['kelly_react', 'kelly_joint']));
   });
 });
 

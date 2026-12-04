@@ -475,5 +475,121 @@
     "elements": ["wind"],
     "enemies": ["deserter", "deserter_xbow", "deserter", "deserter"],
     "party": ["kelly", "gosh", "yuan", "rin"]
+  },
+  "c13_hedel": {
+    "name": "부탁하러 왔소",
+    "desc": "들머리 마을 곡물청 수레 터. 몽둥이를 든 인부 넷이 먼저 팔을 든다. 오해다 — 3라운드가 끝나면 수송대장 헤델이 「부탁하러 왔소!」",
+    "bg": "bg.field",
+    "elements": ["wind"],
+    "enemies": ["porter_club", "porter_club", "porter_club", "porter_club"],
+    "party": ["kelly", "bart", "nika", "obel"],
+    "noEscape": true,
+    "levelOffset": -2,
+    "withdraw": { "rounds": 3, "by": "hedel" }
+  },
+  "c13_convoy": {
+    "name": "호송",
+    "desc": "둑길. 곡물청 수레 서른이 둑 위로 줄지어 간다. 징발대가 군량 선매를 하러 왔다 — 수레를 지킨다(5라운드). 수레가 다치면 그만큼 수레를 잃는다. 호른 용병대는 길가에 서 있다 — 「계약서에 없으면 같은 일이 아니다」.",
+    "bg": "bg.dike",
+    "elements": ["water", "wind"],
+    "enemies": ["levy_soldier", "levy_rider", "levy_crossbow", "levy_soldier"],
+    "boost": { "hp": 1.5, "atk": 1.6 },
+    "party": ["kelly", "bart", "obel", "yuan"],
+    "noEscape": true,
+    "escort": { "name": "곡물청 수레", "sprite": "escort.mill_cart", "hp": 480, "def": 12, "rounds": 5, "focus": 0.3 },
+    "carts": true
+  },
+  "c13_mill": {
+    "name": "물리법사",
+    "desc": "방앗간. 빼앗긴 수레 셋을 끌고 방앗간 담과 물길 사이로 나간다 — 수레를 지켜 다리를 건넌다(5라운드). 징발관이 셔츠 바람으로 「쇠뇌, 앞으로!」",
+    "bg": "bg.weir_mill",
+    "elements": ["water", "fire", "wind"],
+    "enemies": ["levy_soldier", "levy_officer", "levy_crossbow", "levy_crossbow"],
+    "boost": { "hp": 1.85, "atk": 1.76 },
+    "party": ["kelly", "bart", "obel", "gosh"],
+    "noEscape": true,
+    "levelOffset": 1,
+    "escort": { "name": "되찾은 수레 셋", "sprite": "escort.mill_cart", "hp": 290, "def": 10, "rounds": 5, "focus": 0.35 },
+    "grant": { "kelly": ["kelly_cart"] }
+  },
+  "c14_names": {
+    "name": "세 가지 이름",
+    "desc": "장터 벽. 협조문을 붙이던 사내가 돌아본다 — 「그 종이는 마법청 것입니다.」 휘파람 둘이 더 온다. 마을 안이다 — 부순 좌판은 갚아야 한다.",
+    "bg": "bg.market",
+    "elements": ["water", "fire", "wind"],
+    "enemies": ["tracker_blade", "wieg", "tracker_blade"],
+    "boost": { "hp": 1.3, "atk": 1.3 },
+    "party": ["kelly", "nika", "yuan", "rin"],
+    "noEscape": true,
+    "levelOffset": 1
+  },
+  "c14_rooms": {
+    "name": "두 방",
+    "desc": "남쪽 큰 창고 마을, 자정의 여관 뒷골목. 학원 추적대 — 외골격 · 회색 외투 · 쇠뇌병 · 개. 무릎만 새것이다 — 버팀을 다 깎으면 무릎을 꿇는다. 고슈가 출전해 있으면 개는 꼬리를 만다.",
+    "bg": "bg.depot_alley",
+    "elements": ["fire"],
+    "enemies": ["hound", "survey_exo", "survey_crossbow", "grey_coat"],
+    "boost": { "hp": 1.05, "atk": 1.75 },
+    "party": ["kelly", "bart", "gosh", "nika"],
+    "noEscape": true,
+    "levelOffset": 3,
+    "cowed": { "by": "gosh", "enemy": "hound", "round": 1 }
+  },
+  "c14_gamblers": {
+    "name": "노름꾼",
+    "desc": "버드나무 우물. 솥과 사람 셋 — 타르실 도박장의 분필 사내 · 앞니 빠진 짐꾼 · 주머니 많은 소년. 쇠실 그물은 막대기를 든 사람을 노린다.",
+    "bg": "bg.willow_well",
+    "elements": ["water", "wind"],
+    "enemies": ["porter_brute", "chalk_man", "pocket_boy"],
+    "party": ["kelly", "bart", "nika", "gosh"],
+    "noEscape": true,
+    "levelOffset": -1
+  },
+  "c14_target": {
+    "name": "표적",
+    "desc": "해 질 녘 갈대밭. 끝이 휜 타르실 부두 칼, 벨류엔 공고 원본 — 「막대기. 생사 불문.」 지팡이는 아직 그물 안이다 — 지팡이 술법을 쓸 수 없다.",
+    "bg": "bg.reed_dusk",
+    "elements": ["water", "wind"],
+    "enemies": ["net_hunter", "dock_boss", "net_hunter"],
+    "boost": { "hp": 1.18, "atk": 1.2 },
+    "party": ["kelly", "obel", "nika", "rin"],
+    "noEscape": true,
+    "partyStatus": { "kelly": { "status": "netStaff", "rounds": 99 } }
+  },
+  "w_levy": {
+    "name": "징발 척후",
+    "desc": "들길. 징발대 척후 — 수레가 지나간 바퀴 자국을 센다.",
+    "bg": "bg.dike",
+    "elements": ["wind"],
+    "enemies": ["levy_rider", "levy_soldier", "levy_crossbow"]
+  },
+  "w_hunters": {
+    "name": "현상금 사냥꾼",
+    "desc": "값표 사본을 든 사람들. 오랏줄 한 타래와 쇠실 그물 — 「산 채로면 열 배.」",
+    "bg": "bg.reed_dusk",
+    "elements": ["wind"],
+    "enemies": ["net_hunter", "dock_blade"]
+  },
+  "q_levee_rats": {
+    "name": "창고 들쥐",
+    "desc": "장터 남쪽 둑 아래 곡물청 헛간. 들쥐 떼가 자루를 쏟는다.",
+    "bg": "bg.field",
+    "elements": ["wind"],
+    "enemies": ["rat", "rat", "rat", "rat"]
+  },
+  "q_levy": {
+    "name": "징발 척후 쫓기",
+    "desc": "곡물청 가도. 징발 척후가 창고 마을로 가는 수레를 센다.",
+    "bg": "bg.dike",
+    "elements": ["wind"],
+    "enemies": ["levy_rider", "levy_soldier", "levy_crossbow", "levy_soldier"],
+    "levelOffset": 1
+  },
+  "q_boars2": {
+    "name": "밀밭 멧돼지 쌍",
+    "desc": "하렌 쪽 들길 밀밭. 멧돼지 한 쌍이 이삭을 뒹군다. 죽이지 말고 돌려보내 달라.",
+    "bg": "bg.field",
+    "elements": ["wind"],
+    "enemies": ["boar", "boar"]
   }
 }

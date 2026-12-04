@@ -19,6 +19,7 @@ import {
   resourceMax,
   resourceOf,
   carryOver,
+  convoyActive,
   wrathStage,
   type GearSlot,
   type LevelUp,
@@ -95,6 +96,10 @@ export const PURSUIT = { perDay: 0.06, max: 0.3, share: 0.5, encounter: 'w_track
  * 고슈가 일행에 있을 때만 센다. 호의가 0 아래로 내려가면 숲의 분노 — 분노 단계마다 습격 +rate, 그 몫의 습격은 짐승이다.
  */
 export const FOREST = { hunt: 1, rate: 0.1 } as const;
+/** 현상금(「두 방」 뒤): 현상금 칸의 습격 +rate, 그 습격의 share 는 현상금 사냥꾼(조우 encounter) — 날짜로 늘지 않는다 */
+export const BOUNTY = { rate: 0.1, share: 0.5, encounter: 'w_hunters' } as const;
+/** 호송: 수레가 받은 피해 1할마다 수레 하나를 잃는다(최대 perTenth × 10) */
+export const CONVOY = { perTenth: 1 } as const;
 
 const OK: Result = { ok: true };
 const fail = (reason: string): Result => ({ ok: false, reason });
@@ -315,10 +320,19 @@ export function stepsLeft(save: SaveData): { normal: number; forced: number } {
   };
 }
 
-/** 여관: 전원 HP 가득, 피로·침식 0, 하루가 지난다. */
-export function rest(save: SaveData, townId: string, rng: Rng): Result {
+/** 지금 이 마을에서 하루를 넘길 때 내는 자릿값(장터 — 장터 벽 전투 뒤부터, 칼 찬 사람으로 알려진 뒤) */
+export function nightFee(save: SaveData, townId: string): number {
+  const t = WORLD.towns[townId];
+  if (!t?.nightFee) return 0;
+  return !t.nightFeeAfter || save.journey.cleared.includes(t.nightFeeAfter) ? t.nightFee : 0;
+}
+
+/** 여관: 전원 HP 가득, 피로·침식 0, 하루가 지난다. 장터는 자릿값을 함께 낸다 — 못 내면 감고가 내보낸다. */
+export function rest(save: SaveData, townId: string, rng: Rng): Result & { expelled?: boolean } {
   const town = WORLD.towns[townId];
-  const r = payIn(save, townId, town.innPrice, `${town.name} ${town.names?.inn ?? '여관'} 1박`);
+  const fee = nightFee(save, townId);
+  if (fee && !canPay(save, townId, town.innPrice + fee)) return expel(save, townId, rng, `여관 값과 자릿값 ${formatMoney(town.innPrice + fee)}을 낼 돈이 없다`);
+  const r = payIn(save, townId, town.innPrice + fee, `${town.name} ${town.names?.inn ?? '여관'} 1박${fee ? `(자릿값 ${formatMoney(fee)} 포함)` : ''}`);
   if (!r.ok) return r;
   for (const m of Object.values(save.members)) {
     m.hp = null;
@@ -328,16 +342,17 @@ export function rest(save: SaveData, townId: string, rng: Rng): Result {
   newDay(save, rng);
   return { ok: true, note: `푹 쉬었다 — 전원 회복, 피로·침식이 풀렸다. ${save.journey.day}일째, ${weatherName(save)}.` };
 }
-/** 야영에 드는 식량: 일행이면 2, 켈리 혼자면 1. 어귀처럼 식량이 들지 않는 곳이면 0. */
+/** 야영에 드는 식량: 일행이면 2, 켈리 혼자면 1. 어귀처럼 식량이 들지 않는 곳이면 0. 호송 의뢰(세 끼) 동안도 0. */
 export function campFoodCost(save: SaveData): number {
-  if (WORLD.map.nodes[save.journey.node]?.freeCamp) return 0;
+  if (WORLD.map.nodes[save.journey.node]?.freeCamp || convoyActive(save)) return 0;
   return joinedIds(save).length <= 1 ? ECONOMY.campFoodSolo : ECONOMY.campFood;
 }
 
 /** 지금 야영하면 오를 HP 비율: 식량을 다 먹으면 25%, 모자라 있는 만큼만 먹으면 12%, 하나도 없으면 0. */
 export function campHealRate(save: SaveData): number {
   const food = save.journey.food;
-  return food >= campFoodCost(save) ? ECONOMY.campHeal : food > 0 ? ECONOMY.campHealPartial : 0;
+  const cost = campFoodCost(save);
+  return food >= cost ? ECONOMY.campHeal : food > 0 ? ECONOMY.campHealPartial : 0;
 }
 
 /** 야영 안내 글: 「식량 2로 HP +25%」·「식량 1뿐이라 HP +12%」·「식량이 없어 회복 없음」 */
@@ -346,7 +361,7 @@ export function campHint(save: SaveData): string {
   const rate = campHealRate(save);
   if (!rate) return '식량이 없어 회복 없음';
   const hp = `HP +${Math.round(rate * 100)}%`;
-  if (!cost) return hp;
+  if (!cost) return convoyActive(save) ? `세 끼 — 수송대 끼니로 ${hp}` : hp;
   return save.journey.food >= cost ? `식량 ${cost}로 ${hp}` : `식량 ${save.journey.food}뿐이라 ${hp}`;
 }
 
@@ -782,6 +797,120 @@ export function hire(save: SaveData, nodeId: string): Result {
   return { ok: true, note: `${josa(h.name, '이')} 함께 굽이를 지킨다 — ${formatBarley(h.barley)}` };
 }
 
+// ───────── 로엔 북부 — 장날 좌판 · 자릿값 · 곡물청 창고 ─────────
+
+/**
+ * 장날 좌판(장터 마을 — 원작 ch64 「돈벌이」 표): 동료를 셋까지 앉혀 하루 번다. 동료마다 벌이와 사고가 다르다.
+ * 니카는 앉지 않고 셈을 맡는다(일행에 있으면 벌이 전체 +1할). 하루가 지나고 걸음이 다시 찬다. 자릿값은 벌이에서 먼저 뗀다.
+ */
+export const STALL = {
+  max: 3,
+  nikaBonus: 0.1,
+  stalls: {
+    kelly: { name: '대리 줄서기', money: 20, mishap: { chance: 0.2, money: 6, note: '「본인입니까」 「…아니. 대신 섰어」 — 맨 뒤로(바스 영감이 한 푼 더)' } },
+    bart: { name: '저울 한 푼', money: 12 },
+    obel: { name: '대서', money: 15 },
+    rin: { name: '두레박 인사법', money: 8, food: 1 },
+    gosh: { name: '짐승 보기', money: 6, food: 2, mishap: { chance: 0.2, money: 6, food: 3, note: '배 부푼 염소가 하루 따라왔다 — 달걀이 하나 더' } },
+    yuan: { name: '쥐를 쫓는 바람', money: 18, mishap: { chance: 0.3, money: 0, note: '오자 — 쥐가 옆 가게로 갔다. 옆 가게가 손님을 받았다' } },
+  } as Record<string, { name: string; money: number; food?: number; mishap?: { chance: number; money: number; food?: number; note: string } }>,
+} as const;
+
+/** 좌판에 앉을 수 있는 동료(합류 · 멀리 있지 않음 · 좌판이 있는 동료) */
+export function stallMembers(save: SaveData): string[] {
+  return joinedIds(save).filter((id) => STALL.stalls[id] && !isAway(save, id));
+}
+
+export function stallCheck(save: SaveData, townId: string): Result {
+  if (!WORLD.towns[townId]?.facilities.includes('stall')) return fail('여기에는 장이 서지 않는다');
+  if (save.journey.stallDay === save.journey.day) return fail('오늘 장은 파했다 — 좌판은 내일 다시 편다');
+  return OK;
+}
+
+export function stall(save: SaveData, townId: string, members: string[], rng: Rng): Result & { earned?: number; expelled?: boolean } {
+  const check = stallCheck(save, townId);
+  if (!check.ok) return check;
+  const seated = [...new Set(members)].filter((id) => stallMembers(save).includes(id)).slice(0, STALL.max);
+  if (!seated.length) return fail('좌판에 앉을 동료를 고른다(셋까지)');
+  const j = save.journey;
+  let money = 0;
+  let food = 0;
+  const lines: string[] = [];
+  for (const id of seated) {
+    const s = STALL.stalls[id];
+    const name = GAME_DATA.characters[id].name;
+    if (s.mishap && rng() < s.mishap.chance) {
+      money += s.mishap.money;
+      food += s.mishap.food ?? 0;
+      lines.push(`${name} ${s.name} — ${s.mishap.note}`);
+    } else {
+      money += s.money;
+      food += s.food ?? 0;
+      lines.push(`${name} ${s.name} ${formatMoney(s.money)}${s.food ? ` · 식량 +${s.food}` : ''}`);
+    }
+  }
+  if (isJoined(save, 'nika') && !isAway(save, 'nika')) {
+    const bonus = Math.round(money * STALL.nikaBonus);
+    if (bonus) {
+      money += bonus;
+      lines.push(`니카의 셈 +${formatMoney(bonus)}`);
+    }
+  }
+  j.stallDay = j.day;
+  j.money += money;
+  j.food += food;
+  log(save, `장날 좌판 — ${seated.map((id) => GAME_DATA.characters[id].name).join(' · ')}`, money);
+  const fee = nightFee(save, townId);
+  if (fee && !canPay(save, townId, fee)) {
+    const r = expel(save, townId, rng, `벌이 ${formatMoney(money)}로는 자릿값 ${formatMoney(fee)}이 모자라다`);
+    return { ...r, earned: money, note: `${lines.join(' · ')} — ${r.note}` };
+  }
+  if (fee) payIn(save, townId, fee, `${WORLD.towns[townId].name} 자릿값`);
+  const healed = newDay(save, rng);
+  return {
+    ok: true,
+    earned: money,
+    note: `${lines.join(' · ')} — 하루 벌이 ${formatMoney(money)}${fee ? `(자릿값 ${formatMoney(fee)}을 냈다)` : ''}. ${j.day}일째, ${weatherName(save)}.${healed.length ? ` ${healed.join('. ')}.` : ''}`,
+  };
+}
+
+/** 쫓겨날 때 옮겨지는 곳(장터 → 장터 남쪽 둑) */
+export const EXPEL_TO: Record<string, string> = { market: 'levee_camp' };
+
+/**
+ * 장터 감고가 칼 찬 사람들을 내보낸다(원작 ch64): 가진 돈을 모두 내고(잔액 0) 밤에 마을 밖 둑으로 옮겨진다 — 하루.
+ * 장터 마을은 다시 들어갈 수 없다(unlock expelled). 대사 `expel.<마을>`.
+ */
+export function expel(save: SaveData, townId: string, rng: Rng, why: string): Result & { expelled: true } {
+  const j = save.journey;
+  const paid = j.money;
+  if (paid) log(save, `${WORLD.towns[townId].name} — 감고에게 가진 돈을 다 냈다`, -paid);
+  j.money = 0;
+  if (!j.unlocks.includes('expelled')) j.unlocks.push('expelled');
+  j.node = EXPEL_TO[townId] ?? j.node;
+  const healed = newDay(save, rng, false);
+  refreshForecast(save, rng);
+  return {
+    ok: true,
+    expelled: true,
+    note: `${why} — 장터 감고가 내보냈다${paid ? `(가진 ${formatMoney(paid)}을 다 냈다)` : ''}. 「다음 장날에도 오지 마시오」 — ${josa(node(j.node).name, '으로')}. ${j.day}일째.${healed.length ? ` ${healed.join('. ')}.` : ''}`,
+  };
+}
+
+/** 곡물청 창고: 남은 보리를 돈으로 사 준다(1되에 5돈 — 곡물청 값표). n 되(없으면 전부) */
+export const GRANARY = { rate: 5 } as const;
+export function sellBarley(save: SaveData, townId: string, n?: number): Result {
+  if (!WORLD.towns[townId]?.facilities.includes('granary')) return fail('보리를 사 줄 곳이 없다');
+  const j = save.journey;
+  const amount = Math.min(j.barley, n ?? j.barley);
+  if (amount <= 0) return fail('팔 보리가 없다');
+  j.barley -= amount;
+  const money = amount * GRANARY.rate;
+  j.money += money;
+  log(save, `곡물청 창고 — 보리 ${amount}되`, money);
+  return { ok: true, note: `보리 ${amount}되를 ${formatMoney(money)}에 팔았다 — 「곡물청 값표대로요」 (남은 보리 ${j.barley}되)` };
+}
+
 // ───────── 의뢰 ─────────
 
 export function questsOfTown(townId: string, save?: SaveData): string[] {
@@ -1000,7 +1129,8 @@ export function refreshForecast(save: SaveData, rng: Rng): void {
     const wild = n.wild;
     if (!wild?.length || !nodeOpen(save, id)) continue;
     const patrol = chase && !!n.pursuit;
-    const calm = rate + (patrol ? pursuitBonus(save) : 0);
+    const hunted = !!n.bounty && bountyActive(save);
+    const calm = rate + (patrol ? pursuitBonus(save) : 0) + (hunted ? BOUNTY.rate : 0);
     const roll = rng();
     if (roll >= calm + wrath) {
       j.forecast[id] = null;
@@ -1011,8 +1141,17 @@ export function refreshForecast(save: SaveData, rng: Rng): void {
       j.forecast[id] = beasts[Math.floor(rng() * beasts.length)];
       continue;
     }
+    if (hunted && rng() < BOUNTY.share) {
+      j.forecast[id] = BOUNTY.encounter;
+      continue;
+    }
     j.forecast[id] = patrol && rng() < PURSUIT.share ? PURSUIT.encounter : wild[Math.floor(rng() * wild.length)];
   }
+}
+
+/** 현상금이 붙었는가(「두 방」 뒤 — 막간 값표) */
+export function bountyActive(save: SaveData): boolean {
+  return save.journey.unlocks.includes('bounty');
 }
 
 /** 짐승만 나오는 싸움인가 */
@@ -1091,7 +1230,10 @@ export function moveTo(
   }
   if (!local) {
     j.steps += 1;
-    if (j.food > 0) j.food -= 1;
+    // 호송 의뢰(세 끼): 수송대가 끼니를 댄다
+    if (convoyActive(save)) {
+      /* 식량이 들지 않는다 */
+    } else if (j.food > 0) j.food -= 1;
     else log(save, '식량이 없다 — 굶주린 채 걷는다');
   }
   // 산안개: 길잡이 없이 들어가면 절반은 길을 잃고 떠난 칸으로 돌아온다(걸음·식량은 든다).
@@ -1229,6 +1371,8 @@ export interface BattleSummary {
   gaugeUses?: Record<string, number>;
   /** 동료마다 쓴 부적 종이(유안 — 많이 쓰면 전투 뒤 무언가를 잃는다) */
   paper?: Record<string, number>;
+  /** 지키는 수레가 잃은 몫(0~1) — 호송: 1할마다 수레 하나 */
+  escortLost?: number;
   /** 잠들지 않는 눈이 일행 전원에게 걸렸다(오자) — 출전 동료 피로 +1 */
   sleepless?: boolean;
 }
@@ -1293,6 +1437,16 @@ export interface BattleReport {
   wiped: boolean;
   /** 이야기 전투를 이겨 장이 넘어갔다 */
   chapter?: number;
+  /** 장터 감고에게 쫓겨났다(부순 좌판 값을 다 못 냈다) — 지도가 `expel.<마을>` 장면을 보여 준다 */
+  expelled?: boolean;
+}
+
+/** 이 칸이 속한 마을(마을 칸이면 그 마을, 마을 안 칸이면 이어진 마을) */
+export function townOfNode(nodeId: string): string | undefined {
+  const n = WORLD.map.nodes[nodeId];
+  if (!n) return undefined;
+  if (n.town) return n.town;
+  return n.links.map((id) => WORLD.map.nodes[id]?.town).find((t): t is string => !!t);
 }
 
 /**
@@ -1387,15 +1541,19 @@ export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext
     for (const l of s.lines) if (!l.bench) save.members[l.id].fatigue = Math.min(BODY.maxFatigue, save.members[l.id].fatigue + 1);
     report.notes.push('잠들지 않는 눈 — 밤새 아무도 못 잤다(출전 동료 피로 +1)');
   }
-  // 마을 안 전투: 켈리가 부순 만큼 배상금(이기든 지든)
+  // 마을 안 전투: 켈리가 부순 만큼 배상금(이기든 지든). 자릿값을 받는 마을(장터)은 다 못 내면 감고가 내보낸다.
   const here = ctx.node ? node(ctx.node) : undefined;
+  let unpaidTown: string | undefined;
   if (here?.inTown && s.wreck) {
-    const claim = Math.min(j.money, s.wreck * ECONOMY.wreckPrice);
+    const full = s.wreck * ECONOMY.wreckPrice;
+    const claim = Math.min(j.money, full);
     if (claim > 0) {
       j.money -= claim;
       log(save, `배상금 — ${here.name}에서 부순 것`, -claim);
-      report.notes.push(`배상 청구서: 켈리가 부순 것 ${s.wreck}건 — ${formatMoney(claim)}`);
+      report.notes.push(`배상 청구서: 켈리가 부순 것 ${s.wreck}건 — ${formatMoney(claim)}${claim < full ? ` (모자람 ${formatMoney(full - claim)})` : ''}`);
     }
+    const town = townOfNode(ctx.node!);
+    if (claim < full && town && WORLD.towns[town].nightFee) unpaidTown = town;
   }
 
   if (s.outcome === 'lose') {
@@ -1465,6 +1623,15 @@ export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext
     } else report.notes.push('지금은 안 써 — 걸지 않은 몸은 값을 청구하지 않았다');
   }
 
+  // 호송: 수레가 받은 피해 1할마다 수레 하나를 잃는다(곡물청 수레 — 창고에서 센다)
+  if (enc.carts && j.carts !== null && !routed) {
+    const lost = Math.min(10 * CONVOY.perTenth, Math.floor((s.escortLost ?? 0) * 10 + 1e-9) * CONVOY.perTenth);
+    if (lost) {
+      j.carts = Math.max(0, j.carts - lost);
+      report.notes.push(`수레 ${lost}이 부서졌다 — 남은 수레 ${j.carts}`);
+    }
+  }
+
   if (ctx.story && !j.cleared.includes(ctx.story)) {
     j.cleared.push(ctx.story);
     if (enc.escape) report.notes.push(enc.escape.note ?? '빠져나왔다 — 숲 가장자리를 따라 하류로');
@@ -1491,6 +1658,12 @@ export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext
     report.notes.push(
       `의뢰 「${q.name}」 끝 — ${WORLD.towns[q.town].name} 의뢰소에 보고하자${status === 'half' ? ' (죽였으니 보수 절반)' : ''}`,
     );
+  }
+  // 장터: 부순 좌판 값을 다 못 내면 감고가 내보낸다(이긴 뒤 — 그날 밤 안에)
+  if (unpaidTown) {
+    const r = expel(save, unpaidTown, rng, '부순 좌판 값을 다 갚지 못했다');
+    report.notes.push(r.note!);
+    report.expelled = true;
   }
   return report;
 }

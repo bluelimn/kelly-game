@@ -7,8 +7,9 @@ import townsJson from '../../../data/towns.json';
 /**
  * 여정의 데이터(지도·마을·의뢰·조합). 숫자는 data/*.json 에서만 고친다. laundry = 빨래터(소아레 — 켈리의 품팔이 미니게임).
  * 할름(드란): field = 계단밭 일(하루 일하고 보리) · flail = 잉가네 마당(도리깨 탈곡 미니게임) · broker = 타르실 중개인(돈 → 보리).
+ * 로엔 북부: stall = 장날 좌판(동료를 앉혀 하루 번다) · granary = 곡물청 창고(남은 보리 → 돈).
  */
-export type Facility = 'shop' | 'smith' | 'clinic' | 'inn' | 'board' | 'gamble' | 'craft' | 'laundry' | 'field' | 'flail' | 'broker';
+export type Facility = 'shop' | 'smith' | 'clinic' | 'inn' | 'board' | 'gamble' | 'craft' | 'laundry' | 'field' | 'flail' | 'broker' | 'stall' | 'granary';
 
 export interface TownDef {
   name: string;
@@ -38,6 +39,10 @@ export interface TownDef {
   currency?: 'barley';
   /** 이 배움(unlocks)이 있어야 열리는 시설(할름의 중개인 — 두 장의 계약서 뒤) */
   unlock?: Partial<Record<Facility, string>>;
+  /** 자릿값(장터 — 칼 찬 사람은 하룻밤에 한 냥): 이 마을에서 하루를 넘길 때마다 낸다. 못 내면 감고가 내보낸다 */
+  nightFee?: number;
+  /** 이 이야기 전투를 이긴 뒤부터 자릿값을 받는다(장터 벽 — 칼 찬 사람으로 알려진 뒤) */
+  nightFeeAfter?: string;
 }
 
 export interface QuestDef {
@@ -104,6 +109,11 @@ export interface MapNode {
   pursuit?: boolean;
   /** 이야기 전투 앞에 용병을 고른다(굽이의 밤 — 호른 가르). 조우의 hire 가 값과 동행을 정한다 */
   hire?: string;
+  /** 현상금 길: 현상금이 붙은 뒤(unlock bounty) 습격이 잦아지고 절반은 현상금 사냥꾼이다 */
+  bounty?: boolean;
+  /** 이 배움(unlocks)이 생기면 이 칸은 닫힌다(장터 — 쫓겨났다). closedNote = 까닭 */
+  closedBy?: string;
+  closedNote?: string;
 }
 
 /** 이야기가 바꾸는 것: 장 넘김, 합류, 배움, 배상 청구, 식량·돈 */
@@ -146,6 +156,12 @@ export interface StoryEffect {
   days?: number;
   /** 멀리 있던 동료가 돌아온다(고슈) */
   back?: string[];
+  /** 호송 의뢰: 수레를 이만큼으로 센다(곡물청 수레 서른) */
+  cartsStart?: number;
+  /** 수레가 늘거나 준다(빼앗김 -3 · 되찾음 +3) */
+  carts?: number;
+  /** 의뢰 끝(남쪽 큰 창고): 세 끼 · 제2조가 끝나고 남은 수레 하나에 이만큼(돈) 사례 */
+  convoyEnd?: number;
 }
 
 /** 오래 가는 상처: 능력치 비율(-0.3 = 30% 깎임)과 속도(칸). 하루가 지날 때마다 하루씩 아문다. */
@@ -163,8 +179,8 @@ export interface Wound {
 /** 지도 장식: 땅 덩어리(자플랜·대치 회랑·경계의 숲·실베인 늪지·벨류엔·옛 돌산·드란)·강·글씨. 위쪽이 북이다. */
 export interface MapDecor {
   regions: Array<{
-    /** mist = 산안개(드란 — 흰 안개 무늬, 이름 없음) */
-    kind: 'zaflan' | 'corridor' | 'forest' | 'wetland' | 'belluen' | 'mountain' | 'dran' | 'mist';
+    /** mist = 산안개(드란 — 흰 안개 무늬, 이름 없음) · wheat = 로엔 북부 들(밀밭 줄무늬) */
+    kind: 'zaflan' | 'corridor' | 'forest' | 'wetland' | 'belluen' | 'mountain' | 'dran' | 'mist' | 'wheat';
     label?: string;
     labelAt?: [number, number];
     points: Array<[number, number]>;

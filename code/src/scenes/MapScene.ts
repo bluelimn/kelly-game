@@ -11,6 +11,9 @@ import {
   campHint,
   doShare,
   ECONOMY,
+  EXPEL_TO,
+  bountyActive,
+  BOUNTY,
   formatBarley,
   gather,
   goshScents,
@@ -168,6 +171,8 @@ export class MapScene extends Phaser.Scene {
     this.drawPanel();
     await this.play('prologue');
     const notes: string[] = [];
+    // 장터 감고에게 쫓겨났다(부순 좌판 값을 다 못 냈다 — 전투 뒤): 그날 밤 장면
+    if (j.unlocks.includes('expelled')) for (const town of Object.keys(EXPEL_TO)) await this.play(`expel.${town}`);
     const firstArrival = here.type !== 'town' && !seenScene(this.save, `arrive.${j.node}`);
     if (here.type !== 'town') notes.push(...(await this.arriveScene(j.node)));
     if (here.story && j.cleared.includes(j.node)) await this.play(`story.${j.node}.after`);
@@ -492,10 +497,32 @@ export class MapScene extends Phaser.Scene {
             }
           }
           break;
+        case 'wheat':
+          // 로엔 북부 들: 마른 밀밭 — 누런 땅에 이랑 줄과 이삭 점
+          g.fillStyle(0xd3b66a, 0.32).fillPoints(poly(r.points), true);
+          for (let y = y0 + 8; y < y1; y += 9) {
+            for (let x = x0 + 4; x < x1 - 4; x += 14) {
+              const jx = x + (rnd() - 0.5) * 6;
+              if (!inside(r.points, jx, y) || !inside(r.points, jx + 9, y)) continue;
+              g.lineStyle(1, 0xa08540, 0.55).lineBetween(jx, y, jx + 9, y - 1);
+              if (rnd() < 0.35) g.fillStyle(0xc49a3c, 0.7).fillRect(jx + 4, y - 3, 1, 2);
+            }
+          }
+          break;
       }
       if (!r.label || !r.labelAt) continue;
       const color =
-        r.kind === 'forest' ? '#d8e6c8' : r.kind === 'belluen' ? '#3a2a52' : r.kind === 'wetland' ? '#2c4030' : r.kind === 'dran' ? '#3d3526' : '#2f2a24';
+        r.kind === 'forest'
+          ? '#d8e6c8'
+          : r.kind === 'belluen'
+            ? '#3a2a52'
+            : r.kind === 'wetland'
+              ? '#2c4030'
+              : r.kind === 'dran'
+                ? '#3d3526'
+                : r.kind === 'wheat'
+                  ? '#5a4618'
+                  : '#2f2a24';
       const originX = r.kind === 'belluen' ? 1 : 0.5;
       const label = addText(this, r.labelAt[0], r.labelAt[1], r.label, { size: 'tiny', color, bold: true, shadow: false, originX });
       if (r.kind === 'forest') label.setAlign('center').setLineSpacing(-1);
@@ -672,7 +699,8 @@ export class MapScene extends Phaser.Scene {
       const chase = here.pursuit && pursuitActive(this.save) ? ` · 추적대 순찰(습격 +${Math.round(pursuitBonus(this.save) * 100)}%)` : '';
       const wrath = wrathStage(j.favor);
       const angry = wrath && here.type !== 'town' ? ` · 숲의 분노 ${wrath}단계(습격 +${wrath}할)` : '';
-      desc = `${here.name}${area} — ${TYPE_NAMES[here.type]}${fog}${chase}${angry}${tiredNote || rest}${isStarving(this.save) ? ' · 굶주림: 켈리 강화 위력 -30%, 최대 HP -20%' : ''}`;
+      const hunted = here.bounty && bountyActive(this.save) ? ` · 현상금 사냥꾼(습격 +${Math.round(BOUNTY.rate * 10)}할)` : '';
+      desc = `${here.name}${area} — ${TYPE_NAMES[here.type]}${fog}${chase}${hunted}${angry}${tiredNote || rest}${isStarving(this.save) ? ' · 굶주림: 켈리 강화 위력 -30%, 최대 HP -20%' : ''}`;
     }
     const color = this.note && !this.walking ? COLORS.accent : COLORS.silver;
     P.add(addText(this, 12, 224, desc, { size: 'small', color }).setWordWrapWidth(left - 18, true));

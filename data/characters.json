@@ -13,7 +13,9 @@
       "kelly_weight": 3,
       "kelly_barrier": 4,
       "kelly_painblock": 6,
-      "kelly_blast": 8
+      "kelly_blast": 8,
+      "kelly_react": 1,
+      "kelly_joint": 1
     },
     "slots": { "1": 3, "6": 4 },
     "resources": { "staff": 100 }

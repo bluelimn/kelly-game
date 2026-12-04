@@ -5,7 +5,7 @@
   "rainyChapter": { "chapter": 5, "chance": 0.7 },
   "encounterRate": 0.3,
   "width": 1740,
-  "height": 500,
+  "height": 760,
   "nodes": {
     "front_camp": { "name": "북부전선 막사", "type": "camp", "level": 1, "x": 1685, "y": 118, "chapter": 0, "until": 0, "links": ["front_trench"] },
     "front_trench": { "name": "참호선", "type": "boss", "level": 1, "x": 1628, "y": 82, "chapter": 0, "until": 0, "links": ["front_camp", "front_breach"], "story": "p_trench" },
@@ -83,7 +83,24 @@
     "bend": { "name": "굽이", "type": "site", "level": 17, "x": 164, "y": 394, "chapter": 12, "requires": ["stone_wall"], "links": ["gorge_road", "bend_night"], "onArrive": { "unlock": ["gate"] } },
     "bend_night": { "name": "굽이의 밤", "type": "boss", "level": 18, "x": 130, "y": 416, "chapter": 12, "requires": ["bend"], "links": ["bend", "gap"], "story": "c12_night", "hire": "horn", "onWin": { "travel": { "node": "gap", "days": 1, "note": "밤을 새워 굽이를 지켰다 — 아침이 왔다" } } },
     "gap": { "name": "틈", "type": "boss", "level": 18, "x": 76, "y": 446, "chapter": 12, "links": ["bend_night", "south_ridge"], "story": "c12_gap", "onWin": { "interlude": "ch59", "unlock": ["passage"], "wounds": { "nika": { "name": "앓음", "days": 3, "mag": -0.3, "spd": -2 } } } },
-    "south_ridge": { "name": "남쪽 산마루", "type": "site", "level": 18, "x": 36, "y": 464, "chapter": 12, "links": ["gap"], "onArrive": { "chapter": 13, "interlude": "ch60" } }
+    "south_ridge": { "name": "남쪽 산마루", "type": "site", "level": 18, "x": 36, "y": 464, "chapter": 12, "links": ["gap", "pine_slope"], "onArrive": { "chapter": 13, "interlude": "ch60" } },
+    "pine_slope": { "name": "할름 아래 솔밭", "type": "site", "level": 18, "x": 60, "y": 548, "chapter": 13, "links": ["south_ridge", "roen_edge"], "gather": { "food": [1, 1] } },
+    "roen_edge": { "name": "들머리 마을", "type": "town", "level": 18, "x": 112, "y": 616, "chapter": 13, "town": "roen_edge", "links": ["pine_slope", "edge_carts", "dike_road"] },
+    "edge_carts": { "name": "곡물청 수레 터", "type": "boss", "level": 18, "x": 176, "y": 586, "chapter": 13, "inTown": true, "links": ["roen_edge"], "story": "c13_hedel", "onWin": { "unlock": ["convoy"], "cartsStart": 30 } },
+    "dike_road": { "name": "둑길", "type": "boss", "level": 19, "x": 190, "y": 668, "chapter": 13, "requires": ["edge_carts"], "links": ["roen_edge", "field_path"], "story": "c13_convoy", "onBefore": { "unlock": ["allot"] }, "onWin": { "carts": -3 } },
+    "field_path": { "name": "들길", "type": "road", "level": 19, "x": 286, "y": 704, "chapter": 13, "requires": ["dike_road"], "bounty": true, "links": ["dike_road", "weir_mill"], "wild": ["w_levy", "w_boar"], "gather": { "food": [1, 2] } },
+    "weir_mill": { "name": "방앗간", "type": "boss", "level": 19, "x": 372, "y": 668, "chapter": 13, "links": ["field_path", "bridge_camp"], "story": "c13_mill", "onWin": { "chapter": 14, "carts": 3 } },
+    "bridge_camp": { "name": "다리 건너 야영지", "type": "camp", "level": 19, "x": 452, "y": 712, "chapter": 14, "links": ["weir_mill", "grain_road"], "gather": { "food": [1, 1] } },
+    "grain_road": { "name": "곡물청 가도", "type": "road", "level": 19, "x": 540, "y": 676, "chapter": 14, "bounty": true, "links": ["bridge_camp", "market", "levee_camp"], "wild": ["w_levy", "w_dogs2"] },
+    "market": { "name": "장터 마을", "type": "town", "level": 20, "x": 612, "y": 620, "chapter": 14, "town": "market", "closedBy": "expelled", "closedNote": "장터 감고가 내보냈다 — 「다음 장날에도 오지 마시오」", "links": ["grain_road", "market_wall", "levee_camp"] },
+    "market_wall": { "name": "장터 벽", "type": "boss", "level": 20, "x": 676, "y": 586, "chapter": 14, "inTown": true, "links": ["market"], "story": "c14_names", "onBefore": { "unlock": ["react"] } },
+    "levee_camp": { "name": "장터 남쪽 둑", "type": "camp", "level": 20, "x": 690, "y": 684, "chapter": 14, "links": ["market", "grain_road", "depot"], "gather": { "food": [1, 1] } },
+    "depot": { "name": "남쪽 큰 창고 마을", "type": "town", "level": 20, "x": 786, "y": 716, "chapter": 14, "town": "depot", "requires": ["market_wall"], "links": ["levee_camp", "depot_inn", "haren_fields"], "onArrive": { "convoyEnd": 4, "heal": 1, "items": { "charcoal": 1 } } },
+    "depot_inn": { "name": "여관 뒷골목", "type": "boss", "level": 20, "x": 852, "y": 688, "chapter": 14, "inTown": true, "links": ["depot"], "story": "c14_rooms", "onBefore": { "unlock": ["joint"] }, "onWin": { "interlude": "ch66", "unlock": ["bounty"] } },
+    "haren_fields": { "name": "하렌 쪽 들길", "type": "road", "level": 20, "x": 884, "y": 640, "chapter": 14, "requires": ["depot_inn"], "bounty": true, "links": ["depot", "willow_well"], "wild": ["w_boar", "w_dogs2"], "gather": { "food": [1, 2], "herb": [0, 1] } },
+    "willow_well": { "name": "버드나무 우물", "type": "boss", "level": 21, "x": 950, "y": 596, "chapter": 14, "links": ["haren_fields", "reed_bank"], "story": "c14_gamblers", "onArrive": { "interlude": "ch67" } },
+    "reed_bank": { "name": "갈대밭", "type": "boss", "level": 21, "x": 1012, "y": 652, "chapter": 14, "requires": ["willow_well"], "links": ["willow_well", "haren_road"], "story": "c14_target" },
+    "haren_road": { "name": "하렌 하류 들길", "type": "site", "level": 21, "x": 1080, "y": 704, "chapter": 14, "requires": ["reed_bank"], "links": ["reed_bank"], "onArrive": { "chapter": 15 } }
   },
   "decor": {
     "regions": [
@@ -91,25 +108,27 @@
       { "kind": "corridor", "label": "대치 회랑 — 죽은 땅", "labelAt": [1450, 42], "points": [[1160, 30], [1740, 30], [1740, 182], [1580, 176], [1460, 150], [1310, 98], [1210, 70]] },
       { "kind": "forest", "label": "경계의 숲", "labelAt": [860, 110], "points": [[600, 30], [1160, 30], [1210, 70], [1130, 110], [1060, 142], [990, 170], [910, 196], [820, 212], [750, 222], [660, 230], [622, 150], [612, 100]] },
       { "kind": "wetland", "label": "실베인 늪지", "labelAt": [922, 378], "points": [[640, 250], [660, 252], [750, 246], [860, 258], [950, 292], [1005, 336], [1012, 500], [530, 500], [540, 420], [590, 360], [610, 300]] },
-      { "kind": "belluen", "label": "벨류엔 ▼ 남동", "labelAt": [1734, 488], "points": [[1540, 500], [1740, 230], [1740, 500]] },
+      { "kind": "belluen", "label": "벨류엔 ▼ 남동", "labelAt": [1734, 748], "points": [[1540, 500], [1740, 230], [1740, 760], [1620, 760]] },
       { "kind": "mountain", "label": "옛 돌산", "labelAt": [456, 150], "points": [[360, 30], [600, 30], [612, 100], [622, 150], [636, 210], [640, 250], [610, 300], [590, 360], [540, 420], [480, 440], [360, 430]] },
       { "kind": "dran", "label": "드란 산간", "labelAt": [150, 52], "points": [[0, 30], [360, 30], [360, 430], [480, 440], [530, 500], [0, 500]] },
+      { "kind": "wheat", "label": "로엔 북부 들 — 곡물청 가도", "labelAt": [470, 748], "points": [[0, 500], [530, 500], [640, 512], [760, 504], [1012, 500], [1100, 520], [1190, 600], [1230, 760], [0, 760]] },
       { "kind": "mist", "points": [[338, 352], [396, 344], [414, 380], [368, 398], [318, 376]] },
       { "kind": "mist", "points": [[296, 312], [344, 312], [350, 350], [300, 356]] },
       { "kind": "mist", "points": [[66, 236], [124, 232], [130, 272], [70, 276]] }
     ],
     "rivers": [
-      { "points": [[960, 188], [1000, 196], [1050, 204], [1092, 214], [1140, 226], [1200, 246], [1260, 266], [1320, 288], [1372, 306], [1400, 324], [1426, 350], [1434, 400], [1428, 450], [1436, 500]] },
+      { "points": [[960, 188], [1000, 196], [1050, 204], [1092, 214], [1140, 226], [1200, 246], [1260, 266], [1320, 288], [1372, 306], [1400, 324], [1426, 350], [1434, 400], [1428, 450], [1436, 500], [1444, 560], [1456, 620], [1470, 700], [1480, 760]] },
       { "points": [[680, 468], [730, 432], [780, 404], [828, 372], [874, 346], [922, 306], [980, 262], [1040, 232], [1092, 214]] },
+      { "points": [[1012, 470], [1050, 512], [1100, 560], [1136, 626], [1150, 694], [1162, 760]] },
       { "ashen": true, "points": [[574, 30], [588, 96], [604, 150], [616, 196], [642, 236], [670, 272], [696, 300]] }
     ],
     "notes": [
       { "text": "북부전선", "x": 1692, "y": 40, "originX": 0.5 },
       { "text": "완충 폐허", "x": 1242, "y": 98, "originX": 0.5 },
-      { "text": "↓ 바다", "x": 1450, "y": 486, "originX": 0 },
-      { "text": "↙ 남서 5개국 안쪽 · 아르베인 방면", "x": 668, "y": 492, "originX": 0 },
+      { "text": "↓ 바다", "x": 1490, "y": 746, "originX": 0 },
+      { "text": "↙ 남서 5개국 안쪽 · 아르베인 방면", "x": 1196, "y": 746, "originX": 0 },
       { "text": "윗늪 개울", "x": 652, "y": 300, "originX": 0 },
-      { "text": "▼ 남쪽 — 이빨목 너머", "x": 76, "y": 474, "originX": 0 }
+      { "text": "하렌 강 — ▲ 상류는 하렌 여울", "x": 1124, "y": 548, "originX": 0 }
     ]
   }
 }

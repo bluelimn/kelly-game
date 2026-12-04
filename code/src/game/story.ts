@@ -42,6 +42,12 @@ const NPC_PORTRAITS: Record<string, string> = {
   중개인: 'broker',
   보른: 'born',
   케이: 'kei',
+  헤델: 'hedel',
+  위그: 'wieg',
+  징발관: 'levy_officer',
+  '정보부 사자': 'envoy',
+  '분필 사내': 'chalk_man',
+  '장터 감고': 'warden',
 };
 
 /** "kelly:smile" → 말하는 사람 id 와 표정 칸 */

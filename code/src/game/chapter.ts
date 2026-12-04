@@ -1,7 +1,7 @@
 import { GAME_DATA } from '../battle/data';
 import { EROSION } from '../battle/engine';
 import { josa } from '../ui/josa';
-import { newDay } from './journey';
+import { formatMoney, newDay } from './journey';
 import { hpOf, isJoined, joinedIds, joinMember, maxHpOf, MAX_FRONT, RING_CRACKED_STAFF, type SaveData } from './progress';
 import { WORLD, endChapter, type MapNode, type StoryEffect } from './world';
 
@@ -72,6 +72,7 @@ export function nodeOpen(save: SaveData, id: string): boolean {
   if (n.until !== undefined && save.journey.chapter > n.until) return false;
   if (n.requires?.some((r) => !nodeDone(save, r))) return false;
   if (n.needs?.some((m) => !isJoined(save, m))) return false;
+  if (n.closedBy && save.journey.unlocks.includes(n.closedBy)) return false;
   return true;
 }
 
@@ -80,6 +81,7 @@ export function lockReason(save: SaveData, id: string): string | null {
   const n = WORLD.map.nodes[id];
   if (!n) return null;
   if (n.until !== undefined && save.journey.chapter > n.until) return n.untilNote ?? '지나온 곳 — 돌아갈 수 없다';
+  if (n.closedBy && save.journey.unlocks.includes(n.closedBy)) return n.closedNote ?? '닫혔다 — 들어갈 수 없다';
   const r = n.requires?.find((x) => !nodeDone(save, x));
   if (r) return `먼저 「${WORLD.map.nodes[r].name}」에서 할 일이 있다`;
   const m = n.needs?.find((x) => !isJoined(save, x));
@@ -107,9 +109,16 @@ const UNLOCK_NAMES: Record<string, string> = {
   pursuit: '자플랜 추적대가 산 밖 길에서 기다린다 — 할름에 오래 머물수록 바깥 길 습격이 잦아진다',
   broker: '타르실 중개인이 할름에 좌판을 폈다 — 돈을 보리로 바꿔 준다(10돈 → 1되)',
   passage: '그렌의 통행 허가 — 추적대 순찰이 끝났다',
+  convoy: '호송 의뢰 — 세 끼: 남쪽 큰 창고까지 걷고 야영해도 식량이 줄지 않는다. 계약 제2조: 그동안 이야기 전투에서 폭발 · 폭파를 쓸 수 없다',
+  convoyDone: '호송 의뢰가 끝났다 — 세 끼 · 제2조 끝',
+  allot: '오벨의 「강화 배분표」 — 오벨이 출전해 있으면 켈리의 첫 속도 · 첫 근력 강화는 지팡이가 들지 않는다',
+  react: '켈리의 「반응」 — 동료·술법에서 장착',
+  joint: '켈리의 「관절 타격」 — 동료·술법에서 장착',
+  bounty: '현상금 스물넉 냥 — 생사 불문. 들길에 현상금 사냥꾼이 나온다(그물로 켈리를 노린다)',
+  expelled: '장터 감고가 내보냈다 — 장터 마을에는 다시 들어갈 수 없다',
 };
 /** 배움이 아닌 소식(그대로 알린다) */
-const NEWS = new Set(['ringCracked', 'pursuit', 'broker', 'passage']);
+const NEWS = new Set(['ringCracked', 'pursuit', 'broker', 'passage', 'convoy', 'convoyDone', 'bounty', 'expelled']);
 /** 지우는 배움의 소식(은실 테) */
 const DROP_NAMES: Record<string, string> = {
   ringCracked: '은실 테 두 줄 — 쇠 테 갈라짐이 풀렸다. 켈리의 지팡이가 다시 100까지 찬다',
@@ -221,6 +230,21 @@ export function applyEffect(save: SaveData, eff: StoryEffect | undefined, rng: (
     const healed: string[] = [];
     for (let d = 0; d < eff.days; d++) healed.push(...newDay(save, rng));
     out.notes.push(`${eff.days === 1 ? '하루' : `${eff.days}일`}가 지났다 — ${j.day}일째`, ...healed);
+  }
+  if (eff.cartsStart !== undefined && j.carts === null) {
+    j.carts = eff.cartsStart;
+    out.notes.push(`곡물청 수레 ${eff.cartsStart} — 남쪽 큰 창고까지 지킨다`);
+  }
+  if (eff.carts && j.carts !== null) {
+    j.carts = Math.max(0, j.carts + eff.carts);
+    out.notes.push(eff.carts < 0 ? `들길을 돈 기병이 맨 뒤 수레 ${-eff.carts}을 빼앗았다 — 남은 수레 ${j.carts}` : `빼앗긴 수레 ${eff.carts}을 되찾았다 — 수레 ${j.carts}`);
+  }
+  if (eff.convoyEnd !== undefined && j.unlocks.includes('convoy') && !j.unlocks.includes('convoyDone')) {
+    j.unlocks.push('convoyDone');
+    const carts = j.carts ?? 0;
+    const pay = carts * eff.convoyEnd;
+    j.money += pay;
+    out.notes.push(`호송 끝 — 헤델이 센 수레 ${carts} · 곡물청 사례 ${formatMoney(pay)}. 세 끼 · 제2조 끝`);
   }
   return out;
 }

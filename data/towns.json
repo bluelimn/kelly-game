@@ -77,5 +77,45 @@
     "smithName": "드란 무구간",
     "repairPrice": 5,
     "names": { "shop": "할름 장", "board": "망루 아래 청", "inn": "잉가네", "flail": "잉가네 마당", "field": "계단밭 일", "broker": "타르실 중개인" }
+  },
+
+  "roen_edge": {
+    "name": "들머리 마을",
+    "desc": "로엔 북부 들머리 첫 마을. 곡물청 창고 앞에 수레 스물아홉과 바퀴 빠진 하나. 마른 밀밭 가운데 눌린 원 하나 — 「남쪽에서 밭이 탔대.」",
+    "bg": "town.roen",
+    "street": { "bg": "street.roen_edge", "width": 640, "gate": 34, "doors": { "shop": 180, "inn": 330, "granary": 480 } },
+    "node": "roen_edge",
+    "innPrice": 20,
+    "facilities": ["shop", "inn", "granary"],
+    "shop": ["food", "potion", "reagent", "offering", "paper", "contract"],
+    "names": { "shop": "들머리 잡화", "inn": "수레꾼 쉼터", "granary": "곡물청 창고" }
+  },
+
+  "market": {
+    "name": "장터 마을",
+    "desc": "가도가 꺾이는 자리, 장날. 칼 찬 사람은 하룻밤에 자릿값 한 냥 — 장터 감고가 셈한다.",
+    "bg": "town.roen",
+    "street": { "bg": "street.market", "width": 640, "gate": 34, "doors": { "shop": 180, "stall": 330, "inn": 480 } },
+    "node": "market",
+    "innPrice": 20,
+    "nightFee": 10,
+    "nightFeeAfter": "market_wall",
+    "facilities": ["shop", "stall", "inn"],
+    "shop": ["food", "potion", "reagent", "offering", "paper", "contract"],
+    "names": { "shop": "장터 좌판 거리", "stall": "장날 좌판", "inn": "장터 여관" }
+  },
+
+  "depot": {
+    "name": "남쪽 큰 창고 마을",
+    "desc": "곡물청 남쪽 큰 창고. 창고는 자루를 들이고 일꾼은 들이지 않는다. 여관 2층 창문이 골목으로 난다.",
+    "bg": "town.roen",
+    "street": { "bg": "street.depot", "width": 880, "gate": 34, "doors": { "shop": 150, "smith": 280, "inn": 410, "board": 540, "granary": 670 } },
+    "node": "depot",
+    "innPrice": 25,
+    "facilities": ["shop", "smith", "inn", "board", "granary"],
+    "shop": ["food", "potion", "reagent", "offering", "paper", "contract"],
+    "smith": ["grainBar", "ledgerCord", "convoyVest", "strawHat"],
+    "smithName": "창고 대장간",
+    "names": { "shop": "창고 앞 잡화", "smith": "창고 대장간", "inn": "창고 여관", "board": "곡물청 청", "granary": "곡물청 창고" }
   }
 }

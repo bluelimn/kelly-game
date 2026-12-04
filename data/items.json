@@ -50,5 +50,10 @@
   "inkBrush": { "name": "산채 서기의 붓", "desc": "술력 +15. 드란 무구간. 산채 서기가 쓰던 굵은 붓 — 유안이 들면 술력 +4 더.", "price": 150, "sell": 75, "kind": "equipment", "slot": "weapon", "stats": { "mag": 15 }, "notFor": ["kelly"], "fits": { "yuan": { "mag": 4 } } },
   "furMantle": { "name": "모피 어깨걸이", "desc": "방어 +10, HP +35. 드란 무구간. 용병들이 산을 넘을 때 두르는 것.", "price": 140, "sell": 70, "kind": "equipment", "slot": "armor", "stats": { "def": 10, "hp": 35 } },
   "talismanPouch": { "name": "주홍 부적 주머니", "desc": "술력 +4. 드란 무구간. 주홍 실로 꿰맨 주머니 — 유안이 끼면 속도 +3 더.", "price": 90, "sell": 45, "kind": "equipment", "slot": "accessory", "stats": { "mag": 4 }, "fits": { "yuan": { "spd": 3 } } },
-  "ingaKnot": { "name": "잉가의 매듭 주머니", "desc": "HP +40. 드란 무구간. 다시 똑같이 묶을 수 있는 매듭 — 바르트가 끼면 방어 +4 더.", "price": 90, "sell": 45, "kind": "equipment", "slot": "accessory", "stats": { "hp": 40 }, "fits": { "bart": { "def": 4 } } }
+  "ingaKnot": { "name": "잉가의 매듭 주머니", "desc": "HP +40. 드란 무구간. 다시 똑같이 묶을 수 있는 매듭 — 바르트가 끼면 방어 +4 더.", "price": 90, "sell": 45, "kind": "equipment", "slot": "accessory", "stats": { "hp": 40 }, "fits": { "bart": { "def": 4 } } },
+  "grainBar": { "name": "곡물청 쇠지레", "desc": "공격 +20. 곡물청 창고 대장간. 수레 바퀴를 들어 올리는 쇠지레 — 바르트가 들면 방어 +3 더.", "price": 180, "sell": 90, "kind": "equipment", "slot": "weapon", "stats": { "atk": 20 }, "notFor": ["kelly", "rin", "obel", "nika", "yuan"], "fits": { "bart": { "def": 3 } } },
+  "ledgerCord": { "name": "수송대 장부 끈", "desc": "술력 +17. 곡물청 창고 대장간. 장부를 묶는 끈에 숯 막대를 꿴 것 — 오벨이 들면 술력 +4 더.", "price": 180, "sell": 90, "kind": "equipment", "slot": "weapon", "stats": { "mag": 17 }, "notFor": ["kelly"], "fits": { "obel": { "mag": 4 } } },
+  "convoyVest": { "name": "수송대 가죽 조끼", "desc": "방어 +12, HP +40. 곡물청 창고 대장간. 수레꾼이 입는 두꺼운 가죽.", "price": 170, "sell": 85, "kind": "equipment", "slot": "armor", "stats": { "def": 12, "hp": 40 } },
+  "strawHat": { "name": "밀짚 차양 모자", "desc": "HP +30, 속도 +2. 곡물청 창고 대장간. 들일 하는 사람의 모자 — 린이 쓰면 술력 +3 더.", "price": 100, "sell": 50, "kind": "equipment", "slot": "accessory", "stats": { "hp": 30, "spd": 2 }, "fits": { "rin": { "mag": 3 } } },
+  "charcoal": { "name": "헤델의 숯 막대", "desc": "술력 +4. 헤델이 준 숯 막대 — 「가지시오.」 유안이 끼면 술력 +4 더(먹이 없어 숯으로 쓴다).", "price": 0, "sell": 0, "kind": "equipment", "slot": "accessory", "stats": { "mag": 4 }, "fits": { "yuan": { "mag": 4 } } }
 }

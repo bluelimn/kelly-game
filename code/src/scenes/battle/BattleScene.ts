@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { GAME_DATA } from '../../battle/data';
-import { Battle, ELEMENT_NAMES, GAUGE_LEVELS, LUMP, MEASURE, scaleValue } from '../../battle/engine';
+import { Battle, ELEMENT_NAMES, GAUGE_LEVELS, LUMP, MEASURE, NET_RELEASE, scaleValue } from '../../battle/engine';
 import { mulberry32 } from '../../battle/rng';
 import type { BattleEvent, Combatant, Command, Kind, MeasureMode, Outcome, SkillDef } from '../../battle/types';
 import { COLORS, GAME_WIDTH } from '../../config';
@@ -75,11 +75,14 @@ function misfireOdds(p: number, exact: boolean): string {
   return exact ? halPun(p) : p >= 0.3 ? '잦음' : p >= 0.15 ? '가끔' : '드묾';
 }
 
-/** 물러가게 한 것(레크의 「계약서.」 · 린이 인사해 둔 돌담) */
+/** 물러가게 한 것(레크의 「계약서.」 · 린이 인사해 둔 돌담 · 헤델) */
 const WITHDRAW_TEXT: Record<string, string> = {
   lek: '레크: 「계약서.」 — 회색 외투는 적을 것이 없다. 추적대가 개를 불러들이고 물러간다',
   wall: '오래 참은 숨을 내쉬는 소리 — 밤새 인사받은 돌담이 늦게 대답했다. 끝자락이 내려앉아 돌들이 틈을 메운다',
+  hedel: '종이를 쥔 사내가 뛰어든다 — 「내리— 내리시오! 부탁하러 왔소!」 인부들이 몽둥이를 내린다',
 };
+/** 규칙 안내 한 줄 — 누가 물러가게 하나 */
+const WITHDRAW_WHO: Record<string, string> = { lek: '레크 「계약서.」', wall: '돌담이 대답한다', hedel: '헤델 「부탁하러 왔소!」' };
 
 /** 혹이 붙을 때 속도가 더 떨어지는지(최대치에 닿으면 더 떨어지지 않는다). */
 function lumpNote(total: number): string {
@@ -169,6 +172,12 @@ function sfxFor(e: BattleEvent): SfxKey | null {
       return 'barrier';
     case 'surrender':
       return 'levelup';
+    case 'react':
+      return 'barrier';
+    case 'release':
+      return 'item';
+    case 'cowed':
+      return 'flee';
     default:
       return null;
   }
@@ -339,6 +348,7 @@ export class BattleScene extends Phaser.Scene {
       gaugeUses: { ...this.battle.stats.gaugeUses },
       paper: { ...this.battle.stats.paper },
       sleepless: this.battle.stats.sleepless,
+      escortLost: this.battle.escortLost(),
     };
     const save = loadSave();
     const report = applyBattle(save, summary, this.ctx, Math.random);
@@ -986,6 +996,26 @@ export class BattleScene extends Phaser.Scene {
         this.say(`${josa(this.name(e.who), '이')} 멈췄다 — 남은 사람들이 창을 내려놓는다`);
         await this.wait(1400);
         return;
+      case 'react':
+        this.popup(e.who, '흘렸다!', COLORS.accent, 'small');
+        this.say(`소리가 늘어지고 먼지 알갱이가 보인다 — ${josa(this.name(e.who), '이')} ${this.name(e.from)}의 공격을 흘리고 되친다`);
+        await this.wait(800);
+        return;
+      case 'release':
+        this.popup(e.who, '그물을 풀었다', COLORS.good, 'small');
+        this.say(`${josa(this.name(e.from), '이')} 매듭을 순서대로 풀었다 — ${this.name(e.who)}의 그물이 벗겨졌다`);
+        await this.wait(800);
+        return;
+      case 'cowed':
+        for (const id of e.enemies) this.popup(id, '꼬리를 만다', COLORS.accent, 'small');
+        this.say(`${this.name(e.by)} 쪽 냄새에 개들이 꼬리를 말고 물러난다`);
+        await this.wait(1100);
+        return;
+      case 'allot':
+        this.popup(e.who, '배분표', COLORS.accent, 'small');
+        this.say('오벨의 강화 배분표 — 「팔 1회.」 정해 둔 한 번이라 지팡이가 들지 않았다');
+        await this.wait(700);
+        return;
       case 'noScale':
         this.popup(e.who, '저울 없이', COLORS.bad, 'small');
         this.say(`${josa(this.name(e.who), '은')} 저울 쪽을 열지 않는다 — 달지 않고 바로 쓴다`);
@@ -1087,8 +1117,10 @@ export class BattleScene extends Phaser.Scene {
   private drawSkills(actor: Combatant): void {
     // 장착 칸이 4개까지라 한 줄 16px로 4줄을 쌓고, 「뒤로」는 오른쪽 위에 둔다.
     // 흔한 막대기 전투에서는 「천 풀기」가 하나 더 붙어 다섯 줄이 되므로 줄 간격을 좁힌다.
-    const step = actor.skills.length > 4 ? 13 : 16;
-    actor.skills.forEach((id, i) => {
+    // 「그물 풀기」는 그물에 걸린 동료가 있을 때만 보인다.
+    const shown = actor.skills.filter((id) => id !== NET_RELEASE || this.battle.skillCheck(actor, id).ok);
+    const step = shown.length > 4 ? 13 : 16;
+    shown.forEach((id, i) => {
       const sk = GAME_DATA.skills[id];
       const check = this.battle.skillCheck(actor, id);
       this.menuLayer.add(
@@ -1097,7 +1129,7 @@ export class BattleScene extends Phaser.Scene {
           height: step - 2,
           size: 'small',
           align: 'left',
-          right: this.costLabel(sk, actor),
+          right: this.costLabel(sk, actor, id),
           disabled: !check.ok,
           onDisabledTap: () => this.say(`${sk.name} — ${check.reason ?? ''}`),
         }),
@@ -1174,7 +1206,7 @@ export class BattleScene extends Phaser.Scene {
       addButton(this, MENU_X + 167, PANEL_Y + 25, '뒤로', () => this.back(), { width: 34, height: 16, size: 'small' }),
     );
     GAUGE_LEVELS.forEach((g, i) => {
-      this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 36 + i * 11, this.gaugeLine(sk, g), { size: 'small', color: COLORS.silver }));
+      this.menuLayer.add(addText(this, MENU_X + 6, PANEL_Y + 36 + i * 11, this.gaugeLine(sk, g, draft.skill), { size: 'small', color: COLORS.silver }));
     });
   }
 
@@ -1431,12 +1463,14 @@ export class BattleScene extends Phaser.Scene {
     this.targetLayer.removeAll(true);
   }
 
-  private costLabel(sk: SkillDef, actor: Combatant): string {
+  private costLabel(sk: SkillDef, actor: Combatant, id: string): string {
     const parts: string[] = [];
     const c = sk.cost;
     if (c?.staff !== undefined) {
       const s = c.staff;
-      parts.push(typeof s === 'number' ? `지팡이 ${s}` : `지팡이 ${s[0]}~${s[s.length - 1]}`);
+      // 강화 배분표(오벨 출전): 첫 속도 · 첫 근력 강화는 지팡이가 들지 않는다
+      if (this.battle.allotFree(actor, id)) parts.push('배분표 — 지팡이 0');
+      else parts.push(typeof s === 'number' ? `지팡이 ${s}` : `지팡이 ${s[0]}~${s[s.length - 1]}`);
     }
     if (c?.reagent) parts.push(`시약 ${c.reagent}`);
     if (c?.offering) parts.push(`예물 ${c.offering}`);
@@ -1453,16 +1487,21 @@ export class BattleScene extends Phaser.Scene {
     return parts.join(' · ');
   }
 
-  private gaugeLine(sk: SkillDef, g: number): string {
+  private gaugeLine(sk: SkillDef, g: number, skillId: string): string {
     const parts: string[] = [];
     const eff = sk.effect;
+    const actor = this.battle.pendingActor;
     if (eff.type === 'damage') parts.push(`${eff.hits && eff.hits > 1 ? `${eff.hits}회 ` : ''}×${scaleValue(eff.power, g, 1)}`);
-    if (eff.type === 'status' && eff.statusValue !== undefined) {
+    if (eff.type === 'status' && eff.status === 'reacting' && eff.statusValue !== undefined) {
+      parts.push(`흘리고 되치기 ×${scaleValue(eff.statusValue, g, 1)}`);
+    } else if (eff.type === 'status' && eff.statusValue !== undefined) {
       parts.push(`받는 피해 ${Math.round(scaleValue(eff.statusValue, g, 1) * 100)}%`);
     } else if (eff.type === 'status' && Array.isArray(eff.statusRounds)) {
       parts.push(`${scaleValue(eff.statusRounds, g, 1)}R 동안`);
     }
-    if (sk.cost?.staff !== undefined) parts.push(`지팡이 −${scaleValue(sk.cost.staff, g, 0)}`);
+    if (sk.cost?.staff !== undefined) {
+      parts.push(actor && this.battle.allotFree(actor, skillId) ? '지팡이 −0(배분표)' : `지팡이 −${scaleValue(sk.cost.staff, g, 0)}`);
+    }
     if (sk.bill) {
       const def = GAME_DATA.statuses[sk.bill.status];
       const amount = def.skipTurn ? `${scaleValue(sk.bill.value, g, 1)}번` : `${scaleValue(sk.bill.rounds, g, 1)}R`;
@@ -1686,11 +1725,14 @@ export class BattleScene extends Phaser.Scene {
     if (enc.rout) parts.push(this.battle.shieldRaised ? '지팡이를 떨궜다 — 켈리: 「다시 줍기」' : '이길 수 없다 — 외골격을 멈추거나 버틴다');
     if (enc.wolfHowl !== undefined) parts.push(`R${enc.wolfHowl}가 끝날 때까지 버틴다`);
     if (enc.withdraw && (!enc.withdraw.needs || this.battle.members.some((m) => m.defId === enc.withdraw!.needs))) {
-      parts.push(`R${enc.withdraw.rounds}가 끝나면 ${enc.withdraw.by === 'wall' ? '돌담이 대답한다' : '레크 「계약서.」'}(${Math.max(0, enc.withdraw.rounds - round + 1)}R 남음)`);
+      parts.push(`R${enc.withdraw.rounds}가 끝나면 ${WITHDRAW_WHO[enc.withdraw.by] ?? '적이 물러간다'}(${Math.max(0, enc.withdraw.rounds - round + 1)}R 남음)`);
     }
     if (enc.surrender) parts.push(`${GAME_DATA.enemies[enc.surrender]?.name ?? ''}를 쓰러뜨리거나 묶으면 이긴다`);
     if (enc.hire) parts.push(this.battle.allies.some((a) => a.defId === enc.hire!.id) ? `${josa(enc.hire.guest.name, '이')} 함께 지킨다` : '일행끼리 지킨다');
     if (enc.spare) parts.push(`적은 ${GAME_DATA.characters[enc.spare]?.name ?? ''}${enc.spare === 'kelly' ? '를' : '을'} 노리지 않는다`);
+    if (this.battle.locked('kelly_blast')) parts.push('제2조 — 폭발 · 폭파를 쓸 수 없다');
+    if (enc.cowed && this.battle.party.some((p) => p.defId === enc.cowed!.by)) parts.push(`R${enc.cowed.round}가 끝나면 개가 꼬리를 만다`);
+    if (enc.carts) parts.push('수레가 다치면 그만큼 수레를 잃는다');
     return parts.join(' · ');
   }
 

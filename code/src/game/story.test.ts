@@ -47,7 +47,7 @@ describe('여정 이야기', () => {
     for (const id of Object.keys(GAME_DATA.characters)) expect(images[`portrait.${id}`], id).toBeDefined();
     for (const id of Object.keys(GAME_DATA.characters)) expect(images[walkSprite(save, id)], id).toBeDefined();
     // 동료가 아닌데 초상화가 있는 사람(7·8장 실베인 사람들 포함)
-    for (const name of ['가브릴', '비앙카', '오나', '하벨', '모라의 외는 이', '숲지기', '잉가', '레크', '그렌', '호른', '망루 노인', '남색 코트', '중개인', '보른', '케이']) {
+    for (const name of ['가브릴', '비앙카', '오나', '하벨', '모라의 외는 이', '숲지기', '잉가', '레크', '그렌', '호른', '망루 노인', '남색 코트', '중개인', '보른', '케이', '헤델', '위그', '징발관', '정보부 사자', '분필 사내', '장터 감고']) {
       expect(images[portraitKey(name)!], name).toBeDefined();
     }
   });
@@ -136,7 +136,11 @@ describe('여정 이야기', () => {
       keys.add(`quest.${id}.accept`).add(`quest.${id}.report`);
       if (q.encounter) keys.add(`quest.${id}.battle`);
     }
-    for (const [id, t] of Object.entries(WORLD.towns)) for (const f of t.facilities) keys.add(`facility.${id}.${f}`);
+    for (const [id, t] of Object.entries(WORLD.towns)) {
+      for (const f of t.facilities) keys.add(`facility.${id}.${f}`);
+      // 자릿값을 받는 마을(장터): 쫓겨날 때의 장면
+      if (t.nightFee) keys.add(`expel.${id}`);
+    }
     // 막간: 목록에 있는 것마다 장면이 있고, 지도의 칸 하나가 그 막간을 부른다
     const called = Object.values(nodes).flatMap((n) => [n.onArrive?.interlude, n.onWin?.interlude, n.onBefore?.interlude].filter((x): x is string => !!x));
     expect([...called].sort()).toEqual(WORLD.chapters.interludes.map((it) => it.id).sort());

@@ -103,6 +103,10 @@ export interface JourneyState {
   flailDay: number;
   /** 유안이 잃은 것(장부 유안 칸 — 최근 것부터 열둘까지) */
   lost: string[];
+  /** 호송 의뢰의 곡물청 수레(null = 의뢰 전) — 둑길에서 잃고 방앗간에서 되찾는다. 창고에 닿으면 남은 수만큼 사례 */
+  carts: number | null;
+  /** 장날 좌판을 마지막으로 편 날 — 하루 한 번 */
+  stallDay: number;
 }
 
 export interface SaveData {
@@ -141,7 +145,9 @@ export const VETERAN = { chapter: 6, node: 'roen', money: 200, food: 6, items: {
 const AFTER_TRIAL_CHAPTER = 7;
 
 /** 이야기로 배우는 술법: 레벨과 상관없이 이 열쇠가 있어야(또는 이 조건이어야) 익힌다. */
-const STORY_SKILLS: Record<string, string> = { kelly_blast: 'blast', yuan_door: 'gate' };
+const STORY_SKILLS: Record<string, string> = { kelly_blast: 'blast', yuan_door: 'gate', kelly_react: 'react', kelly_joint: 'joint' };
+/** 이야기로 배우는 술법을 어디서 배우나(동료 화면 안내) */
+const STORY_SKILL_WHERE: Record<string, string> = { blast: '6장', gate: '12장 굽이', react: '14장 장터 벽', joint: '14장 여관 뒷골목' };
 /**
  * 바르트를 만나기 전(프롤로그·1장)의 켈리는 전선에서 배운 「폭파」 하나만 쓴다.
  * 바르트를 만나면 폭파는 버리고, 레벨로 익힌 강화 술법(실제 술법)을 쓴다.
@@ -228,6 +234,8 @@ function newJourney(): JourneyState {
     pursuitDay: 0,
     flailDay: 0,
     lost: [],
+    carts: null,
+    stallDay: 0,
   };
 }
 
@@ -486,6 +494,8 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
     pursuitDay: Math.max(0, Math.floor(num(j.pursuitDay))),
     flailDay: Math.max(0, Math.floor(num(j.flailDay))),
     lost: strings(j.lost).slice(-12),
+    carts: j.carts === null || j.carts === undefined ? null : Math.max(0, Math.floor(num(j.carts))),
+    stallDay: Math.max(0, Math.floor(num(j.stallDay))),
   });
   if (!save.journey.joined.includes('kelly')) save.journey.joined.unshift('kelly');
   // 막간이 생기기 전의 저장본: 이미 지나간 막간은 본 것으로 친다(뒤늦게 엉뚱한 때 나오지 않게).
@@ -616,7 +626,8 @@ export function resourceMax(save: SaveData, id: string, res: string, data: GameD
 }
 
 export function isStarving(save: SaveData): boolean {
-  return save.journey.food <= 0;
+  // 호송 의뢰(세 끼) 동안은 수송대가 끼니를 댄다
+  return save.journey.food <= 0 && !convoyActive(save);
 }
 
 /** 여정 중 최대 HP(장비 + 상처 + 피로 + 굶주림) */
@@ -727,6 +738,14 @@ export function battleAreaLevel(save: SaveData, encounterId: string, fresh: bool
   return fresh ? encounterHomeLevel(encounterId) : nodeLevel(save.journey.node);
 }
 
+/** 계약 제2조(호송 의뢰 — 세 끼 동안 이야기 전투): 이 술법은 쓸 수 없다 */
+export const ARTICLE2 = { skills: ['kelly_blast', 'kelly_breach'], reason: '계약 제2조 — 막되 사람을 죽이지 않는다' } as const;
+
+/** 호송 의뢰(세 끼) 중인가: 수레 터를 이긴 뒤 · 남쪽 큰 창고에 닿기 전 */
+export function convoyActive(save: SaveData): boolean {
+  return save.journey.unlocks.includes('convoy') && !save.journey.unlocks.includes('convoyDone');
+}
+
 /**
  * 편성대로 출전 동료와 대기 동료(합류한 나머지)를 나눈다.
  * fresh(전투 시험)면 HP·자원이 가득한 채로 나가고, 여정이면 지금 몸 그대로·가방의 도구·식량·돈·날씨를 가지고 나간다.
@@ -756,6 +775,9 @@ export function battleSetup(
   const guest = !fresh && hire && j.hired.includes(hire.id) ? hire.guest : undefined;
   const rain = !fresh && j.weather === 'rain';
   const useWaterproof = rain && (j.items.waterproof ?? 0) > 0;
+  // 호송 의뢰(세 끼) 동안 이야기 전투에서는 계약 제2조 — 「막되 사람을 죽이지 않는다」: 폭발 · 폭파를 쓸 수 없다.
+  const article2 = !fresh && convoyActive(save) && !!opts.encounter && Object.values(WORLD.map.nodes).some((n) => n.story === opts.encounter);
+  const locked = [...(j.unlocks.includes('share') ? [] : ['share']), ...(article2 ? ARTICLE2.skills : [])];
   return {
     front: partySetup(save, front, fresh),
     useWaterproof,
@@ -769,7 +791,9 @@ export function battleSetup(
       weather: fresh ? 'clear' : j.weather,
       contractsDry: useWaterproof,
       money: fresh ? 0 : j.money,
-      locked: j.unlocks.includes('share') ? [] : ['share'],
+      locked,
+      ...(article2 ? { lockReason: ARTICLE2.reason } : {}),
+      allot: !fresh && j.unlocks.includes('allot'),
       shareBear: !fresh && j.unlocks.includes('shareBear'),
       luckStage: luckStage(save),
       areaLevel: opts.encounter ? battleAreaLevel(save, opts.encounter, fresh) : undefined,
@@ -899,7 +923,7 @@ export function toggleEquip(
   if (!knownSkills(save, id, data).includes(skill)) {
     const lv = def.learn[skill];
     if (skill === PROLOGUE_SKILL) return { ok: false, reason: '이제는 터뜨리지 않는다' };
-    if (STORY_SKILLS[skill]) return { ok: false, reason: '이야기에서 배운다(6장)' };
+    if (STORY_SKILLS[skill]) return { ok: false, reason: `이야기에서 배운다(${STORY_SKILL_WHERE[STORY_SKILLS[skill]] ?? '이야기'})` };
     return { ok: false, reason: lv === undefined ? '아직 익히지 않았다' : `Lv${lv}에 익힌다` };
   }
   if (m.equipped.length >= slotsAt(def, m.level)) return { ok: false, reason: '장착 칸이 가득 찼다 — 하나를 먼저 뺀다' };

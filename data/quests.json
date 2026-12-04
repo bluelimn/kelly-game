@@ -122,5 +122,8 @@
 
   "q_ibex": { "town": "harlm", "name": "산양 쫓기", "desc": "염소 길의 산양 수컷들이 계단밭 돌담을 무너뜨린다. 쫓아 주시오. (망루 노인)", "type": "defeat", "node": "goat_pass", "encounter": "q_ibex", "reward": { "barley": 10 } },
   "q_crows": { "town": "harlm", "name": "까마귀 떼", "desc": "계단밭 볏단을 까마귀 떼가 쫀다. 쫓아 주세요. (레크)", "type": "defeat", "node": "terraces", "encounter": "q_crows", "reward": { "barley": 8 } },
-  "q_gorge": { "town": "harlm", "name": "골짜기 정찰", "desc": "골짜기 아랫길에 탈영병 정찰대 — 처마의 보리를 재고 있다. 쫓아 주시오. (12장부터 아랫길이 열린다)", "type": "defeat", "node": "gorge_road", "encounter": "q_gorge", "reward": { "barley": 14, "food": 2 } }
+  "q_gorge": { "town": "harlm", "name": "골짜기 정찰", "desc": "골짜기 아랫길에 탈영병 정찰대 — 처마의 보리를 재고 있다. 쫓아 주시오. (12장부터 아랫길이 열린다)", "type": "defeat", "node": "gorge_road", "encounter": "q_gorge", "reward": { "barley": 14, "food": 2 } },
+  "q_levee_rats": { "town": "depot", "name": "창고 들쥐", "desc": "장터 남쪽 둑 아래 곡물청 헛간에 들쥐 떼. 자루를 쏟기 전에 잡아 주시오.", "type": "defeat", "node": "levee_camp", "encounter": "q_levee_rats", "reward": { "money": 50, "food": 3 } },
+  "q_levy": { "town": "depot", "name": "징발 척후", "desc": "곡물청 가도에 징발 척후 — 창고로 가는 수레를 센다. 쫓아 주시오.", "type": "defeat", "node": "grain_road", "encounter": "q_levy", "reward": { "money": 100 } },
+  "q_boars2": { "town": "depot", "name": "밀밭 멧돼지 돌려보내기", "desc": "하렌 쪽 들길 밀밭에 멧돼지 한 쌍. 죽이지 말고 돌려보내 주시오. 죽이면 보수는 절반.", "type": "pacify", "node": "haren_fields", "encounter": "q_boars2", "joined": "gosh", "reward": { "money": 90 } }
 }

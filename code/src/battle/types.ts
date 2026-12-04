@@ -65,6 +65,10 @@ export interface StatusDef {
   sealStaff?: boolean;
   /** 지팡이 술법이 막힌 까닭(없으면 「천에 감겨 있다」) */
   sealReason?: string;
+  /** 지팡이 값이 드는 술법만 막는다(그물 안의 지팡이 — 경화 · 결계 · 관절 타격은 된다) */
+  sealStaffCost?: boolean;
+  /** 씻어 낼 수 없다(전투 내내 가는 조건) */
+  noCleanse?: boolean;
   bad?: boolean;
 }
 
@@ -94,8 +98,9 @@ export interface StrikeDef {
 }
 
 export interface SkillEffect {
-  /** unwrap = 천에 감긴 지팡이를 푼다(흔한 막대기 전투에서만 생기는 「천 풀기」) · flee = 확정으로 도망친다(유안의 바람의 길잡이) */
-  type: 'damage' | 'status' | 'heal' | 'barrier' | 'resupply' | 'pacify' | 'scheduled' | 'field' | 'ironEat' | 'unwrap' | 'call' | 'bank' | 'flee';
+  /** unwrap = 천에 감긴 지팡이를 푼다(흔한 막대기 전투에서만 생기는 「천 풀기」) · flee = 확정으로 도망친다(유안의 바람의 길잡이) ·
+   * barricade = 지키는 수레에 상태(status)를 걸고 적 전체 버팀을 깎는다(짐수레 뒤집기) · release = 동료 하나의 상태(status)를 풀어 준다(그물 풀기) */
+  type: 'damage' | 'status' | 'heal' | 'barrier' | 'resupply' | 'pacify' | 'scheduled' | 'field' | 'ironEat' | 'unwrap' | 'call' | 'bank' | 'flee' | 'barricade' | 'release';
   stat?: 'atk' | 'mag';
   power?: Scalable;
   hits?: number;
@@ -108,6 +113,8 @@ export interface SkillEffect {
   receiverStatus?: string;
   /** 무너진 적에게 추가로 곱하는 피해 */
   vsBrokenBonus?: number;
+  /** 이 종류의 적에게는 위력 · 버팀을 바꾸고 방어를 무시한다(관절 타격 — 쇠) */
+  vsKind?: { kind: Kind; power?: number; ignoreDef?: boolean; breakAny?: number };
   /** 조준 불능: [적, 동료, 허공] 확률 */
   scatter?: number[];
   /** 결계가 엉뚱한 적 자리에 설 확률과 그때 거는 상태 */
@@ -284,8 +291,12 @@ export interface BattleOptions {
   contractsDry?: boolean;
   /** 일행의 돈(추심대가 빼앗는다). 없으면 0 */
   money?: number;
-  /** 아직 배우지 않은 전투 장치 — 'share' 나눠 지기 */
+  /** 아직 배우지 않은 전투 장치 — 'share' 나눠 지기 · 또는 이 전투에서 쓸 수 없는 술법 id(계약 제2조 — 폭발 · 폭파) */
   locked?: string[];
+  /** 술법이 잠긴 까닭(locked 의 술법 id 를 고르면 보인다) */
+  lockReason?: string;
+  /** 강화 배분표(오벨): 오벨이 출전해 있으면 켈리의 첫 속도 · 첫 근력 강화는 지팡이가 들지 않는다 */
+  allot?: boolean;
   /** 니카의 판 경험 단계(2단계부터 판돈을 올려도 되돌아올 확률이 늘지 않는다) */
   luckStage?: number;
   /** 싸우는 곳의 지역 레벨 — 적 레벨은 이것으로 정한다 */
@@ -327,6 +338,8 @@ export interface EnemyAction {
   power?: number;
   /** weakest = HP 비율이 가장 낮은 동료 */
   target?: 'one' | 'all' | 'weakest';
+  /** 이 동료만 노린다(그물 — 「막대기를 든 사람」 켈리). 그 동료가 없거나 이미 그 상태면 이 행동은 고르지 않는다 */
+  targetId?: string;
   status?: string;
   rounds?: number;
   weight: number;
@@ -457,6 +470,8 @@ export interface EncounterDef {
   elements?: Element[];
   /** 적 레벨 = 싸우는 곳의 지역 레벨 + 이 값(보스전 +1·+2 등) */
   levelOffset?: number;
+  /** 이 전투의 적 HP · 공격 배율(13 · 14장 — 장비를 갖춘 일행 기준으로 맞춘다. 다른 장과 함께 쓰는 적의 기본값은 그대로 둔다) */
+  boost?: { hp?: number; atk?: number };
   guest?: GuestDef;
   escort?: EscortDef;
   /** 흔한 막대기: 켈리의 지팡이가 천에 감긴 채 시작한다(막대기로 치면 부러지며 소문이 난다) */
@@ -489,6 +504,10 @@ export interface EncounterDef {
   surrender?: string;
   /** 살 수 있는 용병(굽이의 밤 · 틈 — 호른 가르): 사면 동행으로 함께 싸운다. barley = 값(보리 되) */
   hire?: { id: string; barley: number; guest: GuestDef };
+  /** 수레 수를 센다(호송): 지키는 수레가 받은 피해 1할마다 수레 하나를 잃는다 — 여정이 센다 */
+  carts?: boolean;
+  /** 꼬리를 만다: by 동료가 출전해 서 있으면 round 라운드가 끝날 때 enemy 가 모두 물러간다(두 방 — 고슈와 개) */
+  cowed?: { by: string; enemy: string; round: number };
 }
 
 /** 빠져나가는 전투(기록에 없는): rounds 라운드를 버티면 빠져나간다. skill(서기)을 쓰면 그 라운드가 끝날 때 빠져나간다. */
@@ -702,6 +721,14 @@ export type BattleEvent =
   | { t: 'gate'; who: string }
   | { t: 'withdraw'; by: string }
   | { t: 'surrender'; who: string }
+  /** 반응: 켈리가 노린 공격을 흘리고 되쳤다 */
+  | { t: 'react'; who: string; from: string }
+  /** 그물 풀기 등 — 동료의 상태를 풀어 주었다 */
+  | { t: 'release'; who: string; from: string; status: string }
+  /** 고슈가 출전해 있어 개가 꼬리를 말고 물러났다 */
+  | { t: 'cowed'; by: string; enemies: string[] }
+  /** 강화 배분표: 오벨이 출전해 있어 이번 강화는 지팡이가 들지 않았다 */
+  | { t: 'allot'; who: string; skill: string }
   /** 고슈 「…내가」: 늑대가 되어 적을 숲으로 끌고 간다(돌아오지 않는다) / 끌려갔던 적이 돌아왔다 */
   | { t: 'lure'; who: string; enemies: string[]; back: number }
   | { t: 'return'; who: string[] }

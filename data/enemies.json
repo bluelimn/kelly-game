@@ -512,5 +512,116 @@
       { "name": "반만 주면 내려간다", "skill": true, "type": "buffAllies", "status": "orders", "rounds": 2, "desc": "「보리 반. 반만 주면 내려간다.」 — 탈영병 전원 공격 +20%(2R)", "weight": 2, "when": { "alliesAtLeast": 2 } },
       { "name": "지팡이", "power": 1.0, "weight": 2 }
     ]
+  },
+  "porter_club": {
+    "name": "곡물청 인부", "short": "인부", "kind": "armed",
+    "exp": 10, "hp": 50, "atk": 14, "def": 5, "spd": 9, "break": 3,
+    "sprite": "enemy.porter_club",
+    "actions": [
+      { "name": "장작 몽둥이", "power": 1.0, "weight": 3 },
+      { "name": "팔을 든다", "type": "guard", "desc": "겁먹고 팔부터 든다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.6 } }
+    ]
+  },
+  "levy_rider": {
+    "name": "징발 기병", "short": "기병", "kind": "armed",
+    "exp": 24, "hp": 90, "atk": 22, "def": 8, "spd": 14, "break": 5,
+    "sprite": "enemy.levy_rider",
+    "loot": { "items": { "rustyBlade": 1 } },
+    "actions": [
+      { "name": "기병창", "power": 1.0, "weight": 3 },
+      { "name": "들길을 돈다", "skill": true, "type": "charge", "desc": "들길로 크게 돈다 — 다음 차례에 돌격", "weight": 1, "then": { "name": "돌격", "skill": true, "power": 1.8, "target": "weakest", "desc": "말이 들이받는다 — 가장 약한 쪽" } }
+    ]
+  },
+  "levy_officer": {
+    "name": "징발관", "short": "징발관", "kind": "caster", "leader": true, "boss": true, "levelBonus": 1,
+    "exp": 70, "hp": 220, "atk": 23, "def": 9, "spd": 11, "break": 7,
+    "sprite": "enemy.levy_officer",
+    "loot": { "items": { "brassBadge": 1 } },
+    "actions": [
+      { "name": "쇠뇌, 앞으로!", "skill": true, "type": "buffAllies", "status": "orders", "rounds": 2, "desc": "「쇠뇌, 앞으로!」 — 적 전체 공격 +20%(2R)", "weight": 2, "when": { "alliesAtLeast": 2 } },
+      { "name": "값은 나중에 치릅니다", "skill": true, "type": "debuff", "status": "slowed", "rounds": 2, "target": "one", "desc": "「값은 나중에 치릅니다.」 — 장갑 낀 손이 가리킨다(속도 -30%, 2R)", "weight": 2 },
+      { "name": "장갑 낀 손", "power": 1.0, "weight": 2 }
+    ]
+  },
+  "wieg": {
+    "name": "위그", "short": "위그", "kind": "armed", "leader": true, "boss": true, "levelBonus": 1,
+    "exp": 70, "hp": 210, "atk": 25, "def": 9, "spd": 15, "break": 6,
+    "sprite": "enemy.wieg",
+    "actions": [
+      { "name": "찌르기", "power": 1.2, "weight": 3 },
+      { "name": "…일곱", "skill": true, "power": 1.5, "targetId": "kelly", "desc": "입술로 센다 — 「…일곱.」 막대기를 든 쪽을 노린다", "weight": 2 },
+      { "name": "휘파람", "skill": true, "type": "buffAllies", "status": "orders", "rounds": 2, "desc": "휘파람 — 추적조 공격 +20%(2R)", "weight": 1, "when": { "alliesAtLeast": 2 } }
+    ]
+  },
+  "tracker_blade": {
+    "name": "추적조 칼잡이", "short": "칼잡이", "kind": "armed",
+    "exp": 24, "hp": 92, "atk": 22, "def": 9, "spd": 12, "break": 5,
+    "sprite": "enemy.tracker_blade",
+    "loot": { "items": { "rustyBlade": 1 } },
+    "actions": [
+      { "name": "베기", "power": 1.0, "weight": 3 },
+      { "name": "칼을 세운다", "type": "guard", "desc": "칼을 세워 막는다 — 다음 차례까지 받는 피해 절반", "weight": 2, "when": { "hpBelow": 0.4 } }
+    ]
+  },
+  "chalk_man": {
+    "name": "분필 사내", "short": "분필", "kind": "armed", "leader": true,
+    "exp": 30, "hp": 110, "atk": 18, "def": 6, "spd": 11, "break": 4,
+    "sprite": "enemy.chalk_man",
+    "actions": [
+      { "name": "그물 던지기", "skill": true, "type": "debuff", "status": "netted", "rounds": 3, "targetId": "kelly", "desc": "쇠실 그물 — 「막대기를 든 사람!」 산 채로 잡는다", "weight": 3 },
+      { "name": "꿀 덫", "skill": true, "type": "debuff", "status": "bound", "rounds": 1, "target": "one", "desc": "꿀 덫 — 「그거 늑대 건데!」 하나가 들러붙는다(차례 하나)", "weight": 1, "when": { "roundFrom": 2 } },
+      { "name": "분필 휘두르기", "power": 0.8, "weight": 2 }
+    ]
+  },
+  "porter_brute": {
+    "name": "앞니 빠진 짐꾼", "short": "짐꾼", "kind": "armed",
+    "exp": 26, "hp": 130, "atk": 24, "def": 7, "spd": 7, "break": 5,
+    "sprite": "enemy.porter_brute",
+    "actions": [
+      { "name": "주먹", "power": 1.0, "weight": 2 },
+      { "name": "팔씨름 자세", "skill": true, "type": "charge", "desc": "오른팔을 감싸 쥐고 버틴다 — 다음 차례에 큰 한 방", "weight": 1, "then": { "name": "팔씨름 강타", "skill": true, "power": 2.0, "target": "one", "desc": "「이번엔 밥 준다!」" } }
+    ]
+  },
+  "pocket_boy": {
+    "name": "주머니 많은 소년", "short": "소년", "kind": "armed",
+    "exp": 16, "hp": 56, "atk": 14, "def": 4, "spd": 18, "break": 2,
+    "sprite": "enemy.pocket_boy",
+    "startStatus": [{ "status": "nimble", "value": 0.3 }],
+    "actions": [
+      { "name": "돌 던지기", "power": 0.8, "weight": 2 },
+      { "name": "주머니 털기", "skill": true, "type": "steal", "steal": "food", "amount": 1, "desc": "주머니가 많다 — 식량 하나를 넣는다. 쓰러뜨리면 돌려받는다", "weight": 2, "when": { "hasLoot": false } },
+      { "name": "달아나기", "type": "escape", "desc": "갈대 사이로 달아난다 — 식량은 돌아오지 않는다", "weight": 2, "when": { "hasLoot": true } }
+    ]
+  },
+  "net_hunter": {
+    "name": "그물잡이", "short": "그물", "kind": "armed",
+    "exp": 22, "hp": 84, "atk": 19, "def": 7, "spd": 12, "break": 4,
+    "sprite": "enemy.net_hunter",
+    "loot": { "items": { "rustyBlade": 1 } },
+    "actions": [
+      { "name": "그물 던지기", "skill": true, "type": "debuff", "status": "netted", "rounds": 3, "targetId": "kelly", "desc": "쇠실 그물 — 「산 채로면 열 배!」", "weight": 2 },
+      { "name": "오랏줄", "power": 0.9, "weight": 3 }
+    ]
+  },
+  "dock_blade": {
+    "name": "부두 칼잡이", "short": "칼잡이", "kind": "armed",
+    "exp": 26, "hp": 100, "atk": 24, "def": 8, "spd": 12, "break": 5,
+    "sprite": "enemy.dock_blade",
+    "loot": { "items": { "rustyBlade": 1 } },
+    "actions": [
+      { "name": "휜 칼", "power": 1.1, "weight": 3 },
+      { "name": "칼등", "skill": true, "type": "debuff", "status": "knocked", "rounds": 1, "target": "one", "desc": "칼을 반 바퀴 돌려 칼등으로 — 차례 하나를 건너뛴다", "weight": 1 }
+    ]
+  },
+  "dock_boss": {
+    "name": "현상금 칼잡이", "short": "칼잡이", "kind": "armed", "leader": true, "boss": true, "levelBonus": 1,
+    "exp": 80, "hp": 280, "atk": 27, "def": 10, "spd": 13, "break": 7,
+    "sprite": "enemy.dock_boss",
+    "loot": { "items": { "rustyBlade": 2 } },
+    "actions": [
+      { "name": "휜 칼", "power": 1.2, "weight": 3 },
+      { "name": "종이 없는 값", "skill": true, "power": 0.8, "target": "all", "desc": "「종이 없는 값은 값이 아니다.」 — 갈대째 휘두른다(전체)", "weight": 1, "when": { "partyAtLeast": 2 } },
+      { "name": "걸어서 가자", "skill": true, "type": "debuff", "status": "knocked", "rounds": 1, "targetId": "kelly", "desc": "칼등으로 목덜미 — 「걸어서 가자.」", "weight": 2, "when": { "roundFrom": 2 } }
+    ]
   }
 }

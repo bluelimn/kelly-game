@@ -2,7 +2,7 @@
  * 처음부터 끝까지: 이야기를 따라가는 단순한 자동 플레이(가까운 길로 걷고, 배고프면 마을에서 사고, 다치면 쉬고, 전투는 단순한 판단).
  * 장이 넘어가는 길이 막히지 않는지, 초반에 굶주림·전멸의 악순환에 빠지지 않는지를 본다.
  */import { describe, expect, it } from 'vitest';
-import { Battle, UNWRAP_SKILL } from '../battle/engine';
+import { Battle, NET_RELEASE, UNWRAP_SKILL } from '../battle/engine';
 import { GAME_DATA } from '../battle/data';
 import { mulberry32 } from '../battle/rng';
 import type { Combatant, Outcome } from '../battle/types';
@@ -15,6 +15,7 @@ import {
   buy,
   camp,
   canPay,
+  equipGear,
   flail,
   flailCheck,
   hire,
@@ -28,7 +29,10 @@ import {
   repairStaff,
   rest,
   sell,
+  sellBarley,
   shareDone,
+  stall,
+  stallCheck,
   stepsLeft,
   storyTravel,
   work,
@@ -47,10 +51,38 @@ const ROUTE = [
   'upper_swamp', 'ash_creek', 'thicket', 'old_pit', 'root_hollow', 'ravine', 'rest_slope', 'ridge',
   'mist_slope', 'harlm_gate', 'harlm', 'north_tower', 'gren_hall', 'harlm_eaves',
   'stone_wall', 'bend', 'bend_night', 'gap', 'south_ridge',
+  'pine_slope', 'roen_edge', 'edge_carts', 'dike_road', 'weir_mill', 'bridge_camp', 'market', 'market_wall', 'depot', 'depot_inn',
+  'willow_well', 'reed_bank', 'haren_road',
 ];
 
 /** 굽이의 밤 앞에서 용병(호른 가르)을 사는가 — 보리가 있으면 산다(시뮬레이션에서 바꿔 본다) */
 export const BOT = { hire: true };
+
+/**
+ * 13장부터는 「어느 정도 갖춘 일행」으로 싸운다(설계서 19.14): 소아레 대장간 무기 · 방어구(켈리는 방어구만 — 3~8장 의뢰 보수로 살 수 있는 만큼).
+ * 사는 돈은 세지 않는다. 할름 · 곡물청 장비는 사면 더 쉬워지는 몫으로 두고 가정하지 않는다. 1~12장은 맨몸 그대로 둔다.
+ */
+const KIT: Record<string, string[]> = {
+  kelly: ['birdQuilt'],
+  bart: ['ironHarpoon', 'birdQuilt'],
+  nika: ['reciterPole', 'birdQuilt'],
+  obel: ['reciterPole', 'birdQuilt'],
+  rin: ['reciterPole', 'birdQuilt'],
+  gosh: ['ironHarpoon', 'birdQuilt'],
+  yuan: ['reciterPole', 'birdQuilt'],
+};
+
+function kitUp(save: SaveData): void {
+  const j = save.journey;
+  if (j.chapter < 13) return;
+  for (const id of joinedIds(save)) {
+    for (const item of KIT[id] ?? []) {
+      if (save.members[id].gear[GAME_DATA.items[item].slot!] === item) continue;
+      j.items[item] = (j.items[item] ?? 0) + 1;
+      if (!equipGear(save, id, item).ok) throw new Error(`장비를 못 낀다: ${id} ${item}`);
+    }
+  }
+}
 
 function act(b: Battle, actor: Combatant): void {
   const foes = b.living('enemy');
@@ -69,6 +101,13 @@ function act(b: Battle, actor: Combatant): void {
   if (b.skillCheck(actor, 'kelly_call').ok && foes.some((e) => e.charged) && tryCmd({ type: 'skill', skill: 'kelly_call' })) return;
   // 흔한 막대기: 막대기로 한 번 쳐서 소문을 낸 뒤 천을 푼다.
   if (b.skillCheck(actor, UNWRAP_SKILL).ok && !b.findStatus(actor, 'stick') && tryCmd({ type: 'skill', skill: UNWRAP_SKILL })) return;
+  // 그물에 걸린 동료(켈리)가 있으면 풀어 준다. 방앗간: 수레가 다치기 시작하면 짐수레를 뒤집는다.
+  if (b.skillCheck(actor, NET_RELEASE).ok) {
+    const netted = b.allyTargets(actor, NET_RELEASE)[0];
+    if (netted && tryCmd({ type: 'skill', skill: NET_RELEASE, target: netted.id })) return;
+  }
+  const cart = b.escort;
+  if (cart && cart.hp < cart.maxHp * 0.8 && !b.findStatus(cart, 'barricade') && b.skillCheck(actor, 'kelly_cart').ok && tryCmd({ type: 'skill', skill: 'kelly_cart' })) return;
   if (hurt.length && b.itemCheck(actor, 'potion').ok && tryCmd({ type: 'item', item: 'potion', target: hurt[0].id })) return;
   for (const sk of actor.skills) {
     const d = GAME_DATA.skills[sk];
@@ -118,6 +157,7 @@ function fight(save: SaveData, encId: string, ctx: BattleContext, rng: Rng): { o
     gaugeUses: { ...b.stats.gaugeUses },
     paper: { ...b.stats.paper },
     sleepless: b.stats.sleepless,
+    escortLost: b.escortLost(),
   };
   const report = applyBattle(save, summary, ctx, rng);
   return { outcome: b.outcome, wiped: report.wiped };
@@ -190,6 +230,10 @@ function maintain(save: SaveData, rng: Rng): void {
       while (joinedIds(save).includes('yuan') && resourceOf(save, 'yuan', 'paper') < 6 && j.barley > 12 && buy(save, 'paper', t).ok);
     }
     if (resourceOf(save, 'kelly', 'staff') < 50 && j.money >= 40) repairStaff(save, t);
+    // 로엔 북부: 남은 보리는 곡물청 창고에 판다. 장터에서 돈이 모자라면 하루 좌판을 편다(켈리 · 오벨 · 유안).
+    if (WORLD.towns[t].facilities.includes('granary') && j.barley > 0) sellBarley(save, t);
+    if (j.money < 60 && stallCheck(save, t).ok) stall(save, t, ['kelly', 'obel', 'yuan'], rng);
+    if (node(j.node).town !== t) return;
     while (j.food < 10 && buy(save, 'food', t).ok);
     // 시약은 싸다(3돈) — 바르트가 있으면 다섯까지 채운다.
     while (joinedIds(save).includes('bart') && resourceOf(save, 'bart', 'reagent') < 5 && j.money >= 20 && buy(save, 'reagent', t).ok);
@@ -224,6 +268,9 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
         if (guard++ > 4000) throw new Error(`막힘: ${target} (${save.journey.node})`);
         const j = save.journey;
         st();
+        kitUp(save);
+        // 이긴 이야기 칸에서 옮겨졌으면(장터 — 감고에게 쫓겨남) 다음 목표로
+        if (j.node !== target && node(target).story && j.cleared.includes(target)) break;
         if (j.node === target) {
           const n = node(target);
           if (n.story && !j.cleared.includes(target)) {

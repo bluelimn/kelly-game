@@ -35,8 +35,15 @@ import {
   repairStaff,
   staffRepairPrice,
   rest,
+  nightFee,
   sell,
+  sellBarley,
   sellPrice,
+  stall,
+  stallCheck,
+  stallMembers,
+  STALL,
+  GRANARY,
   turnIn,
   work,
   type Result,
@@ -69,6 +76,8 @@ const FACILITY_NAMES: Record<Facility, string> = {
   field: '밭일',
   flail: '탈곡 마당',
   broker: '중개인',
+  stall: '장날 좌판',
+  granary: '곡물청 창고',
 };
 
 const SLOT_NAMES = { weapon: '무기', armor: '옷', accessory: '장신구' } as const;
@@ -86,6 +95,8 @@ const SIGN_NAMES: Record<Facility, string> = {
   field: '밭일',
   flail: '탈곡',
   broker: '중개인',
+  stall: '좌판',
+  granary: '창고',
 };
 const SIGN_COLOR = '#f2e4c4';
 
@@ -126,6 +137,8 @@ export class TownScene extends Phaser.Scene {
   private shopTab: 'buy' | 'sell' = 'buy';
   private bet = 10;
   private dice: [number, number, number] | null = null;
+  /** 장날 좌판에 앉힐 동료(셋까지) */
+  private stallPick: string[] = [];
   /** 아래 공통 단추가 돌아올 자리(지금 상태로 계속 고쳐 쓴다) */
   private back = { scene: 'Town', data: {} as Record<string, unknown> };
 
@@ -470,6 +483,12 @@ export class TownScene extends Phaser.Scene {
       case 'broker':
         this.drawBroker();
         break;
+      case 'stall':
+        this.drawStall();
+        break;
+      case 'granary':
+        this.drawGranary();
+        break;
     }
     if (this.note) L.add(addText(this, 116, 226, this.note, { size: 'small', color: COLORS.accent }).setWordWrapWidth(352, true));
   }
@@ -601,12 +620,84 @@ export class TownScene extends Phaser.Scene {
 
   private drawInn(): void {
     const town = WORLD.towns[this.townId];
-    this.title(this.facilityName('inn'), `1박 ${this.price(town.innPrice)}`);
-    this.row(0, '묵는다 — 전원 HP 가득, 피로·침식 0, 하루가 지나고 걸음이 다시 찬다', this.price(town.innPrice), () => this.done(rest(this.save, this.townId, Math.random)));
-    const broke = !canPay(this.save, this.townId, town.innPrice);
+    const fee = nightFee(this.save, this.townId);
+    const total = town.innPrice + fee;
+    this.title(this.facilityName('inn'), fee ? `1박 ${this.price(town.innPrice)} + 자릿값 ${this.price(fee)}` : `1박 ${this.price(town.innPrice)}`);
+    this.row(0, '묵는다 — 전원 HP 가득, 피로·침식 0, 하루가 지나고 걸음이 다시 찬다', this.price(total), () => this.after(rest(this.save, this.townId, Math.random)));
+    const broke = !canPay(this.save, this.townId, total);
     const money = barleyTown(this.townId) ? '보리' : '돈';
-    this.row(1, `성 밖 노숙 — ${money}가 모자랄 때만. ${campHint(this.save)}, 하루가 지난다`, broke ? '노숙' : `${money}가 있다`, () => this.done(camp(this.save, Math.random)), { disabled: !broke });
+    if (town.nightFee) {
+      this.row(1, fee ? '노숙은 안 된다 — 자릿값을 낼 돈이 없으면 장터 감고가 내보낸다' : '장날 손님 — 아직 자릿값은 받지 않는다(노숙은 안 된다)', broke ? '돈이 없다' : '', () => this.done({ ok: false, reason: '장터에서는 노숙할 수 없다 — 「칼 찬 사람은 하룻밤에 한 냥」' }), { disabled: true });
+    } else {
+      this.row(1, `성 밖 노숙 — ${money}가 모자랄 때만. ${campHint(this.save)}, 하루가 지난다`, broke ? '노숙' : `${money}가 있다`, () => this.done(camp(this.save, Math.random)), { disabled: !broke });
+    }
     this.drawBodies(101);
+  }
+
+  /** 결과에 따라: 감고에게 쫓겨났으면 장면을 보고 지도로(장터 남쪽 둑), 아니면 그대로 */
+  private after(r: Result & { expelled?: boolean }): void {
+    if (!r.expelled) return this.done(r);
+    storeSave(this.save);
+    playSfx('ui.error');
+    void (async () => {
+      await this.play(`expel.${this.townId}`);
+      this.scene.start('Map', { note: r.note });
+    })();
+  }
+
+  /** 장날 좌판(장터): 동료를 셋까지 골라 하루 번다. 자릿값은 벌이에서 먼저 뗀다. */
+  private drawStall(): void {
+    const check = stallCheck(this.save, this.townId);
+    const fee = nightFee(this.save, this.townId);
+    this.title(this.facilityName('stall'), `돈 ${formatMoney(this.save.journey.money)}${fee ? ` · 자릿값 ${formatMoney(fee)}` : ' · 장날 손님(자릿값 없음)'}`);
+    const can = stallMembers(this.save);
+    this.stallPick = this.stallPick.filter((id) => can.includes(id));
+    can.forEach((id, i) => {
+      const s = STALL.stalls[id];
+      const on = this.stallPick.includes(id);
+      const mishap = s.mishap ? ` · 사고 ${Math.round(s.mishap.chance * 10)}할` : '';
+      this.row(
+        i,
+        `${on ? '[✓]' : '[ ]'} ${GAME_DATA.characters[id].name} — ${s.name}${mishap}`,
+        `${formatMoney(s.money)}${s.food ? ` · 식량 ${s.food}` : ''}`,
+        () => {
+          if (on) this.stallPick = this.stallPick.filter((x) => x !== id);
+          else if (this.stallPick.length < STALL.max) this.stallPick.push(id);
+          else this.note = `좌판은 ${STALL.max}까지 — 하나를 먼저 뺀다`;
+          this.redraw();
+        },
+        { step: 16, y0: 62 },
+      );
+    });
+    const nika = isJoined(this.save, 'nika') ? '니카가 셈을 맡는다(벌이 +1할). ' : '';
+    this.layer.add(
+      addText(this, 116, 66 + can.length * 16, `${nika}하루가 지나고 걸음이 다시 찬다. HP는 오르지 않는다. 자릿값을 못 내면 장터 감고가 내보낸다.`, {
+        size: 'tiny',
+        color: COLORS.dim,
+      }).setWordWrapWidth(352, true),
+    );
+    this.layer.add(
+      addButton(this, 290, 92 + can.length * 16, check.ok ? `좌판을 편다 (${this.stallPick.length}/${STALL.max})` : '오늘 장은 파했다', () => this.after(stall(this.save, this.townId, this.stallPick, Math.random)), {
+        width: 200,
+        height: 18,
+        highlight: check.ok && this.stallPick.length > 0,
+        disabled: !check.ok || !this.stallPick.length,
+        onDisabledTap: () => this.done(check.ok ? { ok: false, reason: '좌판에 앉을 동료를 고른다(셋까지)' } : check),
+      }),
+    );
+  }
+
+  /** 곡물청 창고: 남은 보리를 1되에 5돈으로 사 준다. */
+  private drawGranary(): void {
+    const j = this.save.journey;
+    this.title(this.facilityName('granary'), `가진 보리 ${j.barley}되 · 돈 ${formatMoney(j.money)}`);
+    [1, 5].forEach((n, i) =>
+      this.row(i, `보리 ${n}되를 판다`, formatMoney(n * GRANARY.rate), () => this.done(sellBarley(this.save, this.townId, n)), { disabled: j.barley < n }),
+    );
+    this.row(2, `남은 보리를 다 판다 (${j.barley}되)`, formatMoney(j.barley * GRANARY.rate), () => this.done(sellBarley(this.save, this.townId)), { disabled: j.barley <= 0 });
+    this.layer.add(
+      addText(this, 116, 124, `「곡물청 값표대로요.」 — 1되에 ${formatMoney(GRANARY.rate)}. 할름의 보리는 할름에서만 값이었다.`, { size: 'small', color: COLORS.dim }).setWordWrapWidth(352, true),
+    );
   }
 
   /** 동료의 몸 상태(HP·피로·혹·침식) — 합류한 동료만 */

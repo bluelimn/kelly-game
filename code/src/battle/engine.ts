@@ -96,6 +96,10 @@ export const SHARE_BEAR = { refuseHpRatio: 0.15, refuseBills: 3, partnerDelay: 1
 export const STICK = { breakHit: 2, fearRounds: 3, fleeChance: 0.3 } as const;
 const STICK_USER = 'kelly';
 export const UNWRAP_SKILL = 'kelly_unwrap';
+/** 그물 풀기 — 그물을 던지는 적이 있는 전투에서 동료 모두가 갖는다(그물에 걸린 동료가 있을 때만 쓴다) */
+export const NET_RELEASE = 'free_net';
+/** 강화 배분표(오벨): 오벨이 출전해 있으면 이 술법들의 첫 사용은 지팡이가 들지 않는다 */
+export const ALLOT = { by: 'obel', user: 'kelly', skills: ['kelly_speed', 'kelly_strength'] } as const;
 
 /** 고슈의 침식: 80 이상이면 늑대가 1R 늦게 풀리고, 100이면 야성(조작 불가). 전투가 끝나면 10 내려간다. */
 export const EROSION = { max: 100, extendAt: 80, afterBattle: 10 } as const;
@@ -126,7 +130,7 @@ export const SUMMON = { drainStatus: 'drained' } as const;
  * 동료 레벨과는 상관없다 — 레벨을 올리면 쉬워지고, 지나온 곳은 쉬운 대신 경험치가 적다.
  * 능력치는 레벨 1 수치에서 레벨마다 HP +12%, 공격 +10%, 방어 +7%, 속도 +0.6. 경험치는 레벨마다 +20%.
  */
-export const ENEMY_LEVEL = { max: 22, hp: 0.12, atk: 0.1, def: 0.07, spd: 0.6, exp: 0.2 } as const;
+export const ENEMY_LEVEL = { max: 25, hp: 0.12, atk: 0.1, def: 0.07, spd: 0.6, exp: 0.2 } as const;
 
 /**
  * 레벨 차에 따른 경험치: 동료 레벨이 적보다 높으면 1레벨마다 크게 준다(+1 ×0.8, +2 ×0.55, +3 ×0.35, +4 ×0.2, +5부터 ×0.1).
@@ -267,7 +271,11 @@ export class Battle {
   money: number;
   readonly startMoney: number;
   private readonly contractsDry: boolean;
-  private readonly locked: Set<string>;
+  private readonly lockedSkills: Set<string>;
+  private readonly lockReason: string;
+  private readonly allot: boolean;
+  /** 배분표로 이미 지팡이 없이 쓴 강화 */
+  private readonly allotUsed = new Set<string>();
   private readonly luckStage: number;
   private readonly shareBear: boolean;
 
@@ -309,7 +317,9 @@ export class Battle {
     this.starving = !!opts.starving;
     this.weather = opts.weather ?? 'clear';
     this.contractsDry = !!opts.contractsDry;
-    this.locked = new Set(opts.locked ?? []);
+    this.lockedSkills = new Set(opts.locked ?? []);
+    this.lockReason = opts.lockReason ?? '이 전투에서는 쓸 수 없다';
+    this.allot = !!opts.allot;
     this.luckStage = opts.luckStage ?? 0;
     this.shareBear = !!opts.shareBear;
     this.money = Math.max(0, opts.money ?? 0);
@@ -351,6 +361,9 @@ export class Battle {
       const add = encounter.grant?.[p.defId]?.filter((s) => !p.skills.includes(s));
       if (add?.length) p.skills = [...add, ...p.skills];
     }
+    // 그물을 던지는 적이 있으면 누구나 「그물 풀기」를 갖는다(걸린 동료가 있을 때만 쓴다).
+    const nets = this.enemies.some((e) => e.actions.some((a) => a.status === 'netted'));
+    if (nets && data.skills[NET_RELEASE]) for (const p of this.members) if (!p.skills.includes(NET_RELEASE)) p.skills = [...p.skills, NET_RELEASE];
   }
 
   // ───────── 조회 ─────────
@@ -506,6 +519,13 @@ export class Battle {
       const seal = actor.statuses.map((s) => this.data.statuses[s.id]).find((d) => d?.sealStaff);
       return { ok: false, reason: seal?.sealReason ?? '지팡이가 천에 감겨 있다 — 먼저 「천 풀기」' };
     }
+    if (sk.cost?.staff !== undefined && this.hasFlag(actor, 'sealStaffCost')) {
+      const seal = actor.statuses.map((s) => this.data.statuses[s.id]).find((d) => d?.sealStaffCost);
+      return { ok: false, reason: seal?.sealReason ?? '지팡이를 쓸 수 없다' };
+    }
+    if (this.lockedSkills.has(skillId)) return { ok: false, reason: this.lockReason };
+    if (sk.effect.type === 'release' && !this.allyCandidates(actor, sk).length) return { ok: false, reason: '그물에 걸린 동료가 없다' };
+    if (sk.effect.type === 'barricade' && !(this.escort && this.isActive(this.escort))) return { ok: false, reason: '지킬 수레가 없다' };
     if (actor.sealed.includes(skillId)) return { ok: false, reason: '건망 — 무엇을 하려 했는지 잊었다' };
     if (this.hasFlag(actor, 'mute')) return { ok: false, reason: '늑대는 말을 못 한다 — 술법을 쓸 수 없다' };
     const reagent = sk.cost?.reagent ?? 0;
@@ -652,7 +672,7 @@ export class Battle {
   }
 
   shareCheck(actor: Combatant): UseCheck {
-    if (this.locked.has('share')) return { ok: false, reason: '아직 「나눠 지기」를 모른다' };
+    if (this.lockedSkills.has('share')) return { ok: false, reason: '아직 「나눠 지기」를 모른다' };
     if (this.sharedRound === this.round) return { ok: false, reason: '나눠 지기는 라운드에 한 번' };
     if (!this.shareableBills(actor).length) return { ok: false, reason: '나눠 질 청구서가 없다' };
     if (this.livingMembers().length < 2) return { ok: false, reason: '나눌 동료가 없다' };
@@ -1009,6 +1029,7 @@ export class Battle {
       this.lureRoundEnd(ev);
       this.howlRoundEnd(ev);
       this.withdrawRoundEnd(ev);
+      this.cowedRoundEnd(ev);
       this.routRoundEnd(ev);
       this.escapeRoundEnd(ev);
     }
@@ -1022,6 +1043,18 @@ export class Battle {
     if (w.needs && !this.members.some((m) => m.defId === w.needs)) return;
     ev.push({ t: 'withdraw', by: w.by });
     for (const e of this.living('enemy')) this.leave(e, 'fled', ev);
+    this.checkOutcome(ev);
+  }
+
+  /** 꼬리를 만다(두 방): 고슈가 출전해 서 있으면 정한 라운드가 끝날 때 개가 모두 물러간다. */
+  private cowedRoundEnd(ev: BattleEvent[]): void {
+    const c = this.encounter.cowed;
+    if (!c || this.outcome || this.round !== c.round) return;
+    if (!this.party.some((p) => p.defId === c.by && this.isActive(p) && p.hp > 0)) return;
+    const dogs = this.living('enemy').filter((e) => e.defId === c.enemy);
+    if (!dogs.length) return;
+    ev.push({ t: 'cowed', by: c.by, enemies: dogs.map((d) => d.id) });
+    for (const d of dogs) this.leave(d, 'fled', ev);
     this.checkOutcome(ev);
   }
 
@@ -1176,7 +1209,7 @@ export class Battle {
       this.summoned.push(base.summon);
       ev.push({ t: 'summon', who: actor.id, summon: base.summon });
     }
-    powerMul *= this.payCosts(actor, base, gauge, ev);
+    powerMul *= this.payCosts(actor, base, gauge, ev, skillId);
 
     let sk = base;
     let eff = base.effect;
@@ -1207,8 +1240,12 @@ export class Battle {
           break;
         }
         for (const t of targets) {
+          // 관절 타격: 쇠(외골격)는 이음매만 친다 — 위력 · 버팀이 바뀌고 방어를 무시한다
+          const vs = eff.vsKind && t.kind === eff.vsKind.kind ? eff.vsKind : undefined;
+          const p = vs?.power !== undefined ? vs.power * powerMul : power;
+          const b = vs?.breakAny ?? breakAny;
           for (let h = 0; h < (eff.hits ?? 1) && t.hp > 0; h++) {
-            this.hit(actor, t, eff.stat ?? 'atk', power, breakAny, ev, { vsBrokenBonus: eff.vsBrokenBonus });
+            this.hit(actor, t, eff.stat ?? 'atk', p, b, ev, { vsBrokenBonus: eff.vsBrokenBonus, ignoreDef: vs?.ignoreDef });
           }
           if (eff.status && t.hp > 0) {
             const value = eff.explodePower
@@ -1258,6 +1295,20 @@ export class Battle {
         ev.push({ t: 'bank', who: actor.id });
         this.endRouted(ev);
         break;
+      case 'barricade':
+        // 짐수레 뒤집기: 지키는 수레 앞을 막고, 적 전체 버팀을 깎는다
+        for (const a of this.allies.filter((x) => x.objective && this.isActive(x))) {
+          this.addStatus(a, eff.status!, scaleValue(eff.statusRounds, gauge, 1), undefined, ev);
+        }
+        for (const e of this.living('enemy')) this.chipBreak(e, eff.breakAny ?? 1, ev);
+        break;
+      case 'release':
+        for (const t of targets) {
+          if (!this.findStatus(t, eff.status!)) continue;
+          this.removeStatus(t, eff.status!, ev);
+          ev.push({ t: 'release', who: t.id, from: actor.id, status: eff.status! });
+        }
+        break;
       case 'flee':
         // 빠져나가는 전투(한패구나)의 길잡이는 아래에서 빠져나가기로 처리한다.
         if (this.encounter.escape?.skill === skillId) break;
@@ -1284,12 +1335,15 @@ export class Battle {
   }
 
   /** 즉시 치르는 값. 돌려주는 값은 위력 배율(금 간 지팡이 ×0.7). */
-  private payCosts(actor: Combatant, sk: SkillDef, gauge: number | undefined, ev: BattleEvent[]): number {
+  private payCosts(actor: Combatant, sk: SkillDef, gauge: number | undefined, ev: BattleEvent[], skillId?: string): number {
     let mul = 1;
     const cost = sk.cost;
     if (!cost) return mul;
     if (cost.staff !== undefined) {
-      mul *= this.payStaff(actor, scaleValue(cost.staff, gauge, 0), ev);
+      if (skillId && this.allotFree(actor, skillId)) {
+        this.allotUsed.add(skillId);
+        ev.push({ t: 'allot', who: actor.id, skill: skillId });
+      } else mul *= this.payStaff(actor, scaleValue(cost.staff, gauge, 0), ev);
       // 식량은 켈리 강화의 연료 — 굶주리면 강화는 쓰되 힘이 덜 실린다.
       if (this.starving) mul *= BODY.starvingEnhance;
     }
@@ -1323,6 +1377,23 @@ export class Battle {
   private spend(actor: Combatant, resource: string, amount: number, ev: BattleEvent[]): void {
     actor.resources[resource] = (actor.resources[resource] ?? 0) - amount;
     ev.push({ t: 'cost', who: actor.id, resource, amount, left: actor.resources[resource] });
+  }
+
+  /** 강화 배분표: 오벨이 출전해 서 있으면 켈리의 첫 속도 · 첫 근력 강화는 지팡이가 들지 않는다(각 한 번) */
+  allotFree(actor: Combatant, skillId: string): boolean {
+    if (!this.allot || actor.defId !== ALLOT.user || !(ALLOT.skills as readonly string[]).includes(skillId) || this.allotUsed.has(skillId)) return false;
+    return this.party.some((p) => p.defId === ALLOT.by && this.isActive(p) && p.hp > 0);
+  }
+
+  /** 이 술법이 이 전투에서 잠겼는가(계약 제2조 — 폭발 · 폭파) */
+  locked(skillId: string): boolean {
+    return this.lockedSkills.has(skillId);
+  }
+
+  /** 지키는 수레가 잃은 몫(0~1) — 호송: 여정이 잃은 수레를 센다 */
+  escortLost(): number {
+    const e = this.escort;
+    return e ? Math.min(1, Math.max(0, 1 - e.hp / e.maxHp)) : 0;
   }
 
   /**
@@ -1686,6 +1757,7 @@ export class Battle {
 
   private allyCandidates(actor: Combatant, sk: SkillDef): Combatant[] {
     const allies = this.living(actor.side).filter((c) => !c.objective && (sk.target !== 'otherAlly' || c.id !== actor.id));
+    if (sk.effect.type === 'release') return allies.filter((c) => c.id !== actor.id && this.findStatus(c, sk.effect.status!));
     if (sk.effect.type !== 'resupply') return allies;
     const amounts = sk.effect.amounts ?? {};
     return allies.filter((c) =>
@@ -1708,6 +1780,10 @@ export class Battle {
         return list.length ? [pick(this.rng, list)] : [];
       }
       case 'ally': {
+        if (sk.effect.type === 'release') {
+          const list = this.allyCandidates(actor, sk);
+          return [list.find((c) => c.id === targetId) ?? list[0]].filter((c): c is Combatant => !!c);
+        }
         const chosen = targetId ? this.byIdOrNull(targetId) : actor;
         return chosen && this.living(actor.side).includes(chosen) ? [chosen] : [];
       }
@@ -1783,8 +1859,16 @@ export class Battle {
     power: number,
     breakAny: number,
     ev: BattleEvent[],
-    opts: { vsBrokenBonus?: number; noMiss?: boolean; attackValue?: number } = {},
+    opts: { vsBrokenBonus?: number; noMiss?: boolean; attackValue?: number; ignoreDef?: boolean } = {},
   ): void {
+    // 반응: 켈리를 노린 첫 공격을 흘리고 되친다(라운드에 한 번)
+    const reacting = att.side === 'enemy' && tgt.side === 'party' ? this.findStatus(tgt, 'reacting') : undefined;
+    if (reacting) {
+      this.removeStatus(tgt, 'reacting', ev);
+      ev.push({ t: 'react', who: tgt.id, from: att.id });
+      if (this.isActive(att) && att.hp > 0) this.hit(tgt, att, 'atk', reacting.value ?? 1, 1, ev, { noMiss: true });
+      return;
+    }
     if (!opts.noMiss) {
       const sure = att.statuses.find((s) => this.data.statuses[s.id]?.sureHit);
       if (sure) this.removeStatus(att, sure.id, ev);
@@ -1803,7 +1887,7 @@ export class Battle {
     const affMul = aff === 'strong' ? 1.5 : aff === 'weak' ? 0.7 : 1;
     const brokenMul = this.isBroken(tgt) ? 1.5 * (opts.vsBrokenBonus ?? 1) : 1;
     const attack = opts.attackValue ?? this.effStat(att, stat);
-    const raw = Math.max(1, attack * power - this.effStat(tgt, 'def') * 0.5);
+    const raw = Math.max(1, attack * power - (opts.ignoreDef ? 0 : this.effStat(tgt, 'def') * 0.5));
     const variance = 0.9 + this.rng() * 0.2;
     const luck = this.luckyChance(att);
     const lucky = luck > 0 && this.rng() < luck;
@@ -1923,7 +2007,7 @@ export class Battle {
 
   /** 나쁜 상태를 n개 씻는다(최근에 걸린 것부터). 아직 도착하지 않은 청구서는 씻지 못한다. */
   private cleanse(t: Combatant, n: number, ev: BattleEvent[]): void {
-    const bad = t.statuses.filter((s) => this.data.statuses[s.id]?.bad).reverse();
+    const bad = t.statuses.filter((s) => this.data.statuses[s.id]?.bad && !this.data.statuses[s.id]?.noCleanse).reverse();
     for (const s of bad.slice(0, n)) this.removeStatus(t, s.id, ev);
   }
 
@@ -2107,6 +2191,11 @@ export class Battle {
     if (w.partyAtLeast !== undefined && this.living('party').length < w.partyAtLeast) return false;
     if (w.roundFrom !== undefined && this.round < w.roundFrom) return false;
     if (w.hasLoot !== undefined && this.hasLoot(e) !== w.hasLoot) return false;
+    // 정한 동료만 노리는 행동(그물): 그 동료가 서 있고, 아직 그 상태가 아닐 때만
+    if (a.targetId) {
+      const t = this.markedTarget(a);
+      if (!t || (a.status && this.findStatus(t, a.status))) return false;
+    }
     // 이미 다 걸려 있는 강화는 다시 쓰지 않는다.
     if (a.type === 'buffAllies' && a.status && allies.every((x) => this.findStatus(x, a.status!))) return false;
     if (a.type === 'selfBuff' && a.status) {
@@ -2121,6 +2210,8 @@ export class Battle {
     let action = e.intent ?? this.chooseAction(e);
     e.intent = null;
     if (action.skill && this.hasFlag(e, 'silence')) action = this.chooseAction(e);
+    // 노리던 동료가 이미 그물에 걸렸거나 빠졌으면 다른 행동을 고른다
+    if (action.targetId && !action.then && !this.whenOk(e, action)) action = this.chooseAction(e);
     if (e.charged === action) {
       e.charged = null;
       this.removeStatus(e, 'charging', ev);
@@ -2260,11 +2351,20 @@ export class Battle {
 
   private enemyTargetsOf(action: EnemyAction): Combatant[] {
     const alive = this.targetable();
+    if (action.targetId) {
+      const t = this.markedTarget(action);
+      if (t) return [t];
+    }
     if (action.target === 'all') return alive;
     if (action.target === 'weakest') {
       return alive.length ? [alive.reduce((a, b) => (b.hp / b.maxHp < a.hp / a.maxHp ? b : a))] : [];
     }
     return alive.length ? [this.pickPartyTarget()] : [];
+  }
+
+  /** 정한 동료만 노리는 행동의 대상(출전해 서 있을 때만) */
+  private markedTarget(action: EnemyAction): Combatant | undefined {
+    return this.targetable().find((c) => c.defId === action.targetId && !c.objective);
   }
 
   /** 외골격: 행동할 때마다 연료를 쓰고, 바닥나면 철관이 된다(움직이지 못하고 받는 피해가 커진다). */
@@ -2382,6 +2482,8 @@ export class Battle {
     const d = this.data.enemies[defId];
     if (!d) throw new Error(`없는 적: ${defId}`);
     const s = enemyStatsAt(d, level);
+    const boost = this.encounter.boost;
+    const hp = Math.round(s.hp * (boost?.hp ?? 1));
     const enemy: Combatant = {
       id: `e${index}`,
       side: 'enemy',
@@ -2391,9 +2493,9 @@ export class Battle {
       kind: d.kind,
       sprite: d.sprite,
       level,
-      maxHp: s.hp,
-      hp: s.hp,
-      base: { atk: s.atk, def: s.def, mag: 0, spd: s.spd },
+      maxHp: hp,
+      hp,
+      base: { atk: Math.round(s.atk * (boost?.atk ?? 1)), def: s.def, mag: 0, spd: s.spd },
       statuses: [],
       bills: [],
       strongVs: [],
