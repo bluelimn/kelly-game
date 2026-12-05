@@ -53,6 +53,7 @@ import {
   wrathBonus,
   YUAN_LOSS,
   BOUNTY,
+  bagRecipes,
   ECONOMY as ECON,
   GRANARY,
   nightFee,
@@ -219,20 +220,29 @@ describe('돈과 상점', () => {
     expect(save.journey.money).toBe(100 - WORLD.towns.depot.innClinic!);
   });
 
-  it('마을에 갈 수 있는 장이면 바르트의 혹을 뗄 곳(의원 · 여관 의원)에도 갈 수 있다 — 지나온 길이 닫혀도', () => {
-    const nodes = WORLD.map.nodes;
-    const open = (id: string, ch: number) => (nodes[id].chapter ?? 0) <= ch && (nodes[id].until === undefined || ch <= nodes[id].until!);
-    const townAt = Object.fromEntries(Object.entries(WORLD.towns).map(([id, t]) => [t.node, id]));
-    for (let ch = 3; ch < endChapter(); ch++) {
-      const start = Object.keys(nodes).find((id) => nodes[id].chapter === ch && open(id, ch));
-      if (!start) continue;
-      const seen = new Set([start]);
-      const queue = [start];
-      while (queue.length) for (const to of nodes[queue.shift()!].links) if (nodes[to] && !seen.has(to) && open(to, ch)) seen.add(to), queue.push(to);
-      const towns = [...seen].filter((id) => townAt[id]).map((id) => WORLD.towns[townAt[id]]);
-      if (!towns.length) continue;
-      expect(towns.some((t) => t.facilities.includes('clinic') || t.innClinic), `${ch}장`).toBe(true);
-    }
+  it('어느 마을에서든 바르트의 혹을 뗄 수 있다 — 의원이 없으면 여관에서 의원을 부른다', () => {
+    const none = Object.entries(WORLD.towns)
+      .filter(([, t]) => !t.facilities.includes('clinic') && !(t.innClinic && t.facilities.includes('inn')))
+      .map(([id]) => id);
+    expect(none).toEqual([]);
+  });
+
+  it('바르트가 있으면 가방에서 어디서나 조합한다(시약 정제 · 회복약). 방수 먹임은 마을 조합대에서만', () => {
+    const save = newVeteranSave();
+    save.journey.node = 'wheat';
+    save.journey.items.scrap = 2;
+    save.journey.items.herb = 1;
+    save.members.bart.resources.reagent = 0;
+    expect(bagRecipes(save)).toEqual(['r_reagent', 'r_potion']);
+    expect(craft(save, 'r_reagent', { bag: true }).ok).toBe(true);
+    expect([resourceOf(save, 'bart', 'reagent'), save.journey.items.scrap]).toEqual([3, 0]);
+    save.journey.items.scrap = 1;
+    expect(craft(save, 'r_waterproof', { bag: true }).ok).toBe(false);
+    expect(craft(save, 'r_waterproof').ok).toBe(true);
+    const alone = newSave();
+    alone.journey.items.scrap = 2;
+    expect(bagRecipes(alone)).toEqual([]);
+    expect(craft(alone, 'r_reagent', { bag: true }).ok).toBe(false);
   });
 
   it('식량이 모자라면 있는 만큼만 먹고 HP +12%·침식 -12, 하나도 없으면 야영해도 HP·침식이 그대로다(하루는 지난다)', () => {

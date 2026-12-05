@@ -213,6 +213,8 @@ export interface RecipeDef {
   output: Record<string, number>;
   /** 이 동료가 합류해 있어야 조합대에 보인다 */
   joined?: string;
+  /** 마을 조합대(약품 솥)에서만 만든다 — 가방의 「바르트의 조합」에는 나오지 않는다(방수 먹임) */
+  station?: boolean;
 }
 
 /** 장 하나. 번호 = 목록의 자리(0 = 프롤로그). novel 은 원작의 어디에 해당하는지 적어 두는 메모(화면에는 안 나온다). */

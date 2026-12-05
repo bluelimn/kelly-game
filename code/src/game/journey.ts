@@ -490,9 +490,11 @@ export function craftRoom(save: SaveData, recipeId: string): Result {
 }
 
 /** 바르트의 조합대. */
-export function craft(save: SaveData, recipeId: string): Result {
+export function craft(save: SaveData, recipeId: string, opts: { bag?: boolean } = {}): Result {
   const recipe = WORLD.recipes[recipeId];
   if (!recipesShown(save).includes(recipeId)) return fail('아직 모르는 조합법이다');
+  if (opts.bag && !isJoined(save, 'bart')) return fail('바르트가 있어야 조합한다');
+  if (opts.bag && recipe.station) return fail(`${josa(recipe.name, '은')} 마을 조합대(약품 솥)에서만 만든다`);
   for (const [id, n] of Object.entries(recipe.inputs)) {
     if ((save.journey.items[id] ?? 0) < n) return fail(`${josa(GAME_DATA.items[id].name, '이')} ${n}개 필요하다`);
   }
@@ -936,6 +938,12 @@ export function recipesShown(save: SaveData): string[] {
   return Object.entries(WORLD.recipes)
     .filter(([, r]) => !r.joined || isJoined(save, r.joined))
     .map(([id]) => id);
+}
+
+/** 가방의 「바르트의 조합」 — 어디서나(바르트가 있을 때). 조합대에서만 만드는 것(station)은 빠진다. */
+export function bagRecipes(save: SaveData): string[] {
+  if (!isJoined(save, 'bart')) return [];
+  return recipesShown(save).filter((id) => !WORLD.recipes[id].station);
 }
 
 export function acceptQuest(save: SaveData, id: string): Result {

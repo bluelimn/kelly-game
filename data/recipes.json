@@ -1,5 +1,5 @@
 {
   "r_reagent": { "name": "시약 정제", "desc": "고철을 녹여 시약을 만든다. 바르트의 시약이 채워진다.", "inputs": { "scrap": 2 }, "output": { "reagent": 3 } },
   "r_potion": { "name": "회복약", "desc": "약초를 달여 회복약을 만든다.", "inputs": { "herb": 2 }, "output": { "potion": 1 } },
-  "r_waterproof": { "name": "방수 먹임", "desc": "약초 진에 쇳가루를 개어 계약서에 바를 방수 먹임을 만든다.", "inputs": { "herb": 1, "scrap": 1 }, "output": { "waterproof": 1 }, "joined": "obel" }
+  "r_waterproof": { "name": "방수 먹임", "desc": "약초 진에 쇳가루를 개어 계약서에 바를 방수 먹임을 만든다.", "inputs": { "herb": 1, "scrap": 1 }, "output": { "waterproof": 1 }, "joined": "obel", "station": true }
 }

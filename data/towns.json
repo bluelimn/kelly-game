@@ -42,6 +42,7 @@
     "street": { "bg": "street.soare", "width": 880, "gate": 34, "doors": { "board": 150, "shop": 268, "laundry": 386, "smith": 508, "inn": 632 } },
     "node": "soare",
     "innPrice": 20,
+    "innClinic": 5,
     "facilities": ["shop", "smith", "laundry", "board", "inn"],
     "shop": ["food", "potion", "offering", "reagent", "contract"],
     "smith": ["ironHarpoon", "reciterPole", "birdQuilt", "otterVest", "shellTally", "netNeedle"],
@@ -56,6 +57,7 @@
     "street": { "bg": "street.upper", "width": 640, "gate": 34, "doors": { "shop": 220, "inn": 420 } },
     "node": "upper_swamp",
     "innPrice": 20,
+    "innClinic": 5,
     "facilities": ["shop", "inn"],
     "shop": ["food", "potion", "reagent", "offering"],
     "names": { "shop": "광주리", "inn": "외는 이의 마루" }
@@ -87,6 +89,7 @@
     "street": { "bg": "street.roen_edge", "width": 640, "gate": 34, "doors": { "shop": 180, "inn": 330, "granary": 480 } },
     "node": "roen_edge",
     "innPrice": 20,
+    "innClinic": 5,
     "facilities": ["shop", "inn", "granary"],
     "shop": ["food", "potion", "reagent", "offering", "paper", "contract"],
     "names": { "shop": "들머리 잡화", "inn": "수레꾼 쉼터", "granary": "곡물청 창고" }
@@ -99,10 +102,11 @@
     "street": { "bg": "street.market", "width": 640, "gate": 34, "doors": { "shop": 180, "stall": 330, "inn": 480 } },
     "node": "market",
     "innPrice": 20,
+    "innClinic": 5,
     "nightFee": 10,
     "nightFeeAfter": "market_wall",
     "facilities": ["shop", "stall", "inn"],
-    "shop": ["food", "potion", "reagent", "offering", "paper", "contract"],
+    "shop": ["food", "potion", "reagent", "offering", "paper", "contract", "dranSpear", "inkBrush", "furMantle", "talismanPouch", "ingaKnot"],
     "names": { "shop": "장터 좌판 거리", "stall": "장날 좌판", "inn": "장터 여관" }
   },
 

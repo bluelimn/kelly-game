@@ -135,7 +135,7 @@ export class TownScene extends Phaser.Scene {
   private facility: Facility = 'shop';
   private layer!: Phaser.GameObjects.Container;
   private note = '';
-  private shopTab: 'buy' | 'sell' = 'buy';
+  private shopTab: 'buy' | 'sell' | 'gear' = 'buy';
   private bet = 10;
   private dice: [number, number, number] | null = null;
   /** 장날 좌판에 앉힐 동료(셋까지) */
@@ -552,13 +552,24 @@ export class TownScene extends Phaser.Scene {
     const rinNote = isJoined(this.save, 'rin') ? (rin ? '린이 인사해서 1할 싸다' : '린이 함께 오면 1할 싸다') : undefined;
     const barley = barleyTown(this.townId) ? `값은 보리 — 가진 보리 ${this.save.journey.barley}되` : '';
     this.title(this.facilityName('shop'), [barley, rinNote].filter(Boolean).join(' · ') || undefined);
-    this.layer.add(addButton(this, 140, 60, '사기', () => ((this.shopTab = 'buy'), this.redraw()), { width: 56, height: 14, size: 'small', highlight: this.shopTab === 'buy' }));
+    const gear = town.shop.filter((id) => GAME_DATA.items[id]?.slot);
+    this.layer.add(addButton(this, 140, 60, '사기', () => ((this.shopTab = 'buy'), this.redraw()), { width: 56, height: 14, size: 'small', highlight: this.shopTab === 'buy' || (this.shopTab === 'gear' && !gear.length) }));
     this.layer.add(addButton(this, 200, 60, '팔기', () => ((this.shopTab = 'sell'), this.redraw()), { width: 56, height: 14, size: 'small', highlight: this.shopTab === 'sell' }));
-    if (this.shopTab === 'buy') {
-      town.shop.filter((id) => itemVisible(this.save, id)).forEach((id, i) => {
+    if (gear.length) this.layer.add(addButton(this, 260, 60, '장비', () => ((this.shopTab = 'gear'), this.redraw()), { width: 56, height: 14, size: 'small', highlight: this.shopTab === 'gear' }));
+    if (this.shopTab === 'buy' || (this.shopTab === 'gear' && !gear.length)) {
+      town.shop.filter((id) => itemVisible(this.save, id) && !GAME_DATA.items[id].slot).forEach((id, i) => {
         const def = GAME_DATA.items[id];
         this.row(i, `${def.name} — ${this.have(id)}`, this.price(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다`), { y0: 80 });
       });
+      return;
+    }
+    // 장비 탭(장터 — 드란 무구 좌판): 대장간처럼 능력치와 맞는 동료를 보여 준다.
+    if (this.shopTab === 'gear') {
+      gear.forEach((id, i) => {
+        const def = GAME_DATA.items[id];
+        this.row(i, this.gearLabel(id), this.price(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다 — 가방에서 바로 입힐 수 있다`), { y0: 80 });
+      });
+      this.layer.add(addText(this, 116, 80 + gear.length * 17 + 4, '드란에서 내려온 무구 좌판 — 장착: 가방 또는 「동료 · 술법」 → 장비', { size: 'small', color: COLORS.dim }));
       return;
     }
     const goods = Object.entries(this.save.journey.items).filter(([id, n]) => n > 0 && GAME_DATA.items[id]?.sell);
@@ -606,9 +617,15 @@ export class TownScene extends Phaser.Scene {
     }
     (town.smith ?? []).forEach((id, i) => {
       const def = GAME_DATA.items[id];
-      const extra = [fitText(id), bannedText(id) && `(${bannedText(id)})`].filter((s) => s).join(' ');
-      this.row(i + (repair ? 1 : 0), `[${SLOT_NAMES[def.slot!]}] ${def.name} — ${statText(def.stats)}${extra ? ` ${extra}` : ''}`, this.price(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다 — 가방에서 바로 입힐 수 있다`), fit);
+      this.row(i + (repair ? 1 : 0), this.gearLabel(id), this.price(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다 — 가방에서 바로 입힐 수 있다`), fit);
     });
+  }
+
+  /** 「[무기] 드란 창 — 공격+17 (켈리·린 제외)」 */
+  private gearLabel(id: string): string {
+    const def = GAME_DATA.items[id];
+    const extra = [fitText(id), bannedText(id) && `(${bannedText(id)})`].filter((s) => s).join(' ');
+    return `[${SLOT_NAMES[def.slot!]}] ${def.name} — ${statText(def.stats)}${extra ? ` ${extra}` : ''}`;
   }
 
   private drawClinic(): void {
