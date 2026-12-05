@@ -207,6 +207,32 @@ describe('돈과 상점', () => {
     expect(removeLumps(save).ok).toBe(true);
     expect(save.members.bart.lumps).toBe(0);
     expect(resourceOf(save, 'bart', 'reagent')).toBe(7);
+
+    // 의원이 없는 마을은 여관에서 의원을 부른다 — 할름은 보리, 창고 마을은 돈
+    save.members.bart.lumps = 3;
+    save.journey.barley = 5;
+    expect(removeLumps(save, 'harlm').ok).toBe(true);
+    expect([save.members.bart.lumps, save.journey.barley]).toEqual([0, 5 - 3 * WORLD.towns.harlm.innClinic!]);
+    save.members.bart.lumps = 1;
+    save.journey.money = 100;
+    expect(removeLumps(save, 'depot').ok).toBe(true);
+    expect(save.journey.money).toBe(100 - WORLD.towns.depot.innClinic!);
+  });
+
+  it('마을에 갈 수 있는 장이면 바르트의 혹을 뗄 곳(의원 · 여관 의원)에도 갈 수 있다 — 지나온 길이 닫혀도', () => {
+    const nodes = WORLD.map.nodes;
+    const open = (id: string, ch: number) => (nodes[id].chapter ?? 0) <= ch && (nodes[id].until === undefined || ch <= nodes[id].until!);
+    const townAt = Object.fromEntries(Object.entries(WORLD.towns).map(([id, t]) => [t.node, id]));
+    for (let ch = 3; ch < endChapter(); ch++) {
+      const start = Object.keys(nodes).find((id) => nodes[id].chapter === ch && open(id, ch));
+      if (!start) continue;
+      const seen = new Set([start]);
+      const queue = [start];
+      while (queue.length) for (const to of nodes[queue.shift()!].links) if (nodes[to] && !seen.has(to) && open(to, ch)) seen.add(to), queue.push(to);
+      const towns = [...seen].filter((id) => townAt[id]).map((id) => WORLD.towns[townAt[id]]);
+      if (!towns.length) continue;
+      expect(towns.some((t) => t.facilities.includes('clinic') || t.innClinic), `${ch}장`).toBe(true);
+    }
   });
 
   it('식량이 모자라면 있는 만큼만 먹고 HP +12%·침식 -12, 하나도 없으면 야영해도 HP·침식이 그대로다(하루는 지난다)', () => {

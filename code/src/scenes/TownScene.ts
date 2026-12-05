@@ -32,6 +32,7 @@ import {
   questsOfTown,
   recipesShown,
   removeLumps,
+  lumpPrice,
   repairStaff,
   staffRepairPrice,
   rest,
@@ -613,7 +614,7 @@ export class TownScene extends Phaser.Scene {
   private drawClinic(): void {
     this.title('의원');
     const lumps = this.save.members.bart.lumps;
-    this.row(0, `바르트의 혹 떼기 — ${lumps}개 (뗀 혹은 시약으로 돌아온다)`, lumps ? formatMoney(lumps * ECONOMY.lumpRemoval) : '없음', () => this.done(removeLumps(this.save)), { disabled: !lumps });
+    this.row(0, `바르트의 혹 떼기 — ${lumps}개 (뗀 혹은 시약으로 돌아온다)`, lumps ? this.price(lumps * lumpPrice(this.townId)) : '없음', () => this.done(removeLumps(this.save, this.townId)), { disabled: !lumps });
     this.layer.add(addText(this, 116, 84, '피로·HP는 여관에서 쉬면 풀린다. 침식도 여관에서 0이 된다.', { size: 'small', color: COLORS.dim }));
     this.drawBodies(104);
   }
@@ -631,7 +632,13 @@ export class TownScene extends Phaser.Scene {
     } else {
       this.row(1, `성 밖 노숙 — ${money}가 모자랄 때만. ${campHint(this.save)}, 하루가 지난다`, broke ? '노숙' : `${money}가 있다`, () => this.done(camp(this.save, Math.random)), { disabled: !broke });
     }
-    this.drawBodies(101);
+    // 의원이 없는 마을(할름 · 창고 마을): 여관에서 의원을 불러 혹을 뗀다.
+    const clinic = !!town.innClinic && isJoined(this.save, 'bart');
+    if (clinic) {
+      const lumps = this.save.members.bart.lumps;
+      this.row(2, `의원을 부른다 — 바르트의 혹 떼기 ${lumps}개 (뗀 혹은 시약으로 돌아온다)`, lumps ? this.price(lumps * lumpPrice(this.townId)) : '없음', () => this.done(removeLumps(this.save, this.townId)), { disabled: !lumps });
+    }
+    this.drawBodies(clinic ? 118 : 101);
   }
 
   /** 결과에 따라: 감고에게 쫓겨났으면 장면을 보고 지도로(장터 남쪽 둑), 아니면 그대로 */

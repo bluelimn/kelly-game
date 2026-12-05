@@ -456,11 +456,16 @@ export function repairStaff(save: SaveData, townId: string): Result {
   return OK;
 }
 
-/** 의원: 바르트의 혹을 뗀다(하나에 5돈). 뗀 혹은 시약으로 돌아온다. */
-export function removeLumps(save: SaveData): Result {
+/** 혹 하나를 떼는 값: 의원은 5돈, 의원이 없는 마을은 여관에서 의원을 부르는 값(innClinic — 이 마을 값) */
+export function lumpPrice(townId?: string): number {
+  return (townId && WORLD.towns[townId]?.innClinic) || ECONOMY.lumpRemoval;
+}
+
+/** 의원(또는 여관에서 부른 의원): 바르트의 혹을 뗀다. 뗀 혹은 시약으로 돌아온다. */
+export function removeLumps(save: SaveData, townId?: string): Result {
   const lumps = save.members.bart.lumps;
   if (!lumps) return fail('뗄 혹이 없다');
-  const r = pay(save, lumps * ECONOMY.lumpRemoval, `혹 ${lumps}개 떼기`);
+  const r = payIn(save, townId, lumps * lumpPrice(townId), `혹 ${lumps}개 떼기`);
   if (!r.ok) return r;
   save.members.bart.lumps = 0;
   const lost = supply(save, 'reagent', lumps);

@@ -37,6 +37,8 @@ export interface TownDef {
   prices?: Record<string, number>;
   /** barley = 값을 보리로 받는다(할름 — 돈은 쓰지 못한다) */
   currency?: 'barley';
+  /** 의원이 없는 마을: 여관에서 의원을 불러 바르트의 혹을 뗀다 — 혹 하나 값(이 마을 값, 할름은 보리 되) */
+  innClinic?: number;
   /** 이 배움(unlocks)이 있어야 열리는 시설(할름의 중개인 — 두 장의 계약서 뒤) */
   unlock?: Partial<Record<Facility, string>>;
   /** 자릿값(장터 — 칼 찬 사람은 하룻밤에 한 냥): 이 마을에서 하루를 넘길 때마다 낸다. 못 내면 감고가 내보낸다 */
