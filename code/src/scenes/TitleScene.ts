@@ -6,6 +6,7 @@ import { addButton } from '../ui/button';
 import { goJourney } from '../ui/journey';
 import { addText } from '../ui/text';
 import { fitCamera } from '../viewport';
+import { cycleFxLevel, FX_NAMES, fxLevel } from '../visual/settings';
 
 /** 타이틀: 원작 Title.png(노을 아래 켈리와 일행)를 변환한 배경 + 제목 + 이어하기·새로 시작·불러오기·전투 시험. */
 export class TitleScene extends Phaser.Scene {
@@ -67,6 +68,11 @@ export class TitleScene extends Phaser.Scene {
       sound.destroy();
       this.scene.restart();
     }, { width: 56, height: 14, size: 'small', highlight: !getSoundSettings().muted });
+    // 화면 효과: 켬(필터 + 입자) → 가볍게(입자 · 손맛만 — 태블릿이 느리면) → 끔(예전 화면)
+    addButton(this, GAME_WIDTH - 162, 10, FX_NAMES[fxLevel()], () => {
+      cycleFxLevel();
+      this.scene.restart();
+    }, { width: 80, height: 14, size: 'small', highlight: fxLevel() === 'full' });
   }
 
   private leave(next: () => void): void {

@@ -8,6 +8,7 @@
   "kelly_breach": {
     "owner": "kelly",
     "name": "폭파",
+    "cutin": true,
     "desc": "「돌파 칠호, 폭파.」 전선에서 배운 단 하나의 술법. 손바닥으로 열을 한꺼번에 터뜨려 적 전체를 친다(버팀 -2). 값은 몸 — HP −10%, 반동으로 쓰러져 차례를 두 번 건너뛰고 그동안 받는 피해 +20%.",
     "target": "allEnemies",
     "effect": { "type": "damage", "stat": "atk", "power": 2.0, "breakAny": 2, "selfStatus": { "status": "recoil", "rounds": 99, "value": 2 } },
@@ -73,6 +74,7 @@
   "kelly_blast": {
     "owner": "kelly",
     "name": "폭발",
+    "cutin": true,
     "desc": "손바닥으로 터뜨린다. 매우 강하지만 조준이 안 된다 — 7할 적, 2할 동료, 1할 허공. 버팀 -2.",
     "target": "none",
     "effect": { "type": "damage", "stat": "atk", "power": 3.2, "breakAny": 2, "scatter": [0.7, 0.2, 0.1] },
@@ -91,6 +93,7 @@
   "bart_powder": {
     "owner": "bart",
     "name": "화약",
+    "cutin": true,
     "desc": "적 전체에 화약을 뿌린다. 켈리가 치면 터진다.",
     "target": "allEnemies",
     "measure": true,
@@ -167,6 +170,7 @@
   "nika_raise": {
     "owner": "nika",
     "name": "판돈 올리기",
+    "cutin": true,
     "desc": "다음 저주·확률 술법 하나의 확률·기간이 두 배가 된다. 되돌아올 확률도 두 배.",
     "target": "self",
     "effect": { "type": "status", "status": "raised", "statusRounds": 99 }
@@ -329,6 +333,7 @@
   "rin_wall": {
     "owner": "rin",
     "name": "미리 빌리기 — 돌담",
+    "cutin": true,
     "desc": "흙에게 길게 인사한다(린은 두 차례 움직이지 못한다). 3라운드 뒤 돌담이 선다 — 출전 동료 받는 피해 절반(2R), 쇠틀에게 큰 피해. 청구 발밑(받는 피해 +20%, 오래 간다).",
     "target": "none",
     "elements": ["earth"],
@@ -362,6 +367,7 @@
   "gosh_wolf": {
     "owner": "gosh",
     "name": "늑대 되기",
+    "cutin": true,
     "desc": "3라운드 동안 늑대가 된다 — 공격 ×1.5, 속도 ×1.3. 말을 못 해 술법을 쓸 수 없지만 뚝새에게 쪼이지 않는다. 침식 +20(침식 80 이상이면 1R 늦게 풀린다).",
     "target": "self",
     "effect": { "type": "status", "status": "wolfForm", "statusRounds": 3 },
@@ -378,6 +384,7 @@
   "gosh_guest": {
     "owner": "gosh",
     "name": "숲의 손님",
+    "cutin": true,
     "desc": "숲의 호의 3단계부터. 고슈가 숲에 대고 길게 운다 — 돌려보냈던 짐승들이 손님으로 와서 적을 무작위로 세 번 친다(짐승▲). 침식 +25.",
     "target": "none",
     "effect": { "type": "damage", "stat": "atk", "power": 0.9, "randomHits": 3 },
@@ -447,6 +454,7 @@
   "yuan_arrows": {
     "owner": "yuan",
     "name": "천 개의 화살",
+    "cutin": true,
     "desc": "적 전체 술력 ×0.55. 오자 3할 — 천 개는 맞다, 바늘만 하다(적 전체 ×0.15, 버팀 1).",
     "target": "allEnemies",
     "effect": { "type": "damage", "stat": "mag", "power": 0.55 },
@@ -474,6 +482,7 @@
   "yuan_blade": {
     "owner": "yuan",
     "name": "대지를 가르는 칼",
+    "cutin": true,
     "desc": "적 전체 술력 ×1.1, 버팀 1. 오자 3할 — 발밑이 갈라진다(동료 전체 술력 ×0.4).",
     "target": "allEnemies",
     "effect": { "type": "damage", "stat": "mag", "power": 1.1, "breakAny": 1 },
@@ -501,6 +510,7 @@
   "kelly_cart": {
     "owner": "kelly",
     "name": "짐수레 뒤집기",
+    "cutin": true,
     "desc": "징발대 짐수레의 끌채를 쥐고 근력으로 뒤집어 뒤를 막는다 — 2라운드 동안 수레를 노린 공격이 막히고 적 전체 버팀 -1. 끌채가 손 모양대로 그을린다(방앗간 — 이 전투에서만).",
     "target": "none",
     "effect": { "type": "barricade", "status": "barricade", "statusRounds": 2, "breakAny": 1 },

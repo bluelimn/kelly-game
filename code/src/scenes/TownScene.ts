@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { GAME_DATA } from '../battle/data';
-import { COLORS, GAME_WIDTH } from '../config';
+import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import {
   acceptQuest,
   BARLEY,
@@ -47,16 +47,24 @@ import {
   GRANARY,
   turnIn,
   work,
+  approachFolk,
+  FOLK_WAYS,
+  folkPrice,
+  folkState,
+  folkWayCheck,
+  sniff,
+  sniffCheck,
+  type FolkWay,
   type Result,
 } from '../game/journey';
 import { hpOf, inFront, isJoined, joinedIds, loadSave, maxHpOf, MAX_FRONT, memberSprite, resourceMax, resourceOf, storeSave, townWalkers, walkSprite, type SaveData } from '../game/progress';
-import { WORLD, type Facility } from '../game/world';
-import { takeScene } from '../game/story';
+import { WORLD, type Facility, type FolkDef } from '../game/world';
+import { campfireLabel, campfireReady, takeCampfire, takeScene } from '../game/story';
 import { arriveEffects, interludeKey } from '../game/chapter';
 import { playBgm, playSfx } from '../audio';
 import { addButton } from '../ui/button';
 import { playLines } from '../ui/dialogue';
-import { josa } from '../ui/josa';
+import { halPun, josa } from '../ui/josa';
 import { bannedText, fitText, statText } from '../ui/gear';
 import { drawJourneyBar, drawJourneyNav } from '../ui/journey';
 import { playFlail } from '../ui/flail';
@@ -64,6 +72,9 @@ import { playLaundry } from '../ui/laundry';
 import { addPanel } from '../ui/panel';
 import { addText } from '../ui/text';
 import { fitCamera } from '../viewport';
+import { townBgm } from '../game/bgm';
+import { MOODS, streetAmbience } from '../visual/ambience';
+import { addParticles, addVignette, applyBackdrop } from '../visual/fx';
 
 const FACILITY_NAMES: Record<Facility, string> = {
   shop: '잡화점 · 시장',
@@ -79,6 +90,7 @@ const FACILITY_NAMES: Record<Facility, string> = {
   broker: '중개인',
   stall: '장날 좌판',
   granary: '곡물청 창고',
+  square: '광장 — 마을 사람들',
 };
 
 const SLOT_NAMES = { weapon: '무기', armor: '옷', accessory: '장신구' } as const;
@@ -98,6 +110,7 @@ const SIGN_NAMES: Record<Facility, string> = {
   broker: '중개인',
   stall: '좌판',
   granary: '창고',
+  square: '광장',
 };
 const SIGN_COLOR = '#f2e4c4';
 
@@ -184,7 +197,7 @@ export class TownScene extends Phaser.Scene {
     this.save.journey.lastTown = town.node;
     storeSave(this.save);
     this.cameras.main.fadeIn(200, 0, 0, 0);
-    playBgm('town');
+    playBgm(townBgm(this.townId));
 
     this.buildStreet();
     const st = town.street;
@@ -193,6 +206,11 @@ export class TownScene extends Phaser.Scene {
     this.buildWalkers();
     this.scroll = this.scrollFor(this.leaderX);
     this.streetRoot.x = -Math.round(this.scroll);
+    // 거리 분위기(설계서 20.2): 원근 흐림 · 입자 · 비 · 가장자리 어둡게 — 위 띠 · 시설 창 아래에
+    const amb = streetAmbience(this.townId);
+    applyBackdrop(this, this.streetRoot.list[0] as Phaser.GameObjects.Image, amb);
+    addParticles(this, amb.particles, { x: 0, y: 32, w: GAME_WIDTH, h: GAME_HEIGHT - 58 }, 0, this.save.journey.weather === 'rain');
+    addVignette(this, { x: 0, y: 0, w: GAME_WIDTH, h: GAME_HEIGHT }, MOODS[amb.mood].vignette * 0.8, 0);
 
     this.add.rectangle(0, 0, GAME_WIDTH, 32, 0x0d0f1a, 0.7).setOrigin(0);
     addText(this, 10, 4, town.name, { color: COLORS.accent, bold: true });
@@ -255,7 +273,9 @@ export class TownScene extends Phaser.Scene {
   }
 
   private doorX(f: Facility): number {
-    return WORLD.towns[this.townId].street.doors[f] ?? WORLD.towns[this.townId].street.gate;
+    const st = WORLD.towns[this.townId].street;
+    if (f === 'square') return st.gate + 44;
+    return st.doors[f] ?? st.gate;
   }
 
   private scrollFor(x: number): number {
@@ -273,7 +293,8 @@ export class TownScene extends Phaser.Scene {
     const ground = this.add.zone(0, STREET.top, st.width, STREET.bottom - STREET.top).setOrigin(0).setInteractive();
     ground.on('pointerup', (p: Phaser.Input.Pointer) => this.tapStreet(p.worldX + this.scroll));
     R.add(ground);
-    for (const f of this.facilities()) {
+    // 광장은 문이 없다(대문 앞) — 위의 「광장」 단추 · 바로 가기로 들어간다.
+    for (const f of this.facilities().filter((x) => x !== 'square')) {
       const x = this.doorX(f);
       const zone = this.add.zone(x, STREET.doorZoneY, 96, 112).setInteractive({ useHandCursor: true });
       zone.on('pointerup', () => this.walkTo(x, f));
@@ -428,6 +449,7 @@ export class TownScene extends Phaser.Scene {
       L.add(this.add.rectangle(0, 240, GAME_WIDTH, 11, 0x0d0f1a, 0.6).setOrigin(0));
       L.add(addText(this, 8, 241, '가고 싶은 곳을 누르면 걸어간다 · 가게 문 앞에 닿으면 들어간다 · ←→ 걷기 · ↑ 들어가기', { size: 'tiny', color: COLORS.silver }));
       L.add(addButton(this, GAME_WIDTH - 42, 44, '바로 가기 ▤', () => ((this.mode = 'quick'), this.redraw()), { width: 74, height: 16, size: 'small' }));
+      if (this.facilities().includes('square')) L.add(addButton(this, GAME_WIDTH - 112, 44, '광장', () => this.open('square'), { width: 60, height: 16, size: 'small' }));
       if (this.note) L.add(addText(this, 10, 36, this.note, { size: 'small', color: COLORS.accent }).setWordWrapWidth(380, true));
       return;
     }
@@ -489,6 +511,9 @@ export class TownScene extends Phaser.Scene {
         break;
       case 'granary':
         this.drawGranary();
+        break;
+      case 'square':
+        this.drawSquare();
         break;
     }
     if (this.note) L.add(addText(this, 116, 226, this.note, { size: 'small', color: COLORS.accent }).setWordWrapWidth(352, true));
@@ -655,7 +680,75 @@ export class TownScene extends Phaser.Scene {
       const lumps = this.save.members.bart.lumps;
       this.row(2, `의원을 부른다 — 바르트의 혹 떼기 ${lumps}개 (뗀 혹은 시약으로 돌아온다)`, lumps ? this.price(lumps * lumpPrice(this.townId)) : '없음', () => this.done(removeLumps(this.save, this.townId)), { disabled: !lumps });
     }
-    this.drawBodies(clinic ? 118 : 101);
+    // 잔 날 밤: 들을 수 있는 모닥불 이야기(설계서 20.8)
+    let rows = clinic ? 3 : 2;
+    const fire = campfireReady(this.save);
+    if (fire) this.row(rows++, campfireLabel(fire), '듣기', () => void this.listenFire(fire.id));
+    this.drawBodies(67 + rows * 17);
+  }
+
+  /** 모닥불 이야기를 듣는다(한 번만). */
+  private async listenFire(id: string): Promise<void> {
+    if (this.talking) return;
+    const lines = takeCampfire(this.save, id);
+    if (!lines) return;
+    storeSave(this.save);
+    this.talking = true;
+    await playLines(this, lines, this.save);
+    this.talking = false;
+    this.redraw();
+  }
+
+  /** 광장(설계서 20.7): 마을 사람 둘 — 동료의 방법(계약 · 확률 · 힘 · 인사)으로 물건을 얻는다. 고슈는 숨은 물건을 찾는다. */
+  private drawSquare(): void {
+    const town = WORLD.towns[this.townId];
+    this.title(this.facilityName('square'), '물건은 한 사람에 한 번');
+    (town.folk ?? []).forEach((f, i) => {
+      const y = 60 + i * 66;
+      const state = folkState(this.save, this.townId, f.id);
+      const has = Object.entries(f.items)
+        .map(([id, n]) => `${GAME_DATA.items[id].name}${n > 1 ? ` ${n}` : ''}`)
+        .join(' · ');
+      const tag = state === 'got' ? '받았다' : state === 'refused' ? '오늘은 퇴짜' : `가진 것: ${has}`;
+      this.layer.add(addText(this, 116, y, f.name, { size: 'small', color: COLORS.accent, bold: true }));
+      this.layer.add(addText(this, 466, y, tag, { size: 'small', color: state === 'open' ? COLORS.silver : COLORS.dim, originX: 1 }));
+      this.layer.add(addText(this, 116, y + 13, `「${f.line}」`, { size: 'tiny', color: COLORS.silver }).setWordWrapWidth(352, true));
+      const ways = (Object.keys(FOLK_WAYS) as FolkWay[]).filter((w) => isJoined(this.save, FOLK_WAYS[w].member));
+      ways.forEach((w, k) => {
+        const check = folkWayCheck(this.save, this.townId, f.id, w);
+        this.layer.add(
+          addButton(this, 160 + k * 88, y + 44, this.wayLabel(f, w), () => this.done(approachFolk(this.save, this.townId, f.id, w, Math.random)), {
+            width: 84,
+            height: 16,
+            size: 'tiny',
+            disabled: !check.ok,
+            onDisabledTap: () => this.done(check),
+          }),
+        );
+      });
+    });
+    if (town.hidden && isJoined(this.save, 'gosh')) {
+      const check = sniffCheck(this.save, this.townId);
+      const found = this.save.journey.folk.sniffed.includes(this.townId);
+      this.row(0, '고슈 · 냄새 맡기 — 마을 어딘가에 숨은 것', found ? '찾았다' : '맡는다', () => this.done(sniff(this.save, this.townId)), {
+        y0: 200,
+        disabled: !check.ok,
+      });
+    }
+  }
+
+  private wayLabel(f: FolkDef, w: FolkWay): string {
+    const who = GAME_DATA.characters[FOLK_WAYS[w].member].name;
+    switch (w) {
+      case 'contract':
+        return `${who} · 계약 ${this.price(folkPrice(this.save, this.townId, f))}`;
+      case 'odds':
+        return `${who} · ${halPun(f.odds)}`;
+      case 'strength':
+        return `${who} · 힘 Lv${f.strength}`;
+      case 'greet':
+        return `${who} · 인사`;
+    }
   }
 
   /** 결과에 따라: 감고에게 쫓겨났으면 장면을 보고 지도로(장터 남쪽 둑), 아니면 그대로 */

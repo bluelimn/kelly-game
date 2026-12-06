@@ -107,6 +107,12 @@ export interface JourneyState {
   carts: number | null;
   /** 장날 좌판을 마지막으로 편 날 — 하루 한 번 */
   stallDay: number;
+  /** 적 도감: 적 id → 만난 수 · 쓰러뜨린 수(설계서 20.6) */
+  bestiary: Record<string, { seen: number; defeated: number }>;
+  /** 광장(설계서 20.7): 물건을 받은 마을 사람 · 오늘 퇴짜 놓은 사람(id → 날) · 린이 인사한 사람 · 고슈가 찾은 마을 */
+  folk: { got: string[]; refused: Record<string, number>; greeted: string[]; sniffed: string[] };
+  /** 야영하거나 여관에서 잔 날 — 그날 모닥불 이야기를 들을 수 있다(설계서 20.8) */
+  fireDay: number;
 }
 
 export interface SaveData {
@@ -236,6 +242,9 @@ function newJourney(): JourneyState {
     lost: [],
     carts: null,
     stallDay: 0,
+    bestiary: {},
+    folk: { got: [], refused: {}, greeted: [], sniffed: [] },
+    fireDay: 0,
   };
 }
 
@@ -496,6 +505,18 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
     lost: strings(j.lost).slice(-12),
     carts: j.carts === null || j.carts === undefined ? null : Math.max(0, Math.floor(num(j.carts))),
     stallDay: Math.max(0, Math.floor(num(j.stallDay))),
+    bestiary: Object.fromEntries(
+      Object.entries((j.bestiary ?? {}) as Record<string, { seen?: unknown; defeated?: unknown }>)
+        .filter(([id]) => id in data.enemies)
+        .map(([id, b]) => [id, { seen: Math.max(0, Math.floor(num(b?.seen))), defeated: Math.max(0, Math.floor(num(b?.defeated))) }]),
+    ),
+    folk: {
+      got: strings(j.folk?.got),
+      refused: counts(j.folk?.refused),
+      greeted: strings(j.folk?.greeted),
+      sniffed: strings(j.folk?.sniffed),
+    },
+    fireDay: Math.max(0, Math.floor(num(j.fireDay))),
   });
   if (!save.journey.joined.includes('kelly')) save.journey.joined.unshift('kelly');
   // 막간이 생기기 전의 저장본: 이미 지나간 막간은 본 것으로 친다(뒤늦게 엉뚱한 때 나오지 않게).

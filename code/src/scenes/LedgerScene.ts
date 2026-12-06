@@ -101,6 +101,15 @@ export class LedgerScene extends Phaser.Scene {
     });
 
     addButton(this, 50, 258, '돌아가기', () => this.scene.start(this.back.scene, this.back.data), { width: 80, height: 18 });
+    // 적 도감(설계서 20.6): 만난 적만
+    const met = Object.keys(GAME_DATA.enemies).filter((id) => j.bestiary[id]?.seen);
+    addButton(this, 150, 258, `도감 ${met.length}/${Object.keys(GAME_DATA.enemies).length}`, () => this.showBestiary(0, met[0]), {
+      width: 84,
+      height: 16,
+      size: 'small',
+      disabled: !met.length,
+      onDisabledTap: () => undefined,
+    });
     // 막간(국가 이야기): 본 것만 다시 본다
     const seenInterludes = WORLD.chapters.interludes.filter((it) => j.seen.includes(`interlude.${it.id}`));
     addButton(this, 430, 258, `막간 ${seenInterludes.length}`, () => this.showInterludes(), {
@@ -114,6 +123,73 @@ export class LedgerScene extends Phaser.Scene {
       addText(this, 300, 258, `${this.page + 1}/${pages}`, { size: 'small', color: COLORS.dim, originX: 0.5, originY: 0.5 });
       addButton(this, 260, 258, '◀ 최근', () => this.turn(-1, pages), { width: 52, height: 16, size: 'small', disabled: this.page === 0 });
       addButton(this, 340, 258, '이전 ▶', () => this.turn(1, pages), { width: 52, height: 16, size: 'small', disabled: this.page >= pages - 1 });
+    }
+  }
+
+  private bestiaryRoot: Phaser.GameObjects.Container | null = null;
+
+  /**
+   * 적 도감: 왼쪽에 만난 적(12마리씩), 오른쪽에 고른 적. 쓰러뜨린 적은 능력치(Lv1) · 버팀 · 특기 · 전리품 · 강한 동료까지.
+   */
+  private showBestiary(page: number, selected?: string): void {
+    this.bestiaryRoot?.destroy();
+    const save = loadSave();
+    const book = save.journey.bestiary;
+    const met = Object.keys(GAME_DATA.enemies).filter((id) => book[id]?.seen);
+    const per = 12;
+    const pages = Math.max(1, Math.ceil(met.length / per));
+    const root = this.add.container(0, 0).setDepth(900);
+    this.bestiaryRoot = root;
+    root.add(this.add.rectangle(0, 0, GAME_WIDTH, 270, 0x000000, 0.6).setOrigin(0).setInteractive());
+    root.add(addPanel(this, 8, 22, 464, 228, 0.97));
+    root.add(addText(this, 16, 26, `적 도감 — 만난 적 ${met.length} · 쓰러뜨린 적 ${met.filter((id) => book[id].defeated).length}`, { color: COLORS.accent }));
+    met.slice(page * per, (page + 1) * per).forEach((id, i) => {
+      const d = GAME_DATA.enemies[id];
+      root.add(
+        addButton(this, 90, 52 + i * 15, `${d.boss ? '★' : ''}${d.name}`, () => this.showBestiary(page, id), {
+          width: 150,
+          height: 14,
+          size: 'tiny',
+          align: 'left',
+          right: book[id].defeated ? `${book[id].defeated}` : '-',
+          highlight: id === selected,
+        }),
+      );
+    });
+    if (pages > 1) {
+      root.add(addButton(this, 50, 236, '◀', () => this.showBestiary(page - 1), { width: 30, height: 14, size: 'small', disabled: page === 0 }));
+      root.add(addText(this, 90, 236, `${page + 1}/${pages}`, { size: 'small', color: COLORS.dim, originX: 0.5, originY: 0.5 }));
+      root.add(addButton(this, 130, 236, '▶', () => this.showBestiary(page + 1), { width: 30, height: 14, size: 'small', disabled: page >= pages - 1 }));
+    }
+    root.add(addButton(this, 430, 236, '닫기', () => (root.destroy(), (this.bestiaryRoot = null)), { width: 60, height: 16, size: 'small' }));
+    if (!selected || !book[selected]) return;
+
+    const d = GAME_DATA.enemies[selected];
+    const b = book[selected];
+    const kind = GAME_DATA.kinds[d.kind];
+    if (this.textures.exists(d.sprite)) root.add(this.add.sprite(214, 120, d.sprite, 0).setOrigin(0.5, 1));
+    root.add(addText(this, 270, 48, `${d.boss ? '★ ' : ''}${d.name}`, { color: COLORS.accent, bold: true }));
+    root.add(addText(this, 270, 64, `${kind?.name ?? d.kind} — ${kind?.desc ?? ''} · 만남 ${b.seen} · 쓰러뜨림 ${b.defeated}`, { size: 'small', color: COLORS.silver }).setWordWrapWidth(196, true));
+    const lines: Array<[string, string]> = [];
+    if (b.defeated) {
+      lines.push(['능력(Lv1)', `HP ${d.hp} · 공격 ${d.atk} · 방어 ${d.def} · 속도 ${d.spd}`]);
+      lines.push(['버팀', d.stopOnBreak ? `${d.break} — HP 없이 버팀만, 다 빠지면 멈춘다` : `${d.break}`]);
+      const acts = (d.actions ?? []).map((a) => a.name).filter((n, i, all) => n && all.indexOf(n) === i);
+      if (acts.length) lines.push(['특기', acts.join(' · ')]);
+      const loot = [d.loot?.food ? `식량 ${d.loot.food}` : '', ...Object.keys(d.loot?.items ?? {}).map((it) => GAME_DATA.items[it]?.name ?? it)].filter((s) => s);
+      if (loot.length) lines.push(['전리품', loot.join(' · ')]);
+    } else lines.push(['', '쓰러뜨리면 능력 · 특기 · 전리품이 적힌다']);
+    // 강한 동료(종류 상성 — 편성 화면의 ▲와 같다). 만난 동료만.
+    const strong = joinedIds(save).filter((id) => GAME_DATA.characters[id].strongVs.includes(d.kind));
+    const weak = joinedIds(save).filter((id) => GAME_DATA.characters[id].weakVs.includes(d.kind));
+    lines.push(['▲ 강한 동료', strong.map((id) => GAME_DATA.characters[id].name).join(' · ') || '없음']);
+    if (weak.length) lines.push(['▼ 약한 동료', weak.map((id) => GAME_DATA.characters[id].name).join(' · ')]);
+    let y = 134;
+    for (const [k, v] of lines) {
+      if (k) root.add(addText(this, 180, y, k, { size: 'small', color: k.startsWith('▼') ? COLORS.bad : k.startsWith('▲') ? COLORS.good : COLORS.dim }));
+      const t = addText(this, k ? 248 : 180, y, v, { size: 'small' }).setWordWrapWidth(k ? 218 : 286, true);
+      root.add(t);
+      y += Math.max(13, Math.ceil(t.height) + 2);
     }
   }
 

@@ -9,7 +9,24 @@ import townsJson from '../../../data/towns.json';
  * 할름(드란): field = 계단밭 일(하루 일하고 보리) · flail = 잉가네 마당(도리깨 탈곡 미니게임) · broker = 타르실 중개인(돈 → 보리).
  * 로엔 북부: stall = 장날 좌판(동료를 앉혀 하루 번다) · granary = 곡물청 창고(남은 보리 → 돈).
  */
-export type Facility = 'shop' | 'smith' | 'clinic' | 'inn' | 'board' | 'gamble' | 'craft' | 'laundry' | 'field' | 'flail' | 'broker' | 'stall' | 'granary';
+export type Facility = 'shop' | 'smith' | 'clinic' | 'inn' | 'board' | 'gamble' | 'craft' | 'laundry' | 'field' | 'flail' | 'broker' | 'stall' | 'granary' | 'square';
+
+/** 광장의 마을 사람 — 물건 하나를 갖고 있다(한 번만). 동료의 방법(계약 · 확률 · 힘 · 인사)으로 얻는다 */
+export interface FolkDef {
+  id: string;
+  name: string;
+  /** 처음 보면 하는 말 */
+  line: string;
+  items: Record<string, number>;
+  /** 오벨의 계약 값(이 마을 값 — 할름은 보리 되) */
+  price: number;
+  /** 니카의 확률(0~1) */
+  odds: number;
+  /** 켈리의 힘 겨루기 — 이 Lv 이상이면 이긴다 */
+  strength: number;
+  /** 린이 인사하면 듣는 귀띔 */
+  hint: string;
+}
 
 export interface TownDef {
   name: string;
@@ -39,6 +56,12 @@ export interface TownDef {
   currency?: 'barley';
   /** 의원이 없는 마을: 여관에서 의원을 불러 바르트의 혹을 뗀다 — 혹 하나 값(이 마을 값, 할름은 보리 되) */
   innClinic?: number;
+  /** 마을 곡(없으면 town) — 작은 마을은 village */
+  bgm?: string;
+  /** 광장의 마을 사람(설계서 20.7) */
+  folk?: FolkDef[];
+  /** 고슈가 냄새로 찾는 숨은 물건(마을마다 하나) */
+  hidden?: { items: Record<string, number>; note: string };
   /** 이 배움(unlocks)이 있어야 열리는 시설(할름의 중개인 — 두 장의 계약서 뒤) */
   unlock?: Partial<Record<Facility, string>>;
   /** 자릿값(장터 — 칼 찬 사람은 하룻밤에 한 냥): 이 마을에서 하루를 넘길 때마다 낸다. 못 내면 감고가 내보낸다 */

@@ -6,9 +6,14 @@
     "street": { "bg": "street.tarsil", "width": 1000, "gate": 34, "doors": { "shop": 150, "smith": 268, "clinic": 386, "inn": 508, "board": 632, "gamble": 756, "craft": 880 } },
     "node": "tarsil",
     "innPrice": 30,
-    "facilities": ["shop", "smith", "clinic", "inn", "board", "gamble", "craft"],
+    "facilities": ["shop", "smith", "clinic", "inn", "board", "gamble", "craft", "square"],
     "shop": ["food", "potion", "delayPill", "contract", "reagent", "offering"],
-    "smith": ["dagger", "ironClub", "shortStaff", "quilt", "leatherVest", "rainCloak", "boneNecklace", "beadBracelet", "luckyDice", "sealRing"]
+    "smith": ["dagger", "ironClub", "shortStaff", "quilt", "leatherVest", "rainCloak", "boneNecklace", "beadBracelet", "luckyDice", "sealRing"],
+    "folk": [
+      {"id": "dock_elder", "name": "부두 짐꾼 노인", "line": "젊었을 땐 자루 둘을 한 번에 졌지. 지금은 이 깃털이나 만지작거리네.", "items": {"egretPlume": 1}, "price": 60, "odds": 0.45, "strength": 7, "hint": "부두 창고 추심대는 넷이 함께 다녀요 — 하나가 무너지면 셋이 흔들리고요."},
+      {"id": "washer_kid", "name": "세탁집 아이", "line": "누나, 그 막대기 진짜 쇠야? 한 번만 들어 봐도 돼?", "items": {"potion": 2}, "price": 14, "odds": 0.6, "strength": 5, "hint": "로엔 가는 큰길엔 들개가 많대요. 고기 냄새 나는 건 감춰요."}
+    ],
+    "hidden": {"items": {"delayPill": 1}, "note": "도박장 뒤 하수구 쇠창살 사이에 떨어진 주머니"}
   },
   "roen": {
     "name": "로엔 마을",
@@ -18,9 +23,14 @@
     "node": "roen",
     "innPrice": 25,
     "prices": { "food": 4 },
-    "facilities": ["shop", "smith", "clinic", "inn", "board", "craft"],
+    "facilities": ["shop", "smith", "clinic", "inn", "board", "craft", "square"],
     "shop": ["food", "potion", "reagent", "offering", "contract"],
-    "smith": ["sickle", "workCoat", "wheatKnot", "brassWeight"]
+    "smith": ["sickle", "workCoat", "wheatKnot", "brassWeight"],
+    "folk": [
+      {"id": "miller_wife", "name": "방앗간 안주인", "line": "쥐만 아니면 우리 집 가루가 이 고을에서 제일이에요.", "items": {"shellTally": 1}, "price": 70, "odds": 0.4, "strength": 8, "hint": "곡물 창고 추심대장은 오른손을 아껴요. 왼쪽으로 돌아요."},
+      {"id": "carter", "name": "짐수레꾼", "line": "바퀴가 빠지면 사람도 빠지는 법이지.", "items": {"contract": 2}, "price": 18, "odds": 0.55, "strength": 7, "hint": "남쪽 진창길은 비 오면 사흘은 질척여요."}
+    ],
+    "hidden": {"items": {"potion": 2}, "note": "곡물 창고 처마 밑에 걸린 바구니"}
   },
   "sylvain": {
     "name": "실베인 마을",
@@ -29,11 +39,17 @@
     "street": { "bg": "street.sylvain", "width": 880, "gate": 34, "doors": { "board": 150, "shop": 264, "clinic": 380, "smith": 494, "craft": 608, "inn": 728 } },
     "node": "sylvain",
     "innPrice": 20,
-    "facilities": ["shop", "smith", "clinic", "inn", "board", "craft"],
+    "bgm": "village",
+    "facilities": ["shop", "smith", "clinic", "inn", "board", "craft", "square"],
     "shop": ["food", "potion", "offering", "reagent", "contract"],
     "smith": ["alderStaff", "sedgeCape", "egretPlume"],
     "smithName": "숲 공방",
-    "smithRepair": false
+    "smithRepair": false,
+    "folk": [
+      {"id": "keeper_child", "name": "숲지기의 아이", "line": "고슈 아저씨는 늑대 말을 알아요? 나도 배우고 싶어요.", "items": {"netNeedle": 1}, "price": 70, "odds": 0.45, "strength": 10, "hint": "늑대 능선 우두머리는 무리가 흩어지면 물러나요."},
+      {"id": "herbalist", "name": "약초 할멈", "line": "늪 약초는 끓이면 쓰고, 날로 씹으면 더 쓰지.", "items": {"potion": 2, "herb": 2}, "price": 20, "odds": 0.6, "strength": 9, "hint": "하렐 가도 피란민은 밤에 움직여. 낮엔 약탈대가 길을 쥐고 있고."}
+    ],
+    "hidden": {"items": {"fang": 2}, "note": "늪가 진흙에 반쯤 묻힌 짐승 이빨"}
   },
   "soare": {
     "name": "소아레",
@@ -42,13 +58,19 @@
     "street": { "bg": "street.soare", "width": 880, "gate": 34, "doors": { "board": 150, "shop": 268, "laundry": 386, "smith": 508, "inn": 632 } },
     "node": "soare",
     "innPrice": 20,
+    "bgm": "village",
     "innClinic": 5,
-    "facilities": ["shop", "smith", "laundry", "board", "inn"],
+    "facilities": ["shop", "smith", "laundry", "board", "inn", "square"],
     "shop": ["food", "potion", "offering", "reagent", "contract"],
     "smith": ["ironHarpoon", "reciterPole", "birdQuilt", "otterVest", "shellTally", "netNeedle"],
     "smithName": "소아레 공방",
     "repairPrice": 30,
-    "names": { "board": "마을의 청", "inn": "오나네" }
+    "names": { "board": "마을의 청", "inn": "오나네" },
+    "folk": [
+      {"id": "ferryman", "name": "뱃사공", "line": "물이 사람을 실어 주는 게 아니야. 사람이 물을 빌리는 거지.", "items": {"ingaKnot": 1}, "price": 90, "odds": 0.4, "strength": 13, "hint": "모라 늪엔 징발대가 저울 수레를 끌고 와. 수레부터 멈춰."},
+      {"id": "washerwoman", "name": "빨래터 아낙", "line": "켈리 아가씨, 이번엔 살살 두드려요. 살살.", "items": {"delayPill": 2}, "price": 24, "odds": 0.55, "strength": 12, "hint": "윗늪 사람들은 외는 이 말이면 다 들어줘요."}
+    ],
+    "hidden": {"items": {"potion": 1, "herb": 2}, "note": "장대 집 기둥 사이에 걸린 망태"}
   },
   "upper": {
     "name": "윗늪",
@@ -57,10 +79,16 @@
     "street": { "bg": "street.upper", "width": 640, "gate": 34, "doors": { "shop": 220, "inn": 420 } },
     "node": "upper_swamp",
     "innPrice": 20,
+    "bgm": "village",
     "innClinic": 5,
-    "facilities": ["shop", "inn"],
+    "facilities": ["shop", "inn", "square"],
     "shop": ["food", "potion", "reagent", "offering"],
-    "names": { "shop": "광주리", "inn": "외는 이의 마루" }
+    "names": { "shop": "광주리", "inn": "외는 이의 마루" },
+    "folk": [
+      {"id": "basket_seller", "name": "광주리 장수", "line": "광주리는 비어 있을 때가 제일 가볍지. 사람도 그래.", "items": {"talismanPouch": 1}, "price": 85, "odds": 0.4, "strength": 14, "hint": "잿빛 개울 물은 마시지 마. 대답을 안 하거든."},
+      {"id": "reciter_pupil", "name": "외는 이의 제자", "line": "스승님은 다 외시는데, 저는 아직 반밖에 못 외워요.", "items": {"contract": 2}, "price": 18, "odds": 0.6, "strength": 13, "hint": "옛 돌산 구덩이 들보는 셋째 것이 제일 약해요."}
+    ],
+    "hidden": {"items": {"offering": 3}, "note": "외는 이의 마루 밑에 누가 놓고 간 조가비 꾸러미"}
   },
 
   "harlm": {
@@ -70,16 +98,22 @@
     "street": { "bg": "street.harlm", "width": 1060, "gate": 34, "doors": { "shop": 150, "smith": 278, "board": 406, "inn": 534, "flail": 662, "field": 790, "broker": 918 } },
     "node": "harlm",
     "innPrice": 2,
+    "bgm": "village",
     "innClinic": 1,
     "currency": "barley",
     "prices": { "food": 1, "potion": 2 },
-    "facilities": ["shop", "smith", "board", "inn", "flail", "field", "broker"],
+    "facilities": ["shop", "smith", "board", "inn", "flail", "field", "broker", "square"],
     "unlock": { "broker": "broker" },
     "shop": ["food", "potion", "paper", "reagent", "offering", "contract"],
     "smith": ["dranSpear", "inkBrush", "furMantle", "talismanPouch", "ingaKnot"],
     "smithName": "드란 무구간",
     "repairPrice": 5,
-    "names": { "shop": "할름 장", "board": "망루 아래 청", "inn": "잉가네", "flail": "잉가네 마당", "field": "계단밭 일", "broker": "타르실 중개인" }
+    "names": { "shop": "할름 장", "board": "망루 아래 청", "inn": "잉가네", "flail": "잉가네 마당", "field": "계단밭 일", "broker": "타르실 중개인" },
+    "folk": [
+      {"id": "terrace_kid", "name": "계단밭 아이", "line": "누나 막대기로 도리깨질하면 보리가 날아가요?", "items": {"strawHat": 1}, "price": 15, "odds": 0.45, "strength": 17, "hint": "굽이 아래 탈영병들은 밤에만 내려와요. 해 지기 전에 지나가요."},
+      {"id": "smithy_hand", "name": "무구간 일꾼", "line": "드란 쇠는 무겁지만 거짓말은 안 해.", "items": {"potion": 3}, "price": 4, "odds": 0.55, "strength": 18, "hint": "틈의 남색 코트는 자기 쇠뇌 소리를 들어야 움직여."}
+    ],
+    "hidden": {"items": {"paper": 3}, "note": "잉가네 헛간 들보 위 기름종이 뭉치"}
   },
 
   "roen_edge": {
@@ -89,10 +123,16 @@
     "street": { "bg": "street.roen_edge", "width": 640, "gate": 34, "doors": { "shop": 180, "inn": 330, "granary": 480 } },
     "node": "roen_edge",
     "innPrice": 20,
+    "bgm": "village",
     "innClinic": 5,
-    "facilities": ["shop", "inn", "granary"],
+    "facilities": ["shop", "inn", "granary", "square"],
     "shop": ["food", "potion", "reagent", "offering", "paper", "contract"],
-    "names": { "shop": "들머리 잡화", "inn": "수레꾼 쉼터", "granary": "곡물청 창고" }
+    "names": { "shop": "들머리 잡화", "inn": "수레꾼 쉼터", "granary": "곡물청 창고" },
+    "folk": [
+      {"id": "carter_son", "name": "수레꾼 아들", "line": "아버지 수레엔 서른째 번호가 붙어 있어요.", "items": {"furMantle": 1}, "price": 130, "odds": 0.4, "strength": 20, "hint": "둑길에선 기병이 수레 뒤쪽부터 노려요."},
+      {"id": "field_wife", "name": "밀밭 아낙", "line": "남쪽에서 밭이 탔대요. 눌린 원은 바람 탓이고요.", "items": {"potion": 2, "delayPill": 1}, "price": 28, "odds": 0.55, "strength": 19, "hint": "방앗간 다리는 셋째 수레가 지날 때 가장 흔들려요."}
+    ],
+    "hidden": {"items": {"food": 4}, "note": "곡물청 창고 뒤에 떨어진 보리떡 자루"}
   },
 
   "market": {
@@ -105,9 +145,14 @@
     "innClinic": 5,
     "nightFee": 10,
     "nightFeeAfter": "market_wall",
-    "facilities": ["shop", "stall", "inn"],
+    "facilities": ["shop", "stall", "inn", "square"],
     "shop": ["food", "potion", "reagent", "offering", "paper", "contract", "dranSpear", "inkBrush", "furMantle", "talismanPouch", "ingaKnot"],
-    "names": { "shop": "장터 좌판 거리", "stall": "장날 좌판", "inn": "장터 여관" }
+    "names": { "shop": "장터 좌판 거리", "stall": "장날 좌판", "inn": "장터 여관" },
+    "folk": [
+      {"id": "fortune_teller", "name": "장터 점쟁이", "line": "손금은 안 봐. 손등을 보지.", "items": {"ledgerCord": 1}, "price": 170, "odds": 0.35, "strength": 22, "hint": "벽의 종이는 셋이야. 한 장은 이름이 아니라 값이지."},
+      {"id": "bean_seller", "name": "콩 장수", "line": "볶은 콩 한 줌이면 하루는 버텨요.", "items": {"potion": 2}, "price": 16, "odds": 0.6, "strength": 21, "hint": "남쪽 창고 여관 뒷골목은 밤에 개 짖는 소리가 나요."}
+    ],
+    "hidden": {"items": {"delayPill": 2}, "note": "부서진 좌판 밑으로 굴러 들어간 약 꾸러미"}
   },
 
   "depot": {
@@ -118,10 +163,15 @@
     "node": "depot",
     "innPrice": 25,
     "innClinic": 5,
-    "facilities": ["shop", "smith", "inn", "board", "granary"],
+    "facilities": ["shop", "smith", "inn", "board", "granary", "square"],
     "shop": ["food", "potion", "reagent", "offering", "paper", "contract"],
     "smith": ["grainBar", "ledgerCord", "convoyVest", "strawHat"],
     "smithName": "창고 대장간",
-    "names": { "shop": "창고 앞 잡화", "smith": "창고 대장간", "inn": "창고 여관", "board": "곡물청 청", "granary": "곡물청 창고" }
+    "names": { "shop": "창고 앞 잡화", "smith": "창고 대장간", "inn": "창고 여관", "board": "곡물청 청", "granary": "곡물청 창고" },
+    "folk": [
+      {"id": "granary_clerk", "name": "곡물청 서기", "line": "장부에 없는 사람은 없는 사람입니다. …당신들은 있군요.", "items": {"contract": 3}, "price": 28, "odds": 0.45, "strength": 21, "hint": "하렌 쪽 들길엔 값표 사본을 든 사람이 늘었어요."},
+      {"id": "porter", "name": "창고 인부", "line": "자루는 허리가 아니라 다리로 드는 거요.", "items": {"convoyVest": 1}, "price": 150, "odds": 0.4, "strength": 23, "hint": "갈대밭에선 칼보다 그물을 조심하쇼."}
+    ],
+    "hidden": {"items": {"potion": 2, "ironCog": 1}, "note": "창고 뒤 수레바퀴 밑에 끼어 있던 기름 먹인 상자"}
   }
 }

@@ -3,15 +3,19 @@ import { GAME_DATA } from '../../battle/data';
 import { Battle, ELEMENT_NAMES, GAUGE_LEVELS, LUMP, MEASURE, NET_RELEASE, scaleValue } from '../../battle/engine';
 import { mulberry32 } from '../../battle/rng';
 import type { BattleEvent, Combatant, Command, Kind, MeasureMode, Outcome, SkillDef } from '../../battle/types';
-import { COLORS, GAME_WIDTH } from '../../config';
+import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '../../config';
 import { applyBattle, type BattleContext, type BattleSummary } from '../../game/journey';
+import { battleBgm } from '../../game/bgm';
 import { battleSetup, loadSave, storeSave } from '../../game/progress';
 import { affinityBadge } from '../../ui/affinity';
 import { addButton } from '../../ui/button';
 import { addPanel } from '../../ui/panel';
 import { addText, type TextSize } from '../../ui/text';
 import { halPun, josa } from '../../ui/josa';
-import { fitCamera } from '../../viewport';
+import { currentZoom, fitCamera } from '../../viewport';
+import { bgAmbience, MOODS } from '../../visual/ambience';
+import { addCloudShadows, addForeground, addLights, addParticles, addVignette, applyBackdrop, burst, fpsGuard, makeBurst, moodTint } from '../../visual/fx';
+import { fxOn } from '../../visual/settings';
 import { drawOrderBar, drawPartyPanel } from './hud';
 import { enemySlots, ESCORT_SLOT, GUEST_EXTRA_SLOT, MENU_W, MENU_X, MSG_H, MSG_Y, PANEL_H, PANEL_Y, PARTY_SLOTS } from './layout';
 import { playBgm, playJingle, playSfx, type SfxKey } from '../../audio';
@@ -204,6 +208,12 @@ export class BattleScene extends Phaser.Scene {
   private menuStack: MenuState[] = [];
   private popupOffsets = new Map<string, number>();
   private lastEvent: BattleEvent | null = null;
+  /** 시간대 색(밤은 푸르게) — 인물에 곱한다. 번쩍인 뒤 · 일어난 뒤 이 색으로 돌아온다. */
+  private unitTint = 0xffffff;
+  private sparks: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  private shards: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  /** 「▶▶」 빠르게 — 멈춤 · 컷인을 짧게 */
+  private fast = false;
 
   constructor() {
     super('Battle');
@@ -218,6 +228,10 @@ export class BattleScene extends Phaser.Scene {
     this.popupOffsets = new Map();
     this.lastEvent = null;
     this.fieldSprite = null;
+    this.unitTint = 0xffffff;
+    this.sparks = null;
+    this.shards = null;
+    this.fast = false;
   }
 
   create(): void {
@@ -229,9 +243,24 @@ export class BattleScene extends Phaser.Scene {
     this.time.timeScale = 1;
     this.tweens.timeScale = 1;
 
-    this.add.image(0, 0, enc.bg).setOrigin(0);
+    // 배경: 원근 흐림 · 빛 번짐(배경에만) → 불빛 · 구름 그림자 · 가장자리 어둡게 → 인물(시간대 색) → 입자 · 앞쪽 테(설계서 20.2 · 20.5)
+    const amb = bgAmbience(enc.bg);
+    const bg = this.add.image(0, 0, enc.bg).setOrigin(0);
+    const dropFilters = applyBackdrop(this, bg, amb);
+    const field = { x: 0, y: MSG_Y + MSG_H, w: GAME_WIDTH, h: PANEL_Y - MSG_Y - MSG_H };
+    addLights(this, amb.lights, 1);
+    addCloudShadows(this, amb.clouds, field, 1.5);
+    addVignette(this, { x: 0, y: 0, w: GAME_WIDTH, h: GAME_HEIGHT }, MOODS[amb.mood].vignette, 3);
+    this.unitTint = moodTint(amb);
     this.createUnits();
-    playBgm(enc.noEscape || this.battle.enemies.some((e) => GAME_DATA.enemies[e.defId]?.boss) ? 'boss' : 'battle');
+    addParticles(this, amb.particles, { x: 0, y: 16, w: GAME_WIDTH, h: PANEL_Y - 16 }, 25, this.battle.weather === 'rain');
+    addForeground(this, amb.fg, field, 28);
+    fpsGuard(this, dropFilters);
+    if (fxOn()) {
+      this.sparks = makeBurst(this, 'fx.dot2', 45);
+      this.shards = makeBurst(this, 'fx.shard', 45);
+    }
+    playBgm(battleBgm(this.encounterId, !!enc.noEscape || this.battle.enemies.some((e) => GAME_DATA.enemies[e.defId]?.boss)));
 
     this.add.rectangle(0, 0, GAME_WIDTH, 16, 0x0d0f1a, 0.8).setOrigin(0).setDepth(30);
     this.orderLayer = this.add.container(0, 0).setDepth(31);
@@ -428,7 +457,7 @@ export class BattleScene extends Phaser.Scene {
         const v = this.view(e.who);
         v.shown.broken = false;
         v.shown.breakPts = v.c.breakMax;
-        v.sprite.clearTint();
+        this.restTint(v);
         this.popup(e.who, '버팀 회복', COLORS.silver, 'small');
         await this.wait(450);
         return;
@@ -455,6 +484,7 @@ export class BattleScene extends Phaser.Scene {
           return;
         }
         this.say(`${this.name(e.who)}: ${label}`);
+        if (this.wantsCutIn(e)) await this.cutIn(e.who, e.gauge ? `${e.name} · 눈금 ${e.gauge}` : e.name);
         this.pose(e.who, this.actPose(e));
         await this.lunge(e.who);
         this.time.delayedCall(160, () => this.pose(e.who, 'idle'));
@@ -579,7 +609,15 @@ export class BattleScene extends Phaser.Scene {
         }
         if (e.aff === 'strong') this.popup(e.who, '효과적!', COLORS.good, 'small');
         const color = e.aff === 'strong' ? COLORS.strong : e.aff === 'weak' ? COLORS.dim : COLORS.text;
-        this.popup(e.who, e.aff === 'weak' ? `▼${e.amount}` : `${e.amount}`, color);
+        // 손맛(설계서 20.3): 큰 한 방은 잠깐 멈추고, 맞은 자리에서 불꽃이 튄다. 마지막 적을 쓰러뜨린 한 방은 더 길게 · 화면을 당긴다.
+        const big = e.amount >= v.c.maxHp * 0.15 || e.aff === 'strong' || !!e.lucky || !!e.explosion;
+        const spark = e.explosion ? 0xff8a40 : e.aff === 'strong' || e.lucky ? 0xffd060 : e.aff === 'weak' ? 0x9098a8 : 0xffffff;
+        burst(this.sparks, v.home.x, v.home.y - v.sprite.height / 2, big ? 14 : 6, spark);
+        this.popNumber(e.who, e.aff === 'weak' ? `▼${e.amount}` : `${e.amount}`, color, big);
+        if (this.isFinalBlow(e.who, e.hp)) {
+          this.punch(0.06, 140);
+          await this.hitStop(150);
+        } else if (big) await this.hitStop(60);
         await this.wait(420);
         return;
       }
@@ -599,9 +637,15 @@ export class BattleScene extends Phaser.Scene {
         v.shown.broken = true;
         v.shown.breakPts = 0;
         v.sprite.setTint(BROKEN_TINT);
-        this.popup(e.who, '무너짐!', COLORS.accent);
         this.say(`${this.name(e.who)} — 무너짐! 다음 라운드까지 움직이지 못하고, 받는 피해가 커진다`);
         this.shake(e.who, 3);
+        if (fxOn()) {
+          this.slam(v, '무너짐!');
+          burst(this.shards, v.home.x, v.home.y - v.sprite.height / 2, 16, 0xe8d8a0);
+          this.cameras.main.shake(180, 0.005);
+          this.punch(0.04, 120);
+          await this.hitStop(100);
+        } else this.popup(e.who, '무너짐!', COLORS.accent);
         await this.wait(900);
         return;
       }
@@ -610,7 +654,8 @@ export class BattleScene extends Phaser.Scene {
         const wasDown = v.shown.hp <= 0;
         v.shown.hp = e.hp;
         if (wasDown && e.hp > 0) {
-          v.sprite.clearTint().setAlpha(1);
+          this.restTint(v);
+          v.sprite.setAlpha(1);
           this.pose(e.who, 'idle');
         }
         this.popup(e.who, `+${e.amount}`, COLORS.good);
@@ -1564,6 +1609,7 @@ export class BattleScene extends Phaser.Scene {
   private place(c: Combatant, slot: { x: number; y: number }): UnitView {
     const shadow = this.add.ellipse(slot.x, slot.y, 24, 5, 0x000000, 0.35).setDepth(slot.y / 10);
     const sprite = this.add.sprite(slot.x, slot.y, c.sprite).setOrigin(0.5, 1).setDepth(slot.y / 10 + 0.5);
+    if (this.unitTint !== 0xffffff) sprite.setTint(this.unitTint);
     if (this.anims.exists(`${c.sprite}.idle`)) sprite.play(`${c.sprite}.idle`);
     const view: UnitView = { c, sprite, shadow, home: { ...slot }, shown: { hp: c.hp, breakPts: c.breakPts, broken: false } };
     this.views.set(c.id, view);
@@ -1745,6 +1791,7 @@ export class BattleScene extends Phaser.Scene {
       '▶▶',
       () => {
         fast = !fast;
+        this.fast = fast;
         this.time.timeScale = fast ? 2.5 : 1;
         this.tweens.timeScale = fast ? 2.5 : 1;
         btn.setAlpha(fast ? 1 : 0.6);
@@ -1790,10 +1837,17 @@ export class BattleScene extends Phaser.Scene {
     v.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     this.time.delayedCall(80, () => {
       if (!v.sprite.active) return;
-      v.sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+      v.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
+      this.restTint(v);
       if (v.shown.broken) v.sprite.setTint(BROKEN_TINT);
       if (v.c.side === 'party' && v.shown.hp <= 0) v.sprite.setTint(0x666677);
     });
+  }
+
+  /** 시간대 색으로 되돌린다(낮이면 색을 지운다). */
+  private restTint(v: UnitView): void {
+    if (this.unitTint === 0xffffff) v.sprite.clearTint();
+    else v.sprite.setTint(this.unitTint);
   }
 
   private shake(id: string, amount: number): void {
@@ -1862,6 +1916,97 @@ export class BattleScene extends Phaser.Scene {
         },
       }),
     );
+  }
+
+  // ───────── 손맛(설계서 20.3) ─────────
+
+  /** 피해 숫자: 크게 나왔다가 줄어들며 자리를 잡는다(큰 한 방은 더 크게). */
+  private popNumber(id: string, text: string, color: string, big: boolean): void {
+    if (!fxOn()) return this.popup(id, text, color);
+    const v = this.views.get(id);
+    if (!v) return;
+    const offset = this.popupOffsets.get(id) ?? 0;
+    this.popupOffsets.set(id, offset + 1);
+    this.time.delayedCall(700, () => this.popupOffsets.set(id, Math.max(0, (this.popupOffsets.get(id) ?? 1) - 1)));
+    const y = v.home.y - v.sprite.height - 4 - offset * 11;
+    const end = big ? 1.35 : 1;
+    const t = addText(this, v.home.x, y, text, { size: 'body', color, originX: 0.5, originY: 1, bold: big }).setDepth(50).setScale(end * 1.9);
+    this.tweens.add({ targets: t, scale: end, duration: 200, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, y: y - 10, alpha: 0, delay: 700, duration: 450, onComplete: () => t.destroy() });
+  }
+
+  /** 맞는 순간 멈춤: 움직임을 잠깐 멈췄다 놓는다(빠르게일 때는 절반). */
+  private async hitStop(ms: number): Promise<void> {
+    if (!fxOn()) return;
+    this.tweens.pauseAll();
+    this.anims.pauseAll();
+    await new Promise((r) => window.setTimeout(r, this.fast ? ms / 2 : ms));
+    if (!this.sys.isActive()) return;
+    this.tweens.resumeAll();
+    this.anims.resumeAll();
+  }
+
+  /** 화면을 살짝 당겼다 놓는다. */
+  private punch(amount: number, ms: number): void {
+    if (!fxOn()) return;
+    const cam = this.cameras.main;
+    this.tweens.add({
+      targets: cam,
+      zoom: currentZoom() * (1 + amount),
+      duration: ms,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+      onComplete: () => cam.setZoom(currentZoom()),
+    });
+  }
+
+  /** 이 한 방으로 전투가 이겼다(남은 적이 없다) */
+  private isFinalBlow(who: string, hp: number): boolean {
+    if (hp > 0 || this.battle.outcome !== 'win') return false;
+    const target = this.views.get(who);
+    if (!target || target.c.side !== 'enemy') return false;
+    return this.battle.enemies.every((c) => c.id === who || c.away || (this.views.get(c.id)?.shown.hp ?? 0) <= 0);
+  }
+
+  /** 「무너짐!」 같은 큰 글자가 쾅 내려앉는다. */
+  private slam(v: UnitView, text: string): void {
+    const x = Math.min(GAME_WIDTH - 50, Math.max(50, v.home.x));
+    const y = Math.max(50, v.home.y - v.sprite.height - 8);
+    const t = addText(this, x, y, text, { size: 'title', color: COLORS.accent, originX: 0.5, originY: 0.5 }).setDepth(55).setScale(2.2).setAlpha(0);
+    this.tweens.add({ targets: t, scale: 0.9, alpha: 1, duration: 180, ease: 'Quad.easeIn' });
+    this.tweens.add({ targets: t, alpha: 0, y: y - 8, delay: 760, duration: 300, onComplete: () => t.destroy() });
+  }
+
+  /** 큰 기술(데이터 cutin)과 켈리의 눈금 3 강화는 컷인을 띄운다. */
+  private wantsCutIn(e: Extract<BattleEvent, { t: 'act' }>): boolean {
+    if (!fxOn() || e.special || !e.skill) return false;
+    const c = this.battle.byId(e.who);
+    if (c.side !== 'party') return false;
+    return !!GAME_DATA.skills[e.skill]?.cutin || (e.who === 'kelly' && e.gauge === 3);
+  }
+
+  /** 컷인: 어두운 띠와 함께 초상화가 오른쪽에서 들어와 기술 이름을 크게 보이고 왼쪽으로 빠진다. */
+  private async cutIn(who: string, title: string): Promise<void> {
+    const c = this.battle.byId(who);
+    const key = `portrait.${c.defId}`;
+    if (!this.textures.exists(key)) return;
+    const y = 96;
+    const frame = ['kelly', 'bart', 'gosh'].includes(c.defId) ? 2 : 0;
+    const band = this.add.rectangle(0, y, GAME_WIDTH + 40, 46, 0x0d0f1a, 0.9).setOrigin(0, 0.5).setStrokeStyle(1, COLORS.accentHex);
+    const pic = this.add.image(96, y + 23, key, frame).setOrigin(0.5, 1).setScale(2);
+    const name = addText(this, 160, y - 4, title, { size: 'title', color: COLORS.accent, originY: 0.5 });
+    const sub = addText(this, 162, y + 14, c.name, { size: 'small', color: COLORS.silver, originY: 0.5 });
+    const parts = [band, pic, name, sub];
+    parts.forEach((p) => p.setDepth(p === band ? 60 : 61));
+    const shift = GAME_WIDTH + 40;
+    for (const p of parts) p.x += shift;
+    playSfx('levelup');
+    const move = (dx: number, ms: number, ease: string) =>
+      new Promise<void>((r) => this.tweens.add({ targets: parts, x: `-=${dx}`, duration: ms, ease, onComplete: () => r() }));
+    await move(shift, this.fast ? 110 : 180, 'Cubic.easeOut');
+    await this.wait(this.fast ? 220 : 520);
+    await move(shift, this.fast ? 110 : 170, 'Cubic.easeIn');
+    parts.forEach((p) => p.destroy());
   }
 
   private wait(ms: number): Promise<void> {

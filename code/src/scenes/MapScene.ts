@@ -41,7 +41,7 @@ import {
   type Arrival,
 } from '../game/journey';
 import { inFront, isJoined, isStarving, loadSave, storeSave, wrathStage, type SaveData } from '../game/progress';
-import { seenScene, takeBanter, takeScene } from '../game/story';
+import { campfireLabel, campfireReady, seenScene, takeBanter, takeCampfire, takeScene } from '../game/story';
 import { WORLD, type MapDecor, type MapNode } from '../game/world';
 import { addButton } from '../ui/button';
 import { bubbleLines, playLines } from '../ui/dialogue';
@@ -54,6 +54,8 @@ import { askShare } from '../ui/share';
 import { askTame } from '../ui/tame';
 import { playBeam } from '../ui/beam';
 import { fitCamera } from '../viewport';
+import { journeyBgm, sceneBgm } from '../game/bgm';
+import { addCloudShadows, addParticles, addVignette } from '../visual/fx';
 
 const NODE_COLORS: Record<MapNode['type'], number> = {
   town: 0xd9a441,
@@ -134,7 +136,7 @@ export class MapScene extends Phaser.Scene {
     }
     this.cameras.main.setBackgroundColor(0x2a2116);
     this.cameras.main.fadeIn(200, 0, 0, 0);
-    playBgm('journey');
+    playBgm(journeyBgm(j.chapter));
 
     // 지도 전체(끌어서 움직인다) — 창 밖으로 넘친 부분은 테두리 띠가 가린다.
     this.world = this.add.container(VIEW.x, VIEW.y).setDepth(-10);
@@ -144,6 +146,10 @@ export class MapScene extends Phaser.Scene {
     this.trail = this.add.graphics();
     this.marker = this.add.sprite(0, 0, 'party.kelly.battle', 0).setOrigin(0.5, 1).setScale(0.75);
     this.world.add([this.layer, this.trail, this.marker]);
+    // 지도 위: 구름 그림자 · 비 · 가장자리 어둡게(설계서 20.2 — 효과가 꺼져 있으면 없다)
+    addCloudShadows(this, true, VIEW, -8);
+    addParticles(this, [], VIEW, -6, j.weather === 'rain');
+    addVignette(this, VIEW, 0.4, -5);
     this.drawFrame();
     this.hud = this.add.container(0, 0).setDepth(5);
     this.panel = this.add.container(0, 0).setDepth(20);
@@ -248,7 +254,11 @@ export class MapScene extends Phaser.Scene {
     if (!lines) return;
     storeSave(this.save);
     this.stopBubbles?.();
+    // 장 카드 · 이야기 전투 앞뒤 = 이벤트 곡, 막간 = 막간 곡 — 끝나면 지도 곡으로
+    const music = sceneBgm(key);
+    if (music) playBgm(music);
     await playLines(this, lines, this.save);
+    if (music && this.sys.isActive()) playBgm(journeyBgm(this.save.journey.chapter));
   }
 
   /** 처음 닿은 칸: 합류 등 이야기 효과를 먼저 적용하고(합류한 동료도 말하도록) 도착 장면을 본다. 칸에 닿아 장이 넘어가면 장 카드까지. */
@@ -682,6 +692,9 @@ export class MapScene extends Phaser.Scene {
       if (talkQ) actions.push(['교섭', () => this.doTalk(talkQ), true]);
       if (here.gather) actions.push(['채집', () => this.doGather()]);
       if (here.type !== 'town') actions.push(['야영', () => this.doCamp(), tired]);
+      // 야영한 밤: 들을 수 있는 모닥불 이야기(설계서 20.8)
+      const fire = campfireReady(this.save);
+      if (fire) actions.unshift(['모닥불', () => void this.doCampfire(fire.id), true]);
     }
     const shown = actions.slice(0, 4);
     const left = GAME_WIDTH - 8 - shown.length * 54;
@@ -1031,7 +1044,23 @@ export class MapScene extends Phaser.Scene {
       playSfx('heal');
     } else playSfx('ui.error');
     this.note = r.ok ? (r.note ?? '') : (r.reason ?? '');
+    const fire = r.ok ? campfireReady(this.save) : null;
+    if (fire) this.note = `${this.note} · ${campfireLabel(fire)}`;
     this.redraw();
+    this.drawPanel();
+  }
+
+  /** 모닥불 이야기를 듣는다(한 번만). */
+  private async doCampfire(id: string): Promise<void> {
+    if (this.busy) return;
+    const lines = takeCampfire(this.save, id);
+    if (!lines) return;
+    storeSave(this.save);
+    this.busy = true;
+    this.drawPanel();
+    await playLines(this, lines, this.save);
+    this.busy = false;
+    this.note = '';
     this.drawPanel();
   }
 

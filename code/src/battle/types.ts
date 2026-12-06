@@ -185,6 +185,8 @@ export interface SkillDef {
   owner?: string;
   name: string;
   desc: string;
+  /** 큰 기술 — 쓰면 초상화 컷인이 뜬다(전투 화면 연출만) */
+  cutin?: boolean;
   /** otherAlly = 자신을 뺀 동료, allAllies = 출전 동료 전체 */
   target: 'enemy' | 'allEnemies' | 'self' | 'ally' | 'otherAlly' | 'allAllies' | 'none';
   /** 이 종류의 적만 고를 수 있다 */
@@ -472,6 +474,8 @@ export interface EncounterDef {
   levelOffset?: number;
   /** 이 전투의 적 HP · 공격 배율(13 · 14장 — 장비를 갖춘 일행 기준으로 맞춘다. 다른 장과 함께 쓰는 적의 기본값은 그대로 둔다) */
   boost?: { hp?: number; atk?: number };
+  /** 전투 곡(없으면 전투 · 보스) — 추적대 · 현상금은 chase */
+  bgm?: string;
   guest?: GuestDef;
   escort?: EscortDef;
   /** 흔한 막대기: 켈리의 지팡이가 천에 감긴 채 시작한다(막대기로 치면 부러지며 소문이 난다) */

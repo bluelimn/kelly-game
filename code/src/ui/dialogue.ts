@@ -1,7 +1,8 @@
 import * as Phaser from 'phaser';
+import { currentBgm, playBgm, type BgmKey } from '../audio';
 import { GAME_DATA } from '../battle/data';
 import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { CUT, CUT_NONE, parseSpeaker, portraitKey, speakerName, type Line } from '../game/story';
+import { BGM, CUT_NONE, isDirective, parseSpeaker, portraitKey, speakerName, type Line } from '../game/story';
 import type { SaveData } from '../game/progress';
 import { addButton } from './button';
 import { addText } from './text';
@@ -13,9 +14,10 @@ const TYPE_MS = 22;
  * 대화창: 화면 아래에 얼굴·이름·대사. 누르면(또는 Space·Enter) 글자가 다 나오고, 한 번 더 누르면 다음 줄.
  * 「건너뛰기」로 장면 전체를 넘긴다. 떠 있는 동안 뒤의 화면은 눌리지 않는다.
  * ["@cut", 키] 줄을 만나면 그 컷(원작 삽화)을 화면 전체에 천천히 깔고 다음 줄로 넘어간다. 컷은 장면이 끝나면 걷힌다.
+ * ["@bgm", 곡] 줄을 만나면 그 곡으로 바꾸고, 장면이 끝나면 원래 곡으로 돌아간다.
  */
 export function playLines(scene: Phaser.Scene, lines: Line[], save?: SaveData): Promise<void> {
-  if (!lines.some(([who]) => who !== CUT)) return Promise.resolve();
+  if (!lines.some(([who]) => !isDirective(who))) return Promise.resolve();
   return new Promise((resolve) => {
     const root = scene.add.container(0, 0).setDepth(1000);
     const blocker = scene.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.25).setOrigin(0).setInteractive();
@@ -35,6 +37,13 @@ export function playLines(scene: Phaser.Scene, lines: Line[], save?: SaveData): 
     let typing: Phaser.Time.TimerEvent | null = null;
     let done = false;
     let cut: Phaser.GameObjects.Image | null = null;
+    /** 장면이 음악을 바꿨으면 끝날 때 돌아갈 곡 */
+    let musicBefore: BgmKey | null | undefined;
+
+    const setBgm = (key: string) => {
+      if (musicBefore === undefined) musicBefore = currentBgm();
+      playBgm(key as BgmKey);
+    };
 
     const setCut = (key: string) => {
       const old = cut;
@@ -97,7 +106,11 @@ export function playLines(scene: Phaser.Scene, lines: Line[], save?: SaveData): 
         return;
       }
       index += 1;
-      while (index < lines.length && lines[index][0] === CUT) setCut(lines[index++][1]);
+      while (index < lines.length && isDirective(lines[index][0])) {
+        const [who, value] = lines[index++];
+        if (who === BGM) setBgm(value);
+        else setCut(value);
+      }
       if (index >= lines.length) finish();
       else show(index);
     };
@@ -112,6 +125,7 @@ export function playLines(scene: Phaser.Scene, lines: Line[], save?: SaveData): 
       typing?.remove();
       scene.input.keyboard?.off('keydown', onKey);
       root.destroy();
+      if (musicBefore !== undefined) playBgm(musicBefore);
       resolve();
     }
 

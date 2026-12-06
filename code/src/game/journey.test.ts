@@ -54,6 +54,12 @@ import {
   YUAN_LOSS,
   BOUNTY,
   bagRecipes,
+  approachFolk,
+  folkPrice,
+  folkWayCheck,
+  recordBestiary,
+  sniff,
+  SQUARE,
   ECONOMY as ECON,
   GRANARY,
   nightFee,
@@ -121,7 +127,7 @@ describe('돈과 상점', () => {
     const images = (manifest as { images: Record<string, unknown> }).images;
     for (const [id, t] of Object.entries(WORLD.towns)) {
       const { doors, width, gate, bg } = t.street;
-      expect(Object.keys(doors).sort(), id).toEqual([...t.facilities].sort());
+      expect(Object.keys(doors).sort(), id).toEqual(t.facilities.filter((f) => f !== 'square').sort());
       const xs = [gate, ...Object.values(doors)].sort((a, b) => a - b);
       expect(xs[0], id).toBeGreaterThan(0);
       expect(xs[xs.length - 1], id).toBeLessThan(width);
@@ -1195,3 +1201,66 @@ describe('13·14장 — 로엔 북부', () => {
   });
 });
 
+
+describe('업그레이드 — 도감 · 광장', () => {
+  it('도감: 싸운 적은 만남, 쓰러뜨린 적은 쓰러뜨림이 는다(옛 저장본은 빈 도감)', () => {
+    const save = newVeteranSave();
+    recordBestiary(save, [
+      { defId: 'wolf', level: 5, away: null, ko: true },
+      { defId: 'wolf', level: 5, away: 'pacified', ko: false },
+      { defId: 'nobody', level: 5, away: null, ko: true },
+    ]);
+    expect(save.journey.bestiary).toEqual({ wolf: { seen: 2, defeated: 1 } });
+    expect(normalize({ version: 3, journey: { chapter: 3 } }).journey.bestiary).toEqual({});
+    expect(normalize(JSON.parse(JSON.stringify(save))).journey.bestiary).toEqual({ wolf: { seen: 2, defeated: 1 } });
+  });
+
+  it('광장: 계약(값 · 린의 인사 3할) · 확률(빗나가면 오늘 퇴짜) · 힘(Lv 모자라면 HP −15%) · 한 사람에 한 번 · 고슈의 냄새', () => {
+    const save = newVeteranSave();
+    save.journey.money = 1000;
+    const kid = WORLD.towns.tarsil.folk!.find((f) => f.id === 'washer_kid')!;
+    const elder = WORLD.towns.tarsil.folk!.find((f) => f.id === 'dock_elder')!;
+    // 인사 → 계약 값 3할 깎임, 인사는 한 번만
+    expect(approachFolk(save, 'tarsil', 'dock_elder', 'greet', fixed(0.5)).hint).toBe(elder.hint);
+    expect(folkWayCheck(save, 'tarsil', 'dock_elder', 'greet').ok).toBe(false);
+    expect(folkPrice(save, 'tarsil', elder)).toBe(Math.round(elder.price * (1 - SQUARE.greetDiscount)));
+    // 확률: 빗나가면 그 사람은 오늘 더 상대해 주지 않는다 — 다음 날 다시
+    expect(approachFolk(save, 'tarsil', 'dock_elder', 'odds', fixed(0.99)).got).toBeUndefined();
+    expect(folkWayCheck(save, 'tarsil', 'dock_elder', 'contract').ok).toBe(false);
+    save.journey.day += 1;
+    const money = save.journey.money;
+    const plumes = save.journey.items.egretPlume ?? 0;
+    expect(approachFolk(save, 'tarsil', 'dock_elder', 'contract', fixed(0.5)).got).toBe(true);
+    expect(save.journey.money).toBe(money - folkPrice(save, 'tarsil', elder));
+    expect(save.journey.items.egretPlume).toBe(plumes + 1);
+    expect(folkWayCheck(save, 'tarsil', 'dock_elder', 'odds').ok).toBe(false);
+    // 힘: 켈리 Lv이 모자라면 지고 HP −15%
+    save.members.kelly.level = kid.strength - 1;
+    const hp = hpOf(save, 'kelly');
+    expect(approachFolk(save, 'tarsil', 'washer_kid', 'strength', fixed(0.5)).got).toBeUndefined();
+    expect(hpOf(save, 'kelly')).toBe(hp - Math.round(maxHpOf(save, 'kelly') * SQUARE.strengthLoss));
+    save.journey.day += 1;
+    save.members.kelly.level = kid.strength;
+    expect(approachFolk(save, 'tarsil', 'washer_kid', 'strength', fixed(0.5)).got).toBe(true);
+    // 고슈의 냄새: 한 번만, 고슈가 멀리 있으면 못 한다
+    save.journey.away = ['gosh'];
+    expect(sniff(save, 'tarsil').ok).toBe(false);
+    save.journey.away = [];
+    expect(sniff(save, 'tarsil').ok).toBe(true);
+    expect(sniff(save, 'tarsil').ok).toBe(false);
+  });
+
+  it('광장 데이터: 모든 마을에 마을 사람 둘과 숨은 물건, 물건은 있는 것이고 방수 먹임은 없다', () => {
+    for (const [id, t] of Object.entries(WORLD.towns)) {
+      expect(t.facilities, id).toContain('square');
+      expect(t.folk?.length, id).toBe(2);
+      for (const f of [...t.folk!.map((x) => x.items), t.hidden!.items]) {
+        for (const it of Object.keys(f)) {
+          expect(GAME_DATA.items[it], `${id} ${it}`).toBeDefined();
+          expect(it, id).not.toBe('waterproof');
+        }
+      }
+      for (const f of t.folk!) expect(f.odds > 0 && f.odds < 1 && f.strength > 0 && f.price > 0, `${id} ${f.id}`).toBe(true);
+    }
+  });
+});

@@ -3,7 +3,8 @@ import { GAME_DATA } from '../battle/data';
 import { josa } from '../ui/josa';
 import manifest from '../../../img/manifest.json';
 import { memberSprite, newSave, newVeteranSave, normalize, partySetup, walkSprite } from './progress';
-import { CUT, CUT_NONE, EXPRESSIONS, parseSpeaker, portraitKey, speakerName, STORY, takeBanter, takeScene, type StoryData } from './story';
+import { BGM_KEYS } from '../audio/music';
+import { BGM, campfireReady, CUT, CUT_NONE, EXPRESSIONS, takeCampfire, parseSpeaker, portraitKey, speakerName, STORY, takeBanter, takeScene, type StoryData } from './story';
 import { WORLD, endChapter } from './world';
 
 const fixed = (v: number) => () => v;
@@ -137,7 +138,8 @@ describe('여정 이야기', () => {
       if (q.encounter) keys.add(`quest.${id}.battle`);
     }
     for (const [id, t] of Object.entries(WORLD.towns)) {
-      for (const f of t.facilities) keys.add(`facility.${id}.${f}`);
+      // 광장(마을 사람)은 첫 장면이 없다 — 마을 사람마다 한 마디가 있다
+      for (const f of t.facilities) if (f !== 'square') keys.add(`facility.${id}.${f}`);
       // 자릿값을 받는 마을(장터): 쫓겨날 때의 장면
       if (t.nightFee) keys.add(`expel.${id}`);
     }
@@ -158,6 +160,8 @@ describe('여정 이야기', () => {
         expect(text.trim().length).toBeGreaterThan(0);
         // 컷 지시는 manifest 에 있는 그림 키(또는 none)
         if (who === CUT) expect(text === CUT_NONE || text in images, text).toBe(true);
+        // 음악 지시는 있는 곡
+        if (who === BGM) expect(BGM_KEYS as readonly string[], text).toContain(text);
         // 소문자 영문이면 동료 id여야 하고, 표정 꼬리는 정해진 것만(오타 방지)
         const [id, tag] = who.split(':');
         if (/^[a-z_]+$/.test(id)) expect(GAME_DATA.characters[id], who).toBeDefined();
@@ -169,6 +173,53 @@ describe('여정 이야기', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const b of STORY.banter) {
       for (const n of [...(b.when?.cleared ?? []), ...(b.when?.notCleared ?? [])]) expect(nodes[n]?.story).toBeDefined();
+    }
+  });
+});
+
+describe('모닥불 이야기', () => {
+  const fire: StoryData = {
+    scenes: {},
+    banter: [],
+    campfire: [
+      { id: 'f1', title: '하나', pair: ['kelly', 'gosh'], when: { chapter: 5 }, lines: [['gosh', '…끈.'], ['kelly', '켈리야.']] },
+      { id: 'f2', title: '둘', pair: ['kelly', 'bart'], lines: [['bart', '무게는.']] },
+    ],
+  };
+
+  it('쉰 날에만, 두 사람이 곁에 있을 때, 한 번만 듣는다(앞의 것부터)', () => {
+    const save = newVeteranSave();
+    save.journey.chapter = 5;
+    expect(campfireReady(save, fire)).toBeNull();
+    save.journey.fireDay = save.journey.day;
+    expect(campfireReady(save, fire)?.id).toBe('f1');
+    save.journey.away = ['gosh'];
+    expect(campfireReady(save, fire)?.id).toBe('f2');
+    save.journey.away = [];
+    expect(takeCampfire(save, 'f2', fire)).toBeNull();
+    expect(takeCampfire(save, 'f1', fire)).toHaveLength(2);
+    expect(campfireReady(save, fire)?.id).toBe('f2');
+    save.journey.day += 1;
+    expect(campfireReady(save, fire)).toBeNull();
+  });
+
+  it('데이터: 짝은 동료 둘, 말하는 사람 · 조건 칸이 올바르고 지시 줄이 없다', () => {
+    const list = STORY.campfire ?? [];
+    expect(list.length).toBeGreaterThanOrEqual(16);
+    expect(new Set(list.map((f) => f.id)).size).toBe(list.length);
+    const nodes = WORLD.map.nodes;
+    for (const f of list) {
+      expect(f.title.length, f.id).toBeGreaterThan(0);
+      expect(f.pair.length, f.id).toBe(2);
+      for (const id of f.pair) expect(GAME_DATA.characters[id], f.id).toBeDefined();
+      for (const n of [...(f.when?.cleared ?? []), ...(f.when?.notCleared ?? [])]) expect(nodes[n]?.story, `${f.id} ${n}`).toBeDefined();
+      for (const [who, text] of f.lines) {
+        expect(text.trim().length).toBeGreaterThan(0);
+        expect(who.startsWith('@'), f.id).toBe(false);
+        const [id, tag] = who.split(':');
+        if (/^[a-z_]+$/.test(id)) expect(GAME_DATA.characters[id], `${f.id} ${who}`).toBeDefined();
+        if (tag !== undefined) expect(EXPRESSIONS as readonly string[], who).toContain(tag);
+      }
     }
   });
 });

@@ -1,6 +1,7 @@
 import storyJson from '../../../data/story.json';
 import { GAME_DATA } from '../battle/data';
 import type { Weather } from '../battle/types';
+import { josa } from '../ui/josa';
 import { favorStage, isAway, isJoined, isStarving, wearsFreeClothes, wrathStage, type SaveData } from './progress';
 import type { Rng } from './journey';
 
@@ -18,6 +19,13 @@ export type Line = [who: string, text: string];
 /** 컷 지시 줄의 말하는 사람 자리 */
 export const CUT = '@cut';
 export const CUT_NONE = 'none';
+/** 음악 지시 줄: ["@bgm", "sad"] — 그 줄부터 장면이 끝날 때까지 그 곡(끝나면 원래 곡) */
+export const BGM = '@bgm';
+
+/** 대사가 아니라 지시(컷 · 음악)인 줄 */
+export function isDirective(who: string): boolean {
+  return who === CUT || who === BGM;
+}
 
 /** 초상화 표정(시트의 칸 순서). 말하는 사람 뒤에 붙인다 — "kelly:smile". 안 붙이면 대사에 「!」가 있으면 놀람, 아니면 보통. */
 export const EXPRESSIONS = ['normal', 'smile', 'angry', 'surprised'] as const;
@@ -81,12 +89,21 @@ export interface BanterDef {
     wrath?: number;
     /** 이 장부터 */
     chapter?: number;
+    /** 이 장까지 */
+    until?: number;
   };
+}
+
+/** 모닥불 이야기(설계서 20.8): 쉰 날 동료 둘의 짧은 대화. 한 번 들으면 끝 */
+export interface CampfireDef extends BanterDef {
+  title: string;
+  pair: [string, string];
 }
 
 export interface StoryData {
   scenes: Record<string, Line[]>;
   banter: BanterDef[];
+  campfire?: CampfireDef[];
 }
 
 export const STORY = storyJson as unknown as StoryData;
@@ -103,6 +120,7 @@ export function seenScene(save: SaveData, key: string): boolean {
 
 /** 대사의 말하는 사람이 동료라면 이미 일행에 들어 있어야 한다(아직 만나지 않은 동료·멀리 있는 동료의 말은 뺀다). */
 function speaks(save: SaveData, who: string): boolean {
+  if (isDirective(who)) return true;
   const { id } = parseSpeaker(who);
   return !GAME_DATA.characters[id] || (isJoined(save, id) && !isAway(save, id));
 }
@@ -127,7 +145,33 @@ function banterOk(save: SaveData, b: BanterDef): boolean {
   if (w.favor !== undefined && favorStage(j.favor) < w.favor) return false;
   if (w.wrath !== undefined && wrathStage(j.favor) < w.wrath) return false;
   if (w.chapter !== undefined && j.chapter < w.chapter) return false;
+  if (w.until !== undefined && j.chapter > w.until) return false;
   return true;
+}
+
+/** 오늘 들을 수 있는 모닥불 이야기(쉰 날 · 두 사람이 곁에 있고 · 아직 안 들은 것 중 앞의 것). 없으면 null */
+export function campfireReady(save: SaveData, story: StoryData = STORY): CampfireDef | null {
+  const j = save.journey;
+  if (j.fireDay !== j.day) return null;
+  return (
+    (story.campfire ?? []).find(
+      (f) => !j.seen.includes(`fire.${f.id}`) && f.pair.every((id) => isJoined(save, id) && !isAway(save, id)) && banterOk(save, f),
+    ) ?? null
+  );
+}
+
+/** 모닥불 이야기를 듣는다(본 것으로 적는다). 들을 수 없으면 null */
+export function takeCampfire(save: SaveData, id: string, story: StoryData = STORY): Line[] | null {
+  const f = campfireReady(save, story);
+  if (!f || f.id !== id) return null;
+  save.journey.seen.push(`fire.${f.id}`);
+  return f.lines;
+}
+
+/** 「모닥불 이야기 — 니카와 린 「제목」」 */
+export function campfireLabel(f: CampfireDef): string {
+  const [a, b] = f.pair.map((id) => GAME_DATA.characters[id]?.name ?? id);
+  return `모닥불 이야기 — ${josa(a, '과')} ${b} 「${f.title}」`;
 }
 
 /** 길 위 잡담 하나. 지금 조건에 맞는 것 중 안 본 것부터. 다 봤으면 조건에 맞는 것 중 아무거나. */

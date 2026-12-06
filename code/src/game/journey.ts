@@ -25,9 +25,9 @@ import {
   type LevelUp,
   type SaveData,
 } from './progress';
-import { josa } from '../ui/josa';
+import { halPun, josa } from '../ui/josa';
 import { doneKey, nodeDone, nodeOpen, winEffects } from './chapter';
-import { nodeLevel, WORLD, type MapNode, type TownDef } from './world';
+import { nodeLevel, WORLD, type FolkDef, type MapNode, type TownDef } from './world';
 
 /**
  * 여정의 규칙(돈·상점·여관·야영·의원·대장간·조합·채집·의뢰·도박·지도 이동·전투 정산).
@@ -340,6 +340,7 @@ export function rest(save: SaveData, townId: string, rng: Rng): Result & { expel
     m.erosion = 0;
   }
   newDay(save, rng);
+  save.journey.fireDay = save.journey.day;
   return { ok: true, note: `푹 쉬었다 — 전원 회복, 피로·침식이 풀렸다. ${save.journey.day}일째, ${weatherName(save)}.` };
 }
 /** 야영에 드는 식량: 일행이면 2, 켈리 혼자면 1. 어귀처럼 식량이 들지 않는 곳이면 0. 호송 의뢰(세 끼) 동안도 0. */
@@ -393,6 +394,7 @@ export function camp(save: SaveData, rng: Rng): Result {
   // 바르트가 있으면 불가에서 시약을 정제하고 켈리 지팡이의 쇠 테를 손질한다(마을이 먼 초반에 술법이 바닥나지 않게).
   const mended = isJoined(save, 'bart') ? campMend(save) : '';
   const healed = newDay(save, rng);
+  j.fireDay = j.day;
   // 비탈 쉼터: 쉬는 날 — 오벨의 간병으로 상처가 하루 더 아문다.
   if (here.nurse) healed.push(...healWounds(save, 1));
   // 멀리 있는 늑대(고슈)가 새벽에 토끼를 두고 간다.
@@ -916,6 +918,113 @@ export function sellBarley(save: SaveData, townId: string, n?: number): Result {
   j.money += money;
   log(save, `곡물청 창고 — 보리 ${amount}되`, money);
   return { ok: true, note: `보리 ${amount}되를 ${formatMoney(money)}에 팔았다 — 「곡물청 값표대로요」 (남은 보리 ${j.barley}되)` };
+}
+
+// ───────── 광장 — 마을 사람과 동료 기술(설계서 20.7) ─────────
+
+/** 켈리가 힘 겨루기에 지면 HP −15%, 린이 인사하면 오벨의 값 −3할 */
+export const SQUARE = { strengthLoss: 0.15, greetDiscount: 0.3 } as const;
+export type FolkWay = 'contract' | 'odds' | 'strength' | 'greet';
+export const FOLK_WAYS: Record<FolkWay, { member: string; name: string }> = {
+  contract: { member: 'obel', name: '계약' },
+  odds: { member: 'nika', name: '확률 보기' },
+  strength: { member: 'kelly', name: '힘 겨루기' },
+  greet: { member: 'rin', name: '인사' },
+};
+
+const folkKey = (townId: string, folkId: string) => `${townId}.${folkId}`;
+const ready = (save: SaveData, id: string) => isJoined(save, id) && !isAway(save, id);
+
+export function folkOf(townId: string, folkId: string): FolkDef | undefined {
+  return WORLD.towns[townId]?.folk?.find((f) => f.id === folkId);
+}
+
+/** 오벨의 계약 값(린이 인사한 사람은 3할 싸다) */
+export function folkPrice(save: SaveData, townId: string, folk: FolkDef): number {
+  const greeted = save.journey.folk.greeted.includes(folkKey(townId, folk.id));
+  return Math.max(1, Math.round(folk.price * (greeted ? 1 - SQUARE.greetDiscount : 1)));
+}
+
+/** 이 사람이 지금 어떤가: 물건을 이미 받았다 · 오늘 퇴짜 · 상대해 준다 */
+export function folkState(save: SaveData, townId: string, folkId: string): 'got' | 'refused' | 'open' {
+  const key = folkKey(townId, folkId);
+  if (save.journey.folk.got.includes(key)) return 'got';
+  return save.journey.folk.refused[key] === save.journey.day ? 'refused' : 'open';
+}
+
+/** 이 방법을 지금 쓸 수 있는가(그 동료가 곁에 있고, 사람이 상대해 주고, 인사는 한 번만) */
+export function folkWayCheck(save: SaveData, townId: string, folkId: string, way: FolkWay): Result {
+  const folk = folkOf(townId, folkId);
+  if (!folk) return fail('그런 사람은 없다');
+  const who = FOLK_WAYS[way].member;
+  if (!ready(save, who)) return fail(`${GAME_DATA.characters[who].name}${isJoined(save, who) ? '가 곁에 없다' : ''}`);
+  const state = folkState(save, townId, folkId);
+  if (way === 'greet') return save.journey.folk.greeted.includes(folkKey(townId, folkId)) ? fail('이미 인사했다') : OK;
+  if (state === 'got') return fail('이미 물건을 받았다');
+  if (state === 'refused') return fail('오늘은 더 상대해 주지 않는다 — 내일 다시');
+  if (way === 'contract' && !canPay(save, townId, folkPrice(save, townId, folk))) return fail(barleyTown(townId) ? '보리가 모자라다' : '돈이 모자라다');
+  return OK;
+}
+
+const itemList = (items: Record<string, number>) =>
+  Object.entries(items)
+    .map(([id, n]) => `${GAME_DATA.items[id]?.name ?? id}${n > 1 ? ` ${n}` : ''}`)
+    .join(' · ');
+
+/** 마을 사람에게 동료의 방법을 쓴다. 받으면 got, 인사면 hint. */
+export function approachFolk(save: SaveData, townId: string, folkId: string, way: FolkWay, rng: Rng): Result & { got?: boolean; hint?: string } {
+  const check = folkWayCheck(save, townId, folkId, way);
+  if (!check.ok) return check;
+  const folk = folkOf(townId, folkId)!;
+  const j = save.journey;
+  const key = folkKey(townId, folkId);
+  const give = (how: string) => {
+    addItems(save, folk.items);
+    j.folk.got.push(key);
+    log(save, `광장 — ${folk.name}에게서 ${itemList(folk.items)}(${how})`);
+    return { ok: true, got: true, note: `${folk.name}에게서 ${josa(itemList(folk.items), '을')} 받았다 — ${how}` };
+  };
+  switch (way) {
+    case 'contract': {
+      const price = folkPrice(save, townId, folk);
+      payIn(save, townId, price, `광장 계약 — ${folk.name}`);
+      return give(`오벨의 계약(${formatPrice(townId, price)})`);
+    }
+    case 'odds':
+      if (rng() < folk.odds) return give(`니카가 ${halPun(folk.odds)}을 맞혔다`);
+      j.folk.refused[key] = j.day;
+      return { ok: true, note: `니카의 ${halPun(folk.odds)} — 빗나갔다. ${josa(folk.name, '은')} 오늘은 더 상대해 주지 않는다` };
+    case 'strength': {
+      const lv = save.members.kelly.level;
+      if (lv >= folk.strength) return give(`켈리가 힘 겨루기에서 이겼다(Lv${lv} — ${folk.strength} 넘게)`);
+      const max = maxHpOf(save, 'kelly');
+      save.members.kelly.hp = Math.max(1, hpOf(save, 'kelly') - Math.round(max * SQUARE.strengthLoss));
+      j.folk.refused[key] = j.day;
+      return { ok: true, note: `힘 겨루기에서 졌다(켈리 Lv${lv} — Lv${folk.strength}이 필요) · 켈리 HP −${Math.round(SQUARE.strengthLoss * 100)}%. 내일 다시` };
+    }
+    case 'greet':
+      j.folk.greeted.push(key);
+      return { ok: true, hint: folk.hint, note: `린이 인사했다 — 「${folk.hint}」 · 오벨의 계약 값 ${Math.round(SQUARE.greetDiscount * 10)}할 깎임` };
+  }
+}
+
+/** 고슈의 냄새: 마을마다 숨은 물건 하나(고슈가 곁에 있을 때, 한 번만) */
+export function sniffCheck(save: SaveData, townId: string): Result {
+  const hidden = WORLD.towns[townId]?.hidden;
+  if (!hidden) return fail('냄새 날 것이 없다');
+  if (!ready(save, 'gosh')) return fail(isJoined(save, 'gosh') ? '고슈가 곁에 없다' : '고슈');
+  if (save.journey.folk.sniffed.includes(townId)) return fail('이미 찾았다');
+  return OK;
+}
+
+export function sniff(save: SaveData, townId: string): Result {
+  const check = sniffCheck(save, townId);
+  if (!check.ok) return check;
+  const hidden = WORLD.towns[townId].hidden!;
+  addItems(save, hidden.items);
+  save.journey.folk.sniffed.push(townId);
+  log(save, `광장 — 고슈가 ${itemList(hidden.items)}을 찾았다`);
+  return { ok: true, note: `고슈: 「…냄새.」 — ${hidden.note}. ${josa(itemList(hidden.items), '을')} 찾았다` };
 }
 
 // ───────── 의뢰 ─────────
@@ -1483,6 +1592,16 @@ export function battleLoot(s: BattleSummary): BattleReport['loot'] {
  * 전투가 끝난 뒤: 경험치·레벨업, 몸에 남는 것(혹·침식·외상), 그리고 여정이면
  * HP·자원·피로·식량·가방·전리품·계약·숲의 호의·의뢰·이야기 진행. 지면 마을로 실려 간다.
  */
+/** 적 도감(설계서 20.6): 싸운 적은 만남 +1, 쓰러뜨린 적은 쓰러뜨림 +1 */
+export function recordBestiary(save: SaveData, enemies: FoughtEnemy[]): void {
+  for (const e of enemies) {
+    if (!GAME_DATA.enemies[e.defId]) continue;
+    const b = (save.journey.bestiary[e.defId] ??= { seen: 0, defeated: 0 });
+    b.seen += 1;
+    if (e.ko) b.defeated += 1;
+  }
+}
+
 export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext, rng: Rng = Math.random): BattleReport {
   // 패주(쇠 테 — 지는 전투)는 살아서 진 것: 경험치는 이긴 것처럼, 전리품은 없다.
   const routed = s.outcome === 'routed';
@@ -1492,6 +1611,7 @@ export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext
   const expBy = won ? memberExp(save, s.lines, s.enemies) : {};
   const levelUps = Object.entries(expBy).flatMap(([id, n]) => (n > 0 ? grantExp(save, [id], n) : []));
   carryOver(save, s.lines, s.summoned);
+  recordBestiary(save, s.enemies);
   const report: BattleReport = {
     levelUps,
     expGainers: won ? shares.full : [],
