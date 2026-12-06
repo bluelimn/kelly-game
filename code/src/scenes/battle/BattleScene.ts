@@ -15,7 +15,9 @@ import { halPun, josa } from '../../ui/josa';
 import { currentZoom, fitCamera } from '../../viewport';
 import { bgAmbience, MOODS } from '../../visual/ambience';
 import { addCloudShadows, addForeground, addLights, addParticles, addVignette, applyBackdrop, burst, fpsGuard, makeBurst, moodTint } from '../../visual/fx';
+import { afterimage, ensureMoveTextures, impact, magicCircle, packRun, travel, type FxCtx, type Pt } from '../../visual/battlefx';
 import { fxOn } from '../../visual/settings';
+import { enemyFx, fallbackFx, HIT_IMPACTS, SKILL_FX, type Impact, type MoveFx } from '../../visual/skillfx';
 import { drawOrderBar, drawPartyPanel } from './hud';
 import { enemySlots, ESCORT_SLOT, GUEST_EXTRA_SLOT, MENU_W, MENU_X, MSG_H, MSG_Y, PANEL_H, PANEL_Y, PARTY_SLOTS } from './layout';
 import { playBgm, playJingle, playSfx, type SfxKey } from '../../audio';
@@ -214,6 +216,12 @@ export class BattleScene extends Phaser.Scene {
   private shards: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   /** 「▶▶」 빠르게 — 멈춤 · 컷인을 짧게 */
   private fast = false;
+  /** 지금 행동(act)이 닿는 전투원 — 뒤따르는 피해 · 회복 · 상태 줄에서 미리 읽는다(설계서 20.11) */
+  private actTargets: string[] = [];
+  /** 그 가운데 맞힌 것(피해 · 빗나감) — 같은 대상을 여러 번 치면 여러 번 */
+  private actHits: string[] = [];
+  /** 달려간 전투원(넉백이 그 몸을 제자리로 끌어오지 않게) */
+  private dashing = new Set<string>();
 
   constructor() {
     super('Battle');
@@ -232,6 +240,9 @@ export class BattleScene extends Phaser.Scene {
     this.sparks = null;
     this.shards = null;
     this.fast = false;
+    this.actTargets = [];
+    this.actHits = [];
+    this.dashing = new Set();
   }
 
   create(): void {
@@ -411,7 +422,9 @@ export class BattleScene extends Phaser.Scene {
   // ───────── 연출 ─────────
 
   private async play(events: BattleEvent[]): Promise<void> {
-    for (const e of events) {
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i];
+      if (e.t === 'act') this.readTargets(events, i);
       await this.playEvent(e);
       this.lastEvent = e;
       this.refreshHud();
@@ -477,6 +490,11 @@ export class BattleScene extends Phaser.Scene {
           const kindLabel = e.special.kind === 'skill' ? '기술' : '방어';
           this.say(`${this.name(e.who)}의 ${kindLabel} 「${e.name}」${e.special.desc ? ` — ${e.special.desc}` : ''}`);
           this.showActBanner(e.who, e.name, e.special.kind);
+          if (fxOn()) {
+            await this.perform(e);
+            await this.wait(e.special.kind === 'skill' ? 600 : 350);
+            return;
+          }
           this.pose(e.who, this.actPose(e));
           await this.lunge(e.who);
           this.pose(e.who, 'idle');
@@ -485,6 +503,10 @@ export class BattleScene extends Phaser.Scene {
         }
         this.say(`${this.name(e.who)}: ${label}`);
         if (this.wantsCutIn(e)) await this.cutIn(e.who, e.gauge ? `${e.name} · 눈금 ${e.gauge}` : e.name);
+        if (fxOn()) {
+          await this.perform(e);
+          return;
+        }
         this.pose(e.who, this.actPose(e));
         await this.lunge(e.who);
         this.time.delayedCall(160, () => this.pose(e.who, 'idle'));
@@ -600,9 +622,18 @@ export class BattleScene extends Phaser.Scene {
         v.shown.hp = e.hp;
         v.shown.breakPts = e.breakPts;
         this.flash(e.who);
-        this.shake(e.who, 2);
+        if (fxOn()) this.knock(e.who, e.amount >= v.c.maxHp * 0.15);
+        else this.shake(e.who, 2);
         if (e.hp > 0) this.pose(e.who, 'hit', 260);
-        if (e.explosion) this.popup(e.who, '펑!', '#ff9a4a');
+        if (e.explosion) {
+          this.popup(e.who, '펑!', '#ff9a4a');
+          // 화약이 켈리의 한 방에 터진다
+          if (fxOn()) {
+            ensureMoveTextures(this);
+            const s = this.spotOf(v);
+            void impact({ scene: this, k: 1, depth: 46 }, 'explosion', s.p, 0xff8a3a, { dir: v.c.side === 'enemy' ? -1 : 1, feet: s.feet });
+          }
+        }
         if (e.lucky) {
           this.popup(e.who, '대박!', COLORS.strong);
           this.say(`대박! — ${this.name(e.from)}에게 운이 몰렸다`);
@@ -1916,6 +1947,221 @@ export class BattleScene extends Phaser.Scene {
         },
       }),
     );
+  }
+
+  // ───────── 몸짓 · 술법 이펙트(설계서 20.11) ─────────
+
+  /** act 뒤에 따라오는 줄(다음 act · 라운드 전까지)에서 이 행동이 닿는 전투원을 읽는다. */
+  private readTargets(events: BattleEvent[], i: number): void {
+    const actor = (events[i] as Extract<BattleEvent, { t: 'act' }>).who;
+    const targets: string[] = [];
+    const hits: string[] = [];
+    for (let j = i + 1; j < events.length; j++) {
+      const n = events[j];
+      if (n.t === 'act' || n.t === 'round' || n.t === 'end') break;
+      let id: string | undefined;
+      if ((n.t === 'damage' || n.t === 'miss') && n.from === actor) {
+        id = n.who;
+        hits.push(n.who);
+      } else if (n.t === 'heal' || n.t === 'statusOn' || n.t === 'resist' || n.t === 'release') id = n.who;
+      else if (n.t === 'pacify' || n.t === 'capture' || n.t === 'resupply' || n.t === 'misplace') id = n.target;
+      if (id && !targets.includes(id)) targets.push(id);
+    }
+    // 상대를 겨눈 행동이면 제 편(값으로 걸린 제 상태 등)은 빼고 그린다
+    const side = this.battle.byId(actor).side;
+    const foes = targets.filter((id) => this.battle.byId(id).side !== side);
+    this.actTargets = foes.length ? foes : targets;
+    this.actHits = hits;
+  }
+
+  private moveFx(e: Extract<BattleEvent, { t: 'act' }>, v: UnitView): MoveFx {
+    const c = v.c;
+    if (c.side === 'enemy') return enemyFx(c.kind, e.name, e.special?.kind === 'guard');
+    if (!e.skill || e.skill === 'attack') {
+      const beast = v.sprite.texture.key.includes('wolf') || e.name.startsWith('야성');
+      return beast ? { motion: 'melee', impact: 'claw', color: 0xffffff } : SKILL_FX.attack;
+    }
+    const def = GAME_DATA.skills[e.skill];
+    return SKILL_FX[e.skill] ?? (def ? fallbackFx(def.effect.type, def.effect.stat, def.target) : SKILL_FX.attack);
+  }
+
+  private spotOf(v: UnitView): { p: Pt; feet: Pt } {
+    return { p: { x: v.home.x, y: v.home.y - v.sprite.displayHeight / 2 }, feet: { x: v.home.x, y: v.home.y } };
+  }
+
+  /** 한쪽 진영의 가운데(서 있는 전투원들의 발 평균) */
+  private sideSpot(side: 'party' | 'enemy'): { p: Pt; feet: Pt } {
+    const vs = [...this.views.values()].filter((v) => v.c.side === side && v.sprite.visible && v.shown.hp > 0 && !v.c.objective);
+    const x = vs.length ? vs.reduce((a, v) => a + v.home.x, 0) / vs.length : side === 'party' ? 405 : 110;
+    const y = vs.length ? vs.reduce((a, v) => a + v.home.y, 0) / vs.length : 150;
+    return { p: { x, y: y - 16 }, feet: { x, y } };
+  }
+
+  /**
+   * 행동의 몸짓 + 이펙트: 달려가 치기(melee) · 술법 원(cast) · 던지기(throw) · 제자리(stand) · 제 몸(self).
+   * 맞는 순간에 끝난다 — 피해 숫자는 뒤따르는 damage 줄이 띄운다. 달려간 몸은 뒤에서 혼자 돌아온다.
+   */
+  private async perform(e: Extract<BattleEvent, { t: 'act' }>): Promise<void> {
+    const v = this.views.get(e.who);
+    if (!v || !v.sprite.active) return;
+    ensureMoveTextures(this);
+    // 「▶▶ 빠르게」는 장면 시계(time · tweens timeScale 2.5)가 이미 빠르게 돌린다
+    const ctx: FxCtx = { scene: this, k: 1, depth: 46 };
+    const spec = this.moveFx(e, v);
+    const dir = v.c.side === 'enemy' ? 1 : -1;
+    const color = spec.color ?? 0xffffff;
+    const scale = e.gauge ? 1 + (e.gauge - 1) * 0.25 : 1;
+    const targets = this.actTargets.map((id) => this.views.get(id)).filter((t): t is UnitView => !!t);
+    const hitViews = this.actHits.map((id) => this.views.get(id)).filter((t): t is UnitView => !!t);
+    // 맞히는 이펙트인데 피해가 없으면: 제 몸이면 빛, 같은 편이면 강화, 상대면 약화
+    let kind: Impact = spec.impact;
+    if (HIT_IMPACTS.includes(kind) && !hitViews.length && spec.travel !== 'pack') {
+      if (!targets.length || (targets.length === 1 && targets[0] === v)) kind = 'aura';
+      else kind = targets[0].c.side === v.c.side ? 'buff' : 'debuff';
+    }
+    const at = kind === 'aura' && spec.impact !== 'aura' ? 'self' : (spec.at ?? 'targets');
+    const spots =
+      at === 'self'
+        ? [this.spotOf(v)]
+        : at === 'foes'
+          ? [this.sideSpot(v.c.side === 'enemy' ? 'party' : 'enemy')]
+          : at === 'allies'
+            ? [this.sideSpot(v.c.side)]
+            : targets.map((t) => this.spotOf(t));
+    const hand: Pt = { x: v.home.x + dir * 8, y: v.home.y - v.sprite.displayHeight * 0.6 };
+    const hitAll = async () => {
+      if (!spots.length) return;
+      if (kind === 'split') {
+        await impact(ctx, 'split', spots[0].p, color, { dir, scale, from: { x: v.home.x, y: v.home.y }, targets: spots.map((s) => s.p) });
+        return;
+      }
+      await Promise.all(spots.map((s, i) => this.wait(i * 50).then(() => impact(ctx, kind, s.p, color, { dir, scale, feet: s.feet }))));
+    };
+    const fly = async () => {
+      if (!spec.travel || !spots.length) return;
+      if (spec.travel === 'pack') {
+        const runs = (hitViews.length ? hitViews : targets).map((t) => this.spotOf(t).p);
+        await packRun(ctx, runs, ['enemy.wolf', 'enemy.boar', 'enemy.lynx', 'enemy.wolf', 'enemy.hound']);
+        return;
+      }
+      await Promise.all(spots.map((s, i) => travel(ctx, spec.travel!, hand, s.p, color, i * 60)));
+    };
+    const idleLater = (ms: number) => this.time.delayedCall(ms * ctx.k, () => this.pose(e.who, 'idle'));
+
+    switch (spec.motion) {
+      case 'melee': {
+        const first = hitViews[0] ?? targets.find((t) => t.c.side !== v.c.side);
+        if (!first) {
+          this.pose(e.who, this.actPose(e));
+          await this.lean(v, dir, 6);
+          await hitAll();
+          idleLater(160);
+          return;
+        }
+        await this.dashTo(ctx, v, first, dir);
+        this.pose(e.who, 'attack');
+        await hitAll();
+        this.time.delayedCall(150 * ctx.k, () => this.dashBack(ctx, v));
+        return;
+      }
+      case 'cast': {
+        this.pose(e.who, 'cast');
+        magicCircle(ctx, v.home, spec.circle ?? color);
+        this.tweens.add({ targets: v.sprite, y: v.home.y - 3, duration: 160 * ctx.k, yoyo: true, hold: 140 * ctx.k, onComplete: () => v.sprite.setY(v.home.y) });
+        await this.wait(150);
+        await fly();
+        if (spec.travel !== 'pack') await hitAll();
+        idleLater(200);
+        return;
+      }
+      case 'throw': {
+        this.pose(e.who, this.actPose(e));
+        void this.lean(v, dir, 5);
+        await this.wait(70);
+        await fly();
+        await hitAll();
+        idleLater(160);
+        return;
+      }
+      case 'stand': {
+        this.pose(e.who, this.actPose(e));
+        await this.lean(v, dir, 6);
+        await fly();
+        if (spec.travel !== 'pack') await hitAll();
+        idleLater(160);
+        return;
+      }
+      case 'self': {
+        this.pose(e.who, 'cast');
+        this.tweens.add({ targets: v.sprite, y: v.home.y - 4, duration: 110 * ctx.k, yoyo: true, onComplete: () => v.sprite.setY(v.home.y) });
+        await hitAll();
+        idleLater(200);
+        return;
+      }
+    }
+  }
+
+  /** 제자리에서 몸을 앞으로 기울였다 돌아온다. */
+  private lean(v: UnitView, dir: number, d: number): Promise<void> {
+    return new Promise((resolve) =>
+      this.tweens.add({
+        targets: v.sprite,
+        x: v.home.x + dir * d,
+        duration: 90,
+        yoyo: true,
+        onYoyo: () => resolve(),
+        onComplete: () => v.sprite.setX(v.home.x),
+      }),
+    );
+  }
+
+  /** 살짝 뒤로 당겼다가 대상 앞까지 잔상을 남기며 달려간다. */
+  private async dashTo(ctx: FxCtx, v: UnitView, t: UnitView, dir: number): Promise<void> {
+    this.dashing.add(v.c.id);
+    const tx = t.home.x - dir * 24;
+    const ty = t.home.y + 1;
+    v.sprite.setDepth(Math.max(v.sprite.depth, t.sprite.depth + 0.2));
+    await new Promise<void>((r) => this.tweens.add({ targets: v.sprite, x: v.home.x - dir * 5, duration: 70 * ctx.k, ease: 'Quad.easeOut', onComplete: () => r() }));
+    const trail = this.time.addEvent({ delay: 28 * ctx.k, loop: true, callback: () => afterimage(ctx, v.sprite) });
+    this.tweens.add({ targets: v.shadow, x: tx, y: ty, duration: 150 * ctx.k, ease: 'Quad.easeIn' });
+    await new Promise<void>((r) => this.tweens.add({ targets: v.sprite, x: tx, y: ty, duration: 150 * ctx.k, ease: 'Quad.easeIn', onComplete: () => r() }));
+    trail.remove();
+  }
+
+  private dashBack(ctx: FxCtx, v: UnitView): void {
+    if (!v.sprite.active) return;
+    this.tweens.add({ targets: v.shadow, x: v.home.x, y: v.home.y, duration: 200 * ctx.k, ease: 'Quad.easeOut' });
+    this.tweens.add({
+      targets: v.sprite,
+      x: v.home.x,
+      y: v.home.y,
+      duration: 200 * ctx.k,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        v.sprite.setDepth(v.home.y / 10 + 0.5);
+        this.dashing.delete(v.c.id);
+        this.pose(v.c.id, 'idle');
+      },
+    });
+  }
+
+  /** 넉백: 맞은 쪽이 뒤로 밀렸다 돌아온다(큰 한 방은 더 멀리). */
+  private knock(id: string, big: boolean): void {
+    const v = this.views.get(id);
+    if (!v || !v.sprite.active || this.dashing.has(id)) return;
+    const dir = v.c.side === 'enemy' ? -1 : 1;
+    this.tweens.add({
+      targets: [v.sprite, v.shadow],
+      x: v.home.x + dir * (big ? 8 : 5),
+      duration: 60,
+      ease: 'Quad.easeOut',
+      yoyo: true,
+      hold: 40,
+      onComplete: () => {
+        v.sprite.setX(v.home.x);
+        v.shadow.setX(v.home.x);
+      },
+    });
   }
 
   // ───────── 손맛(설계서 20.3) ─────────

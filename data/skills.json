@@ -112,6 +112,7 @@
   "bart_patch": {
     "owner": "bart",
     "name": "변성 보급",
+    "cutin": true,
     "desc": "시약을 변성해 다른 동료가 쓰는 소모품을 채운다 — 지팡이 내구도 +30(금도 메운다), 예물 +3. 자기 자신에게는 쓸 수 없다. 바르트에게 혹이 하나 는다.",
     "target": "otherAlly",
     "effect": { "type": "resupply", "amounts": { "staff": 30, "offering": 3 }, "lump": 1 },
@@ -120,6 +121,7 @@
   "bart_fuel": {
     "owner": "bart",
     "name": "연료 오염",
+    "cutin": true,
     "desc": "쇠틀의 연료에 섞는다. 쇠틀은 차례를 두 번 건너뛴다(멈춘 쇠). 쇠틀이 아니면 듣지 않는다.",
     "target": "enemy",
     "measure": true,
@@ -179,6 +181,7 @@
   "obel_seogi": {
     "owner": "obel",
     "name": "서기",
+    "cutin": true,
     "desc": "「서기. 제1조.」 팔만 있는 요괴가 적 하나를 붙잡아 차례를 두 번 건너뛰게 한다(요괴▲ 버팀 -1, 쇠틀▼은 한 번). 값은 기억 — 2R 뒤 술법 하나를 이 전투 동안 잊는다.",
     "target": "enemy",
     "summon": "seogi",
@@ -204,6 +207,7 @@
   "obel_gulim": {
     "owner": "obel",
     "name": "굴림",
+    "cutin": true,
     "desc": "「굴림. 제1조!」 출전 동료 모두 엎드린다(차례 하나를 쓴다). 다음 라운드 시작에 굴림이 바위를 굴려 적 전체를 친다. 값은 정기 — 1R 뒤 공격·술력 -30%.",
     "target": "none",
     "summon": "gulim",
@@ -217,6 +221,7 @@
   "obel_ttuksae": {
     "owner": "obel",
     "name": "뚝새",
+    "cutin": true,
     "desc": "뚝새를 부르고 모두 입을 다문다. 2라운드 동안 행동하는 적을 쫀다(술사·함성은 두 배, 쇠틀은 못 뚫는다). 그동안 술법을 쓰는 동료도 쪼인다 — 원래 조용한 켈리와 말을 못 하는 짐승의 모습만 무사하다. 값은 정기.",
     "target": "none",
     "summon": "ttuksae",
@@ -226,6 +231,7 @@
   "obel_soemeogi": {
     "owner": "obel",
     "name": "쇠먹이",
+    "cutin": true,
     "desc": "서 있는 쇠(멈춘 쇠·무너진 쇠틀)를 먹는다 — 막대한 피해, 버팀 전부. 움직이는 쇠는 따라가지 못하고, 먹을 쇠가 없으면 켈리 지팡이의 쇠를 갉는다. 바르트의 연료 오염과 맞물린다. 값은 정기.",
     "target": "none",
     "summon": "soemeogi",
@@ -243,6 +249,7 @@
   "obel_paper": {
     "owner": "obel",
     "name": "종이좀",
+    "cutin": true,
     "desc": "계약한 종이좀 떼를 부른다(타르실 지하 창고에서 빈 계약지로 얻는다). 적 전체의 좋은 상태(사기·독려·출력·날램)를 갉아 먹고 방어 -25%(3R). 요괴▲ 버팀 -1. 값은 정기 — 1R 뒤 공격·술력 -30%.",
     "target": "allEnemies",
     "summon": "paperworm",
@@ -300,6 +307,7 @@
   "rin_mist": {
     "owner": "rin",
     "name": "김·안개",
+    "cutin": true,
     "desc": "물과 불을 함께 빌려 김을 피운다. 적 전체의 공격이 40% 빗나간다(3R). 술사▲ 버팀 -2. 물과 불이 다 있어야 한다. 청구 갈증 + 열 감각 상실(HP가 안 보인다).",
     "target": "allEnemies",
     "elements": ["water", "fire"],
@@ -376,6 +384,7 @@
   "gosh_owl": {
     "owner": "gosh",
     "name": "부엉이 되기",
+    "cutin": true,
     "desc": "부엉이 눈으로 본다. 적 전체의 다음 행동이 보이고(다음 라운드까지), 동료 하나의 다음 공격은 빗나가지 않는다. 침식 +15.",
     "target": "ally",
     "effect": { "type": "status", "status": "sureHit", "statusRounds": 99, "alsoFoes": { "status": "spotted", "rounds": 2 } },
@@ -408,6 +417,7 @@
   "kelly_bank": {
     "owner": "kelly",
     "name": "다시 줍기 — 둑을 친다",
+    "cutin": true,
     "desc": "후반동이 남은 몸에 강화를 한 번 더 — 넷째 눈금. 사람을 치지 않고 오염된 개울 둑을 친다. 잿빛 물이 등불을 덮는 몇 숨에 달아난다(패주).",
     "target": "none",
     "free": true,
@@ -464,6 +474,7 @@
   "yuan_door": {
     "owner": "yuan",
     "name": "외길의 문",
+    "cutin": true,
     "desc": "진법의 문을 세운다(3R). 켈리의 폭발·폭파가 동료 쪽으로 튀면 문으로 빨려 들어가 사라진다 — 따뜻한 돌. 오자 없음. 굽이에서 배운다.",
     "target": "none",
     "effect": { "type": "field", "field": "gate", "fieldRounds": 3 },
