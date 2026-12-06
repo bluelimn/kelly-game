@@ -49,11 +49,12 @@ import { openDialog } from '../ui/dom';
 import { josa } from '../ui/josa';
 import { drawJourneyBar, drawJourneyNav } from '../ui/journey';
 import { addPanel } from '../ui/panel';
+import { addLabel } from '../ui/label';
 import { addText } from '../ui/text';
 import { askShare } from '../ui/share';
 import { askTame } from '../ui/tame';
 import { playBeam } from '../ui/beam';
-import { fitCamera } from '../viewport';
+import { fitCamera, currentZoom } from '../viewport';
 import { journeyBgm, sceneBgm } from '../game/bgm';
 import { addCloudShadows, addParticles, addVignette } from '../visual/fx';
 
@@ -92,6 +93,8 @@ const DRAG_SLOP = 5;
 export class MapScene extends Phaser.Scene {
   private save!: SaveData;
   private world!: Phaser.GameObjects.Container;
+  /** 땅 이름 · 메모 글자(화면 배율이 바뀌면 다시 굽는다) */
+  private decorLabels!: Phaser.GameObjects.Container;
   private layer!: Phaser.GameObjects.Container;
   private hud!: Phaser.GameObjects.Container;
   private panel!: Phaser.GameObjects.Container;
@@ -140,8 +143,7 @@ export class MapScene extends Phaser.Scene {
 
     // 지도 전체(끌어서 움직인다) — 창 밖으로 넘친 부분은 테두리 띠가 가린다.
     this.world = this.add.container(VIEW.x, VIEW.y).setDepth(-10);
-    this.drawParchment();
-    if (WORLD.map.decor) this.drawDecor(WORLD.map.decor);
+    this.drawBase();
     this.layer = this.add.container(0, 0);
     this.trail = this.add.graphics();
     this.marker = this.add.sprite(0, 0, 'party.kelly.battle', 0).setOrigin(0.5, 1).setScale(0.75);
@@ -154,6 +156,14 @@ export class MapScene extends Phaser.Scene {
     this.hud = this.add.container(0, 0).setDepth(5);
     this.panel = this.add.container(0, 0).setDepth(20);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.stopBubbles?.());
+    // 화면을 돌리거나 창 크기가 바뀌면(배율이 바뀜) 구워 둔 글자를 새 배율로 다시 그린다 — 걷거나 장면 중이면 다음 그리기 때
+    const onResize = () => {
+      if (!this.sys.isActive()) return;
+      if (WORLD.map.decor) this.drawDecorLabels(WORLD.map.decor);
+      if (!this.busy && !this.walking && !this.midRoad) this.redraw();
+    };
+    this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, onResize));
     this.installDrag();
     this.redraw();
     this.placeMarker(j.node);
@@ -204,7 +214,8 @@ export class MapScene extends Phaser.Scene {
       }
     }
     if (here.story && !j.cleared.includes(j.node) && !moved) notes.push(...(await this.beforeScene(j.node)));
-    this.redraw();
+    // 새 장(새 칸이 보인다)이나 옮겨 간 뒤에만 목적지를 비추기 전에 다시 그린다 — 끝에서 한 번 더 그린다
+    if (newChapter || moved) this.redraw();
     // 장이 넘어가면 다음 목적지가 화면 밖일 때 그쪽을 한 번 비춰 준다.
     if (newChapter) await this.showGoal(false);
     this.busy = false;
@@ -397,8 +408,37 @@ export class MapScene extends Phaser.Scene {
     this.add.graphics().setDepth(-4).lineStyle(2, 0x6b5232).strokeRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h);
   }
 
-  private drawParchment(): void {
-    const g = this.add.graphics();
+  /**
+   * 지도 바탕(양피지 무늬 · 땅 장식 · 강)은 바뀌지 않으므로 처음 한 번만 그려 그림 한 장으로 구워 두고
+   * 게임을 켠 동안 다시 쓴다(설계서 20.12). 도형 명령 15만 개를 매 프레임 다시 그리지 않게.
+   * 기기 해상도 그대로 구우면 태블릿에서 너무 커서 최대 2배로 굽는다. 땅 이름 · 메모 글자는 따로(선명하게).
+   */
+  private drawBase(): void {
+    const key = 'map.base';
+    const renderer = this.game.renderer as { getMaxTextureSize?: () => number };
+    const maxTex = renderer.getMaxTextureSize?.() ?? 4096;
+    const scale = Math.max(1, Math.min(2, currentZoom(), maxTex / this.mapW, maxTex / this.mapH));
+    const old = this.textures.exists(key) ? this.textures.get(key) : null;
+    if (old && (old.customData as { scale?: number }).scale !== scale) this.textures.remove(key);
+    if (!this.textures.exists(key)) {
+      const g = this.make.graphics({}, false);
+      this.paintParchment(g);
+      if (WORLD.map.decor) this.paintDecor(g, WORLD.map.decor);
+      g.setScale(scale);
+      const tex = this.textures.addDynamicTexture(key, Math.ceil(this.mapW * scale), Math.ceil(this.mapH * scale));
+      if (tex) {
+        tex.draw(g, 0, 0).render();
+        (tex.customData as { scale?: number }).scale = scale;
+      }
+      g.destroy();
+    }
+    if (this.textures.exists(key)) this.world.add(this.add.image(0, 0, key).setOrigin(0).setScale(1 / scale));
+    this.decorLabels = this.add.container(0, 0);
+    this.world.add(this.decorLabels);
+    if (WORLD.map.decor) this.drawDecorLabels(WORLD.map.decor);
+  }
+
+  private paintParchment(g: Phaser.GameObjects.Graphics): void {
     const [w, h] = [this.mapW, this.mapH];
     g.fillStyle(0xcdb98e).fillRect(0, 0, w, h);
     // 종이 얼룩(고정 무늬)
@@ -407,15 +447,18 @@ export class MapScene extends Phaser.Scene {
     for (let i = 0; i < (w * h) / 430; i++) {
       g.fillStyle(rnd() < 0.5 ? 0xbfa978 : 0xd8c69d, 0.6).fillRect(2 + rnd() * (w - 6), 2 + rnd() * (h - 6), 2, 1);
     }
-    this.world.add(g);
   }
 
-  /** 땅 덩어리(자플랜·대치 회랑·경계의 숲·벨류엔), 강, 글씨. 위쪽이 북이다. */
-  private drawDecor(d: MapDecor): void {
-    const g = this.add.graphics();
-    this.world.add(g);
+  /** 땅 덩어리(자플랜·대치 회랑·경계의 숲·벨류엔), 강. 위쪽이 북이다. 글자는 drawDecorLabels. */
+  private paintDecor(g: Phaser.GameObjects.Graphics, d: MapDecor): void {
     const poly = (pts: Array<[number, number]>) => pts.map(([x, y]) => new Phaser.Math.Vector2(x, y));
-    const inside = (pts: Array<[number, number]>, x: number, y: number) => Phaser.Geom.Polygon.Contains(new Phaser.Geom.Polygon(pts.flat()), x, y);
+    // 땅 덩어리마다 다각형은 한 번만 만든다(점마다 새로 만들면 느리다)
+    const polys = new Map<Array<[number, number]>, Phaser.Geom.Polygon>();
+    const inside = (pts: Array<[number, number]>, x: number, y: number) => {
+      let p = polys.get(pts);
+      if (!p) polys.set(pts, (p = new Phaser.Geom.Polygon(pts.flat())));
+      return Phaser.Geom.Polygon.Contains(p, x, y);
+    };
     let seed = 11;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
@@ -520,6 +563,20 @@ export class MapScene extends Phaser.Scene {
           }
           break;
       }
+    }
+
+    for (const river of d.rivers) {
+      const pts = poly(river.points);
+      // 윗늪 개울: 잿빛 — 돌마다 재를 풀어 가라앉힌 빛
+      g.lineStyle(6, river.ashen ? 0x8a8a86 : 0x5f86b8, 0.5).strokePoints(pts);
+      g.lineStyle(2, river.ashen ? 0xc2c0b6 : 0xa9c7e2, 0.6).strokePoints(pts);
+    }
+  }
+
+  /** 땅 이름 · 지도 메모(구운 바탕 위에 선명한 글자로) */
+  private drawDecorLabels(d: MapDecor): void {
+    this.decorLabels.removeAll(true);
+    for (const r of d.regions) {
       if (!r.label || !r.labelAt) continue;
       const color =
         r.kind === 'forest'
@@ -534,18 +591,10 @@ export class MapScene extends Phaser.Scene {
                   ? '#5a4618'
                   : '#2f2a24';
       const originX = r.kind === 'belluen' ? 1 : 0.5;
-      const label = addText(this, r.labelAt[0], r.labelAt[1], r.label, { size: 'tiny', color, bold: true, shadow: false, originX });
-      if (r.kind === 'forest') label.setAlign('center').setLineSpacing(-1);
-      this.world.add(label);
+      const forest = r.kind === 'forest';
+      this.decorLabels.add(addLabel(this, r.labelAt[0], r.labelAt[1], r.label, { size: 'tiny', color, bold: true, originX, ...(forest ? { align: 'center', lineSpacing: -1 } : {}) }));
     }
-
-    for (const river of d.rivers) {
-      const pts = poly(river.points);
-      // 윗늪 개울: 잿빛 — 돌마다 재를 풀어 가라앉힌 빛
-      g.lineStyle(6, river.ashen ? 0x8a8a86 : 0x5f86b8, 0.5).strokePoints(pts);
-      g.lineStyle(2, river.ashen ? 0xc2c0b6 : 0xa9c7e2, 0.6).strokePoints(pts);
-    }
-    for (const n of d.notes) this.world.add(addText(this, n.x, n.y, n.text, { size: 'tiny', color: '#5a4126', shadow: false, originX: n.originX ?? 0 }));
+    for (const n of d.notes) this.decorLabels.add(addLabel(this, n.x, n.y, n.text, { size: 'tiny', color: '#5a4126', originX: n.originX ?? 0 }));
   }
 
   /** 칸·길·표시. 아직 이르지 않은 장의 칸은 보이지 않고, 지나온 칸·막힌 칸은 흐리게. 걷는 동안에는 갈 수 있는 칸 고리를 숨긴다. */
@@ -609,12 +658,12 @@ export class MapScene extends Phaser.Scene {
       if (n.type === 'boss') g.fillStyle(0x3a2a18, a).fillTriangle(n.x, n.y - 4, n.x - 3.5, n.y + 3, n.x + 3.5, n.y + 3);
       if (n.type === 'camp') g.fillStyle(0x3a2a18, a).fillTriangle(n.x, n.y - 4, n.x - 4, n.y + 3, n.x + 4, n.y + 3);
 
-      L.add(addText(this, n.x, n.y + 9, n.name, { size: 'small', color: open ? INK : '#7a6a50', originX: 0.5, shadow: false }));
+      L.add(addLabel(this, n.x, n.y + 9, n.name, { size: 'small', color: open ? INK : '#7a6a50', originX: 0.5 }));
       // 지역 레벨: 일행보다 많이 낮으면 회색(경험치가 적다), 많이 높으면 빨강(위험하다)
       if (n.type !== 'town' && n.level) {
         const gap = n.level - partyLevel;
         const color = gap >= 2 ? '#a11f12' : gap <= -2 ? '#8a8170' : '#3a2a18';
-        L.add(addText(this, n.x + 9, n.y - 5, `Lv${n.level}`, { size: 'tiny', color, shadow: false, bold: gap >= 2 }));
+        L.add(addLabel(this, n.x + 9, n.y - 5, `Lv${n.level}`, { size: 'tiny', color, bold: gap >= 2 }));
       }
       const marks: string[] = [];
       if (!open) marks.push(lockReason(this.save, id)?.startsWith('지나온') ? '지나옴' : '잠김');
@@ -625,12 +674,12 @@ export class MapScene extends Phaser.Scene {
         if (talkAt(this.save, id)) marks.push('!교섭');
         if (n.town && Object.entries(j.quests).some(([q, st]) => st.status !== 'active' && WORLD.quests[q].town === n.town)) marks.push('보고');
       }
-      if (marks.length) L.add(addText(this, n.x, n.y - 20, marks.join(' '), { size: 'small', color: open ? '#8a1f12' : '#7a6a50', originX: 0.5, shadow: false, bold: true }));
+      if (marks.length) L.add(addLabel(this, n.x, n.y - 20, marks.join(' '), { size: 'small', color: open ? '#8a1f12' : '#7a6a50', originX: 0.5, bold: true }));
       // 고슈의 코: 이웃 길에 무엇이 기다리는지 미리 안다.
       if (scent && canGo && id in j.forecast) {
         const enc = j.forecast[id];
         const smell = enc ? `${GAME_DATA.encounters[enc].name} 냄새` : '조용하다';
-        L.add(addText(this, n.x, n.y + 22, smell, { size: 'tiny', color: enc ? '#8a1f12' : '#2f5a22', originX: 0.5, shadow: false, bold: true }));
+        L.add(addLabel(this, n.x, n.y + 22, smell, { size: 'tiny', color: enc ? '#8a1f12' : '#2f5a22', originX: 0.5, bold: true }));
       }
       // 갈 수 있는 이웃은 누르면 걷고, 막힌 이웃은 누르면 까닭을 알려 준다.
       const lockedNeighbor = idle && !stuck && !open && here.links.includes(id);
@@ -645,10 +694,10 @@ export class MapScene extends Phaser.Scene {
       }
     }
     if (!scent && isJoined(this.save, 'gosh')) {
-      this.hud.add(addText(this, VIEW.x + 4, VIEW.y + VIEW.h - 10, '고슈가 출전하면 길의 습격 냄새가 보인다', { size: 'tiny', color: '#5a4126', shadow: false }));
+      this.hud.add(addLabel(this, VIEW.x + 4, VIEW.y + VIEW.h - 10, '고슈가 출전하면 길의 습격 냄새가 보인다', { size: 'tiny', color: '#5a4126' }));
     }
     if (this.mapW > VIEW.w || this.mapH > VIEW.h) {
-      this.hud.add(addText(this, VIEW.x + VIEW.w - 4, VIEW.y + VIEW.h - 10, '끌어서 지도를 본다', { size: 'tiny', color: '#5a4126', shadow: false, originX: 1 }));
+      this.hud.add(addLabel(this, VIEW.x + VIEW.w - 4, VIEW.y + VIEW.h - 10, '끌어서 지도를 본다', { size: 'tiny', color: '#5a4126', originX: 1 }));
     }
   }
 

@@ -22,6 +22,17 @@ export interface TextOptions {
   originY?: number;
 }
 
+/** 글자 모양(글꼴 · 크기 · 굵기 · 색) — addText 와 글자 질감(ui/label)이 같이 쓴다 */
+export function textStyle(opts: TextOptions): Phaser.Types.GameObjects.Text.TextStyle {
+  const s = STYLES[opts.size ?? 'body'];
+  return {
+    fontFamily: FONT_FAMILY,
+    fontSize: `${s.size}px`,
+    fontStyle: opts.bold ? 'bold' : s.weight,
+    color: opts.color ?? COLORS.text,
+  };
+}
+
 export function addText(
   scene: Phaser.Scene,
   x: number,
@@ -29,13 +40,7 @@ export function addText(
   text: string,
   opts: TextOptions = {},
 ): Phaser.GameObjects.Text {
-  const s = STYLES[opts.size ?? 'body'];
-  const t = scene.add.text(x, y, text, {
-    fontFamily: FONT_FAMILY,
-    fontSize: `${s.size}px`,
-    fontStyle: opts.bold ? 'bold' : s.weight,
-    color: opts.color ?? COLORS.text,
-  });
+  const t = scene.add.text(x, y, text, textStyle(opts));
   t.setResolution(currentZoom());
   if (opts.shadow !== false) t.setShadow(0.75, 0.75, COLORS.shadow, 0.5, false, true);
   t.setOrigin(opts.originX ?? 0, opts.originY ?? 0);
