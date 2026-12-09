@@ -106,6 +106,8 @@ export interface MapNode {
   until?: number;
   /** until 이 지나 막혔을 때의 까닭(없으면 「지나온 곳 — 돌아갈 수 없다」) */
   untilNote?: string;
+  /** until 뒤에 막혔다가 이 장부터 다시 열린다(윗늪 — 조사대가 물러갔다, 설계서 20.13) */
+  reopen?: number;
   /** 이 칸들을 먼저 끝내야 갈 수 있다(이야기 전투는 이겨야, 그 밖의 칸은 그 칸의 일을 마쳐야 — chapter.ts nodeDone) */
   requires?: string[];
   /** 이 동료가 합류해 있어야 갈 수 있다 */

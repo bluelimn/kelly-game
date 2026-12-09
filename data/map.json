@@ -43,7 +43,7 @@
     "ford_far": { "name": "여울 건너편", "type": "boss", "level": 10, "x": 1072, "y": 186, "chapter": 6, "links": ["ford"], "story": "m2_exo", "requires": ["ford"], "onBefore": { "unlock": ["blast"] }, "onWin": { "chapter": 7, "interlude": "ep6", "food": 6, "travel": { "node": "sylvain", "days": 1, "note": "피란민들과 함께 여울을 건너 남쪽으로 내려왔다" } } },
 
     "ferry": { "name": "나루터", "type": "boss", "level": 12, "x": 960, "y": 440, "chapter": 7, "links": ["sylvain", "swamp", "border"], "story": "c7_ferry", "gather": { "food": [1, 2] } },
-    "border": { "name": "접경 둔덕", "type": "site", "level": 12, "x": 895, "y": 470, "chapter": 7, "links": ["ferry", "old_road"], "requires": ["ferry"], "task": "share", "wild": ["w_snakes", "w_leeches"], "gather": { "food": [1, 2] } },
+    "border": { "name": "접경 둔덕", "type": "site", "level": 12, "x": 895, "y": 470, "chapter": 7, "links": ["ferry", "old_road", "south_bank"], "requires": ["ferry"], "task": "share", "wild": ["w_snakes", "w_leeches"], "gather": { "food": [1, 2] } },
     "old_road": { "name": "옛길 늪", "type": "boss", "level": 13, "x": 840, "y": 420, "chapter": 7, "links": ["border", "soare"], "story": "c7_oldroad", "requires": ["border"], "needs": ["gosh"], "gather": { "herb": [1, 2] }, "onWin": { "chapter": 8, "interlude": "ch37", "erosion": { "gosh": 40 } } },
 
     "soare": { "name": "소아레", "type": "town", "level": 13, "x": 770, "y": 390, "chapter": 8, "links": ["old_road", "mora", "ona_house", "great_hall", "north_channel"], "town": "soare" },
@@ -53,9 +53,9 @@
     "forest_mouth": { "name": "경계의 숲 어귀", "type": "camp", "level": 14, "x": 748, "y": 238, "chapter": 8, "links": ["lean_path"], "needs": ["gosh"], "freeCamp": true, "onArrive": { "unlock": ["shareBear"] } },
     "great_hall": { "name": "큰 마루", "type": "site", "level": 13, "x": 716, "y": 352, "chapter": 8, "links": ["soare"], "inTown": true, "requires": ["forest_mouth"], "onArrive": { "chapter": 9, "food": 4 } },
 
-    "north_channel": { "name": "북쪽 뱃길", "type": "road", "level": 14, "x": 755, "y": 302, "chapter": 9, "until": 9, "untilNote": "조사대가 길을 지킨다 — 마을로 가면 마을이 값을 낸다", "links": ["soare", "upper_swamp"], "wild": ["w_leeches", "w_snakes"], "gather": { "food": [1, 2] } },
-    "upper_swamp": { "name": "윗늪", "type": "town", "level": 14, "x": 660, "y": 256, "chapter": 9, "until": 9, "untilNote": "조사대가 길을 지킨다 — 마을로 가면 마을이 값을 낸다", "links": ["north_channel", "ash_creek"], "town": "upper" },
-    "ash_creek": { "name": "잿빛 개울", "type": "site", "level": 14, "x": 622, "y": 214, "chapter": 9, "until": 9, "untilNote": "조사대가 길을 지킨다 — 마을로 가면 마을이 값을 낸다", "links": ["upper_swamp", "upstream"], "wild": ["w_sick_boar"], "onArrive": {} },
+    "north_channel": { "name": "북쪽 뱃길", "type": "road", "level": 14, "x": 755, "y": 302, "chapter": 9, "until": 9, "untilNote": "조사대가 길을 지킨다 — 마을로 가면 마을이 값을 낸다 · 조사대가 물러가면(14장) 다시 갈 수 있다", "reopen": 14, "links": ["soare", "upper_swamp"], "wild": ["w_leeches", "w_snakes"], "gather": { "food": [1, 2] } },
+    "upper_swamp": { "name": "윗늪", "type": "town", "level": 14, "x": 660, "y": 256, "chapter": 9, "until": 9, "untilNote": "조사대가 길을 지킨다 — 마을로 가면 마을이 값을 낸다 · 조사대가 물러가면(14장) 다시 갈 수 있다", "reopen": 14, "links": ["north_channel", "ash_creek"], "town": "upper" },
+    "ash_creek": { "name": "잿빛 개울", "type": "site", "level": 14, "x": 622, "y": 214, "chapter": 9, "until": 9, "untilNote": "조사대가 길을 지킨다 — 마을로 가면 마을이 값을 낸다 · 조사대가 물러가면(14장) 다시 갈 수 있다", "reopen": 14, "links": ["upper_swamp", "upstream"], "wild": ["w_sick_boar"], "onArrive": {} },
     "upstream": { "name": "상류", "type": "road", "level": 15, "x": 586, "y": 170, "chapter": 9, "until": 9, "untilNote": "조사대가 길을 지킨다 — 마을로 가면 마을이 값을 낸다", "links": ["ash_creek", "thicket"], "wild": ["w_sick_wolves", "w_sick_boar"] },
     "thicket": { "name": "덤불", "type": "camp", "level": 15, "x": 622, "y": 116, "chapter": 9, "until": 9, "untilNote": "조사대가 길을 지킨다 — 마을로 가면 마을이 값을 낸다", "links": ["upstream", "old_pit"], "wild": ["w_sick_wolves"], "onArrive": {} },
     "old_pit": { "name": "옛 돌산 구덩이", "type": "boss", "level": 15, "x": 560, "y": 76, "chapter": 9, "until": 9, "untilNote": "조사대가 길을 지킨다 — 마을로 가면 마을이 값을 낸다", "links": ["thicket", "root_hollow"], "story": "c9_pit", "beam": true, "onWin": { "travel": { "node": "root_hollow", "days": 0, "note": "쓰러진 나무 다리를 건너 숲 가장자리를 따라 내려왔다" } } },
@@ -97,7 +97,8 @@
     "levee_camp": { "name": "장터 남쪽 둑", "type": "camp", "level": 20, "x": 690, "y": 684, "chapter": 14, "links": ["market", "grain_road", "depot"], "gather": { "food": [1, 1] } },
     "depot": { "name": "남쪽 큰 창고 마을", "type": "town", "level": 20, "x": 786, "y": 716, "chapter": 14, "town": "depot", "requires": ["market_wall"], "links": ["levee_camp", "depot_inn", "haren_fields"], "onArrive": { "convoyEnd": 4, "heal": 1, "items": { "charcoal": 1 } } },
     "depot_inn": { "name": "여관 뒷골목", "type": "boss", "level": 20, "x": 852, "y": 688, "chapter": 14, "inTown": true, "links": ["depot"], "story": "c14_rooms", "onBefore": { "unlock": ["joint"] }, "onWin": { "interlude": "ch66", "unlock": ["bounty"] } },
-    "haren_fields": { "name": "하렌 쪽 들길", "type": "road", "level": 20, "x": 884, "y": 640, "chapter": 14, "requires": ["depot_inn"], "bounty": true, "links": ["depot", "willow_well"], "wild": ["w_boar", "w_dogs2"], "gather": { "food": [1, 2], "herb": [0, 1] } },
+    "haren_fields": { "name": "하렌 쪽 들길", "type": "road", "level": 20, "x": 884, "y": 640, "chapter": 14, "requires": ["depot_inn"], "bounty": true, "links": ["depot", "willow_well", "south_bank"], "wild": ["w_boar", "w_dogs2"], "gather": { "food": [1, 2], "herb": [0, 1] } },
+    "south_bank": { "name": "둔덕 남쪽 길", "type": "road", "level": 18, "x": 906, "y": 548, "chapter": 14, "links": ["haren_fields", "border"], "wild": ["w_snakes", "w_boar"], "gather": { "food": [1, 2] } },
     "willow_well": { "name": "버드나무 우물", "type": "boss", "level": 21, "x": 950, "y": 596, "chapter": 14, "links": ["haren_fields", "reed_bank"], "story": "c14_gamblers", "onArrive": { "interlude": "ch67" } },
     "reed_bank": { "name": "갈대밭", "type": "boss", "level": 21, "x": 1012, "y": 652, "chapter": 14, "requires": ["willow_well"], "links": ["willow_well", "haren_road"], "story": "c14_target" },
     "haren_road": { "name": "하렌 하류 들길", "type": "site", "level": 21, "x": 1080, "y": 704, "chapter": 14, "requires": ["reed_bank"], "links": ["reed_bank"], "onArrive": { "chapter": 15 } }

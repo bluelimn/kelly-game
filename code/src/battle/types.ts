@@ -20,13 +20,16 @@ export interface StatusDef {
   short: string;
   desc: string;
   mods?: Partial<Record<Stat, number>>;
-  taunt?: boolean;
+  /** 적의 공격을 끌어온다 — 적이 한 명을 노릴 때 이 확률로 이쪽을 노린다(true 면 7할) */
+  taunt?: boolean | number;
   skipTurn?: boolean;
   damageTaken?: number;
   /** 이 상태인 쪽이 주는 피해 배율 */
   damageDealt?: number;
   /** 이 상태인 쪽의 타격이 빗나갈 확률 */
   missChance?: number;
+  /** 이 상태인 쪽의 타격이 빗나갈 확률(빗나감 상태 · 상대의 피하기를 합친 것)을 이만큼 덜어 낸다 — 백로의 눈 */
+  accuracy?: number;
   /** 받는 회복 배율 */
   healTaken?: number;
   /** HP 가 「??」로 보인다(열 감각 상실) */

@@ -26,6 +26,7 @@ import gen_m10  # noqa: E402
 import gen_party  # noqa: E402
 import gen_portraits  # noqa: E402
 import gen_towns  # noqa: E402
+import gen_v14  # noqa: E402
 
 STEPS = [
     ('동료 스프라이트', gen_party.build),
@@ -37,6 +38,7 @@ STEPS = [
     ('M9 전투 그림(유안·호른 가르·드란 짐승·탈영병·남색 코트)', gen_m9.build_sprites),
     ('M10 전투 그림(곡물청 인부·징발 기병·징발관·위그·추적조·노름꾼 셋·그물잡이·부두 칼잡이)', gen_m10.build_sprites),
     ('전투 동작 프레임(공격·술법·피격·쓰러짐·걷기)', gen_anims.build),
+    ('v0.14 백로가 된 고슈(쓰러짐 칸은 주저앉기)', gen_v14.build),
     ('전투 배경(코드)', gen_bg.build),
     ('M4 배경(코드)', gen_m4_bg.build),
     ('M7 배경(코드: 나루터·옛길 늪·모라 둑)', gen_m7.build_backgrounds),

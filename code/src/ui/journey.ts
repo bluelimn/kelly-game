@@ -50,15 +50,16 @@ export function goJourney(scene: Phaser.Scene): void {
   scene.scene.start(to.scene, to.data);
 }
 
-/** 여정 화면 아래 공통 단추: 동료·술법 / 편성 / 가방 / 장부 / 저장 / 타이틀. back 은 돌아올 화면. */
+/** 여정 화면 아래 공통 단추: 동료·술법 / 편성 / 가방 / 장부 / 도감 / 저장 / 타이틀. back 은 돌아올 화면. */
 export function drawJourneyNav(scene: Phaser.Scene, back: { scene: string; data?: object }, y = 259): void {
   const items: Array<[string, () => void]> = [
     ['동료 · 술법', () => scene.scene.start('Party', { back })],
     ['편성', () => scene.scene.start('Formation', { back })],
     ['가방', () => scene.scene.start('Bag', { back })],
     ['장부', () => scene.scene.start('Ledger', { back })],
+    ['도감', () => scene.scene.start('Ledger', { back, bestiary: true })],
     ['저장 · 슬롯', () => scene.scene.start('Slots', { mode: 'manage', back })],
     ['타이틀', () => scene.scene.start('Title')],
   ];
-  items.forEach(([label, onTap], i) => addButton(scene, 44 + i * 78, y, label, onTap, { width: 74, height: 16, size: 'small' }));
+  items.forEach(([label, onTap], i) => addButton(scene, 36 + i * 68, y, label, onTap, { width: 64, height: 16, size: 'small' }));
 }

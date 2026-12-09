@@ -18,14 +18,17 @@ import { fitCamera } from '../viewport';
 export class LedgerScene extends Phaser.Scene {
   private back: { scene: string; data?: object } = { scene: 'Map' };
   private page = 0;
+  /** 지도 · 마을 아래 「도감」 단추로 왔으면 도감부터 연다 */
+  private openBestiary = false;
 
   constructor() {
     super('Ledger');
   }
 
-  init(data: { back?: { scene: string; data?: object }; page?: number }): void {
+  init(data: { back?: { scene: string; data?: object }; page?: number; bestiary?: boolean }): void {
     this.back = data?.back ?? { scene: 'Map' };
     this.page = data?.page ?? 0;
+    this.openBestiary = !!data?.bestiary;
   }
 
   create(): void {
@@ -101,14 +104,12 @@ export class LedgerScene extends Phaser.Scene {
     });
 
     addButton(this, 50, 258, '돌아가기', () => this.scene.start(this.back.scene, this.back.data), { width: 80, height: 18 });
-    // 적 도감(설계서 20.6): 만난 적만
+    // 적 도감(설계서 20.6): 만난 적만 — 아직 없어도 열린다
     const met = Object.keys(GAME_DATA.enemies).filter((id) => j.bestiary[id]?.seen);
     addButton(this, 150, 258, `도감 ${met.length}/${Object.keys(GAME_DATA.enemies).length}`, () => this.showBestiary(0, met[0]), {
       width: 84,
       height: 16,
       size: 'small',
-      disabled: !met.length,
-      onDisabledTap: () => undefined,
     });
     // 막간(국가 이야기): 본 것만 다시 본다
     const seenInterludes = WORLD.chapters.interludes.filter((it) => j.seen.includes(`interlude.${it.id}`));
@@ -124,6 +125,7 @@ export class LedgerScene extends Phaser.Scene {
       addButton(this, 260, 258, '◀ 최근', () => this.turn(-1, pages), { width: 52, height: 16, size: 'small', disabled: this.page === 0 });
       addButton(this, 340, 258, '이전 ▶', () => this.turn(1, pages), { width: 52, height: 16, size: 'small', disabled: this.page >= pages - 1 });
     }
+    if (this.openBestiary) this.showBestiary(0, met[0]);
   }
 
   private bestiaryRoot: Phaser.GameObjects.Container | null = null;
@@ -161,7 +163,17 @@ export class LedgerScene extends Phaser.Scene {
       root.add(addText(this, 90, 236, `${page + 1}/${pages}`, { size: 'small', color: COLORS.dim, originX: 0.5, originY: 0.5 }));
       root.add(addButton(this, 130, 236, '▶', () => this.showBestiary(page + 1), { width: 30, height: 14, size: 'small', disabled: page >= pages - 1 }));
     }
-    root.add(addButton(this, 430, 236, '닫기', () => (root.destroy(), (this.bestiaryRoot = null)), { width: 60, height: 16, size: 'small' }));
+    // 아래 「도감」 단추로 왔으면 닫으면 원래 화면(지도 · 마을)으로 돌아간다
+    const close = () => {
+      if (this.openBestiary) return void this.scene.start(this.back.scene, this.back.data);
+      root.destroy();
+      this.bestiaryRoot = null;
+    };
+    root.add(addButton(this, 430, 236, '닫기', close, { width: 60, height: 16, size: 'small' }));
+    if (!met.length) {
+      root.add(addText(this, 240, 120, '아직 만난 적이 없다 — 싸운 적이 여기에 적힌다', { color: COLORS.dim, originX: 0.5 }));
+      return;
+    }
     if (!selected || !book[selected]) return;
 
     const d = GAME_DATA.enemies[selected];
@@ -193,23 +205,33 @@ export class LedgerScene extends Phaser.Scene {
     }
   }
 
-  /** 막간 다시 보기: 본 막간의 목록 — 누르면 그 장면을 다시 본다(본 기록은 바뀌지 않는다). */
-  private showInterludes(): void {
+  /** 막간 다시 보기: 본 막간의 목록(2열 × 8줄, 넘치면 쪽 넘김) — 누르면 그 장면을 다시 본다(본 기록은 바뀌지 않는다). */
+  private showInterludes(page = 0, prev?: Phaser.GameObjects.Container): void {
+    prev?.destroy();
     const save = loadSave();
     const list = WORLD.chapters.interludes.filter((it) => save.journey.seen.includes(`interlude.${it.id}`));
+    const per = 16;
+    const pages = Math.max(1, Math.ceil(list.length / per));
     const root = this.add.container(0, 0).setDepth(900);
     root.add(this.add.rectangle(0, 0, GAME_WIDTH, 270, 0x000000, 0.6).setOrigin(0).setInteractive());
-    root.add(addPanel(this, 90, 30, 300, 210, 0.97));
-    root.add(addText(this, 102, 36, '막간 — 그 무렵, 다른 곳에서', { color: COLORS.accent }));
-    list.forEach((it, i) => {
+    root.add(addPanel(this, 20, 26, 440, 222, 0.97));
+    root.add(addText(this, 32, 32, '막간 — 그 무렵, 다른 곳에서', { color: COLORS.accent }));
+    list.slice(page * per, (page + 1) * per).forEach((it, i) => {
+      const n = page * per + i + 1;
+      const col = Math.floor(i / 8);
       root.add(
-        addButton(this, 240, 66 + i * 21, `${i + 1}. ${it.title}`, () => {
+        addButton(this, 132 + col * 216, 60 + (i % 8) * 20, `${n}. ${it.title}`, () => {
           const lines = STORY.scenes[`interlude.${it.id}`];
           if (lines) void playLines(this, lines, save);
-        }, { width: 276, height: 18, size: 'small', align: 'left' }),
+        }, { width: 204, height: 17, size: 'small', align: 'left' }),
       );
     });
-    root.add(addButton(this, 240, 226, '닫기', () => root.destroy(), { width: 80, height: 16, size: 'small' }));
+    if (pages > 1) {
+      root.add(addButton(this, 60, 232, '◀', () => this.showInterludes(page - 1, root), { width: 30, height: 14, size: 'small', disabled: page === 0 }));
+      root.add(addText(this, 100, 232, `${page + 1}/${pages}`, { size: 'small', color: COLORS.dim, originX: 0.5, originY: 0.5 }));
+      root.add(addButton(this, 140, 232, '▶', () => this.showInterludes(page + 1, root), { width: 30, height: 14, size: 'small', disabled: page >= pages - 1 }));
+    }
+    root.add(addButton(this, 240, 232, '닫기', () => root.destroy(), { width: 80, height: 16, size: 'small' }));
   }
 
   private turn(d: number, pages: number): void {

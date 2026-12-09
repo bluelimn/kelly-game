@@ -65,11 +65,16 @@ export function nextGoal(save: SaveData): string | null {
   return null;
 }
 
+/** 지난 장에 막힌 칸인가(until 이 지났고 다시 열리는 장 reopen 에 아직 이르지 않았다) */
+function pastUntil(n: MapNode, chapter: number): boolean {
+  return n.until !== undefined && chapter > n.until && !(n.reopen !== undefined && chapter >= n.reopen);
+}
+
 /** 지금 갈 수 있는가: 장·지나온 곳(프롤로그)·먼저 끝내야 할 칸·합류해야 할 동료 */
 export function nodeOpen(save: SaveData, id: string): boolean {
   const n = WORLD.map.nodes[id];
   if (!n || !revealed(save, id)) return false;
-  if (n.until !== undefined && save.journey.chapter > n.until) return false;
+  if (pastUntil(n, save.journey.chapter)) return false;
   if (n.requires?.some((r) => !nodeDone(save, r))) return false;
   if (n.needs?.some((m) => !isJoined(save, m))) return false;
   if (n.closedBy && save.journey.unlocks.includes(n.closedBy)) return false;
@@ -80,7 +85,7 @@ export function nodeOpen(save: SaveData, id: string): boolean {
 export function lockReason(save: SaveData, id: string): string | null {
   const n = WORLD.map.nodes[id];
   if (!n) return null;
-  if (n.until !== undefined && save.journey.chapter > n.until) return n.untilNote ?? '지나온 곳 — 돌아갈 수 없다';
+  if (pastUntil(n, save.journey.chapter)) return n.untilNote ?? '지나온 곳 — 돌아갈 수 없다';
   if (n.closedBy && save.journey.unlocks.includes(n.closedBy)) return n.closedNote ?? '닫혔다 — 들어갈 수 없다';
   const r = n.requires?.find((x) => !nodeDone(save, x));
   if (r) return `먼저 「${WORLD.map.nodes[r].name}」에서 할 일이 있다`;

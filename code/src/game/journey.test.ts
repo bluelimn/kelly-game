@@ -69,7 +69,7 @@ import {
 } from './journey';
 import { battleSetup, FAVOR_FLOOR, gearBonus, hpOf, isAway, isJoined, isStarving, itemStatsFor, knownSkills, maxHpOf, newSave, newVeteranSave, normalize, resourceMax, resourceOf, toggleEquip, toggleFormation, woundBonus } from './progress';
 import { enemyExp } from '../battle/engine';
-import { applyEffect, arriveEffects, chapterCardKey, chapterName, lockReason, nextGoal, nodeOpen, winEffects } from './chapter';
+import { applyEffect, arriveEffects, chapterCardKey, chapterName, doneKey, lockReason, nextGoal, nodeOpen, winEffects } from './chapter';
 import { endChapter, WORLD } from './world';
 import manifest from '../../../img/manifest.json';
 
@@ -1203,7 +1203,7 @@ describe('13·14장 — 로엔 북부', () => {
 
 
 describe('업그레이드 — 도감 · 광장', () => {
-  it('도감: 싸운 적은 만남, 쓰러뜨린 적은 쓰러뜨림이 는다(옛 저장본은 빈 도감)', () => {
+  it('도감: 싸운 적은 만남, 쓰러뜨린 적은 쓰러뜨림이 는다. 옛 저장본은 이긴 이야기 전투의 적이 채워진다(지는 전투는 만남만)', () => {
     const save = newVeteranSave();
     recordBestiary(save, [
       { defId: 'wolf', level: 5, away: null, ko: true },
@@ -1212,7 +1212,12 @@ describe('업그레이드 — 도감 · 광장', () => {
     ]);
     expect(save.journey.bestiary).toEqual({ wolf: { seen: 2, defeated: 1 } });
     expect(normalize({ version: 3, journey: { chapter: 3 } }).journey.bestiary).toEqual({});
-    expect(normalize(JSON.parse(JSON.stringify(save))).journey.bestiary).toEqual({ wolf: { seen: 2, defeated: 1 } });
+    const loaded = normalize(JSON.parse(JSON.stringify(save))).journey.bestiary;
+    // 이미 적힌 늑대는 그대로, 이긴 늑대 능선의 우두머리는 채워진다
+    expect(loaded.wolf).toEqual({ seen: 2, defeated: 1 });
+    expect(loaded.wolf_leader).toEqual({ seen: 1, defeated: 1 });
+    const pit = normalize({ ...JSON.parse(JSON.stringify(save)), journey: { ...save.journey, chapter: 10, cleared: [...save.journey.cleared, 'root_hollow'] } });
+    expect(pit.journey.bestiary.survey_exo?.defeated).toBe(0);
   });
 
   it('광장: 계약(값 · 린의 인사 3할) · 확률(빗나가면 오늘 퇴짜) · 힘(Lv 모자라면 HP −15%) · 한 사람에 한 번 · 고슈의 냄새', () => {
@@ -1262,5 +1267,34 @@ describe('업그레이드 — 도감 · 광장', () => {
       }
       for (const f of t.folk!) expect(f.odds > 0 && f.odds < 1 && f.strength > 0 && f.price > 0, `${id} ${f.id}`).toBe(true);
     }
+  });
+});
+
+describe('서쪽 길 다시 잇기(설계서 20.13)', () => {
+  it('14장에는 의뢰를 주는 모든 마을과 의뢰 칸에 다시 갈 수 있다 — 둔덕 남쪽 길 · 윗늪(조사대가 물러갔다)', () => {
+    const save = newVeteranSave();
+    const nodes = WORLD.map.nodes;
+    save.journey.joined = Object.keys(GAME_DATA.characters);
+    save.journey.cleared = Object.keys(nodes).filter((id) => nodes[id].story);
+    save.journey.seen.push(...Object.keys(nodes).map((id) => doneKey(id)));
+    const reach = (chapter: number, from: string) => {
+      save.journey.chapter = chapter;
+      const seen = new Set([from]);
+      const queue = [from];
+      while (queue.length) for (const to of nodes[queue.shift()!].links) if (!seen.has(to) && nodeOpen(save, to)) (seen.add(to), queue.push(to));
+      return seen;
+    };
+    const late = reach(14, 'depot');
+    const townNode = (town: string) => Object.keys(nodes).find((id) => nodes[id].town === town)!;
+    for (const [id, q] of Object.entries(WORLD.quests)) {
+      expect(late.has(townNode(q.town)), `${id} 마을`).toBe(true);
+      if (q.node) expect(late.has(q.node), `${id} 칸`).toBe(true);
+    }
+    expect(late.has('upper_swamp')).toBe(true);
+    // 이야기 전투 칸(구덩이 · 뿌리 밑)은 계속 닫혀 있고, 12장에는 윗늪도 아직 닫혀 있다
+    expect(late.has('old_pit') || late.has('root_hollow')).toBe(false);
+    save.journey.chapter = 12;
+    expect(nodeOpen(save, 'upper_swamp')).toBe(false);
+    expect(lockReason(save, 'upper_swamp')).toContain('14장');
   });
 });

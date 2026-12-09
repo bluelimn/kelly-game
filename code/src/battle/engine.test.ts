@@ -432,6 +432,28 @@ describe('동료 넷의 술법', () => {
     expect(b.findStatus(b.byId('gosh'), 'wolfForm')?.rounds).toBe(4);
     expect(untilPlayer(b)).toContainEqual(expect.objectContaining({ t: 'act', who: 'gosh', name: expect.stringContaining('야성') }));
   });
+
+  it('고슈의 백로 되기(3R): 말을 못 하고, 노린 공격을 3할 피하고, 빗나갈 확률이 절반, 한 명을 노리는 적의 공격이 절반은 고슈에게', () => {
+    const b = new Battle(encounter(['ruin_bandit'], []), fixed(0.3), GAME_DATA, [
+      lv('kelly', 11, []),
+      lv('bart', 11, []),
+      lv('gosh', 11, ['gosh_egret', 'gosh_pacify']),
+    ]);
+    turnOf(b, 'gosh');
+    b.submit({ type: 'skill', skill: 'gosh_egret' });
+    const gosh = b.byId('gosh');
+    expect(b.findStatus(gosh, 'egretForm')?.rounds).toBe(3);
+    expect(b.skillCheck(gosh, 'gosh_pacify')).toEqual({ ok: false, reason: '백로는 말을 못 한다 — 술법을 쓸 수 없다' });
+    expect(b.evadeChance(gosh)).toBeCloseTo(0.3);
+    expect(b.accuracyOf(gosh)).toBeCloseTo(0.5);
+    const pickOf = (x: Battle) => (x as unknown as { pickPartyTarget(): { id: string } }).pickPartyTarget().id;
+    expect(pickOf(b)).toBe('gosh');
+    // 끌기(5할)를 넘긴 굴림은 평소처럼 고른다
+    const late = new Battle(encounter(['ruin_bandit'], []), fixed(0.6), GAME_DATA, [lv('kelly', 11, []), lv('bart', 11, []), lv('gosh', 11, ['gosh_egret'])]);
+    turnOf(late, 'gosh');
+    late.submit({ type: 'skill', skill: 'gosh_egret' });
+    expect(pickOf(late)).not.toBe('gosh');
+  });
 });
 
 describe('린의 버프와 니카의 확률', () => {

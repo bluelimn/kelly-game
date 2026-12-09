@@ -203,6 +203,26 @@ function passedInterludes(journey: Pick<JourneyState, 'cleared' | 'seen'>): stri
   return keys;
 }
 
+/** 이름이 바뀐 술법 — 옛 저장본의 장착을 새 술법으로 옮긴다(부엉이 되기 → 백로 되기, 설계서 20.13) */
+const RENAMED_SKILLS: Record<string, string> = { gosh_owl: 'gosh_egret' };
+
+/**
+ * 도감이 생기기 전(v0.11)의 저장본: 이긴 이야기 전투의 적은 만난 것 · 쓰러뜨린 것(1)으로 친다.
+ * 지는 전투(쇠 테)는 만남만. 이미 적힌 적은 그대로 둔다.
+ */
+function fillStoryBestiary(save: SaveData, data: GameData): void {
+  const book = save.journey.bestiary;
+  for (const id of save.journey.cleared) {
+    const encId = WORLD.map.nodes[id]?.story;
+    const enc = encId ? data.encounters[encId] : undefined;
+    if (!enc) continue;
+    for (const e of enc.enemies) {
+      if (!(e in data.enemies) || book[e]) continue;
+      book[e] = { seen: 1, defeated: enc.rout ? 0 : 1 };
+    }
+  }
+}
+
 function newJourney(): JourneyState {
   const start = WORLD.map.start;
   return {
@@ -519,6 +539,7 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
     fireDay: Math.max(0, Math.floor(num(j.fireDay))),
   });
   if (!save.journey.joined.includes('kelly')) save.journey.joined.unshift('kelly');
+  fillStoryBestiary(save, data);
   // 막간이 생기기 전의 저장본: 이미 지나간 막간은 본 것으로 친다(뒤늦게 엉뚱한 때 나오지 않게).
   if (!strings(j.seen).includes(INTERLUDE_MARK)) {
     save.journey.seen = [...new Set([...save.journey.seen, ...passedInterludes(save.journey), INTERLUDE_MARK])];
@@ -561,6 +582,7 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
     });
     const known = knownSkills(save, id, data);
     const equipped = (Array.isArray(m.equipped) ? m.equipped : [])
+      .map((s) => RENAMED_SKILLS[s] ?? s)
       .filter((s, i, all) => known.includes(s) && all.indexOf(s) === i)
       .slice(0, slotsAt(def, level));
     target.equipped = equipped.length ? equipped : startEquip(save, id, def, level, data);

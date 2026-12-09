@@ -381,13 +381,13 @@
     "effect": { "type": "status", "status": "wolfForm", "statusRounds": 3 },
     "cost": { "erosion": 20 }
   },
-  "gosh_owl": {
+  "gosh_egret": {
     "owner": "gosh",
-    "name": "부엉이 되기",
+    "name": "백로 되기",
     "cutin": true,
-    "desc": "부엉이 눈으로 본다. 적 전체의 다음 행동이 보이고(다음 라운드까지), 동료 하나의 다음 공격은 빗나가지 않는다. 침식 +15.",
-    "target": "ally",
-    "effect": { "type": "status", "status": "sureHit", "statusRounds": 99, "alsoFoes": { "status": "spotted", "rounds": 2 } },
+    "desc": "목이 짧은 회색 백로가 된다(3R) — 속도 ×1.2, 노린 공격을 3할 피하고 빗나갈 확률이 절반. 날개를 펴 적의 눈을 끌어, 한 명을 노리는 적의 공격이 절반은 고슈에게 온다. 말을 못 해 술법을 쓸 수 없다. 침식 +15.",
+    "target": "self",
+    "effect": { "type": "status", "status": "egretForm", "statusRounds": 3 },
     "cost": { "erosion": 15 }
   },
   "gosh_guest": {
@@ -465,11 +465,11 @@
     "owner": "yuan",
     "name": "천 개의 화살",
     "cutin": true,
-    "desc": "적 전체 술력 ×0.55. 오자 3할 — 천 개는 맞다, 바늘만 하다(적 전체 ×0.15, 버팀 1).",
+    "desc": "적 전체 술력 ×0.55. 오자 2할 — 천 개는 맞다, 바늘만 하다(적 전체 ×0.15, 버팀 1).",
     "target": "allEnemies",
     "effect": { "type": "damage", "stat": "mag", "power": 0.55 },
     "cost": { "paper": 2 },
-    "talisman": { "misfire": 0.3, "alt": { "name": "바늘만 한 화살", "target": "allEnemies", "effect": { "type": "damage", "stat": "mag", "power": 0.15, "breakAny": 1 } } }
+    "talisman": { "misfire": 0.2, "alt": { "name": "바늘만 한 화살", "target": "allEnemies", "effect": { "type": "damage", "stat": "mag", "power": 0.15, "breakAny": 1 } } }
   },
   "yuan_door": {
     "owner": "yuan",
@@ -494,11 +494,11 @@
     "owner": "yuan",
     "name": "대지를 가르는 칼",
     "cutin": true,
-    "desc": "적 전체 술력 ×1.1, 버팀 1. 오자 3할 — 발밑이 갈라진다(동료 전체 술력 ×0.4).",
+    "desc": "적 전체 술력 ×1.1, 버팀 1. 오자 4할 — 발밑이 갈라진다(동료 전체 술력 ×0.4). 크게 노리는 만큼 획이 어렵다.",
     "target": "allEnemies",
     "effect": { "type": "damage", "stat": "mag", "power": 1.1, "breakAny": 1 },
     "cost": { "paper": 2 },
-    "talisman": { "misfire": 0.3, "alt": { "name": "발밑", "target": "allAllies", "effect": { "type": "damage", "stat": "mag", "power": 0.4 } } }
+    "talisman": { "misfire": 0.4, "alt": { "name": "발밑", "target": "allAllies", "effect": { "type": "damage", "stat": "mag", "power": 0.4 } } }
   },
   "kelly_react": {
     "owner": "kelly",

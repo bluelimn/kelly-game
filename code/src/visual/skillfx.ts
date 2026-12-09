@@ -134,7 +134,7 @@ export const SKILL_FX: Record<string, MoveFx> = {
   gosh_pacify: { motion: 'cast', impact: 'leaves', color: GREEN },
   gosh_bait: { motion: 'throw', travel: 'meat', impact: 'leaves', color: 0xffc89a },
   gosh_wolf: { motion: 'self', impact: 'smoke', color: 0xb8b0a8, at: 'self' },
-  gosh_owl: { motion: 'cast', impact: 'feathers', color: 0xe8e0d0 },
+  gosh_egret: { motion: 'self', impact: 'feathers', color: 0xe8e0d0, at: 'self' },
   gosh_guest: { motion: 'stand', travel: 'pack', impact: 'claw', color: WHITE },
   // 유안 — 부적
   yuan_wind: { motion: 'cast', impact: 'wind', color: 0xe8f4ff, at: 'allies', circle: 0xffe28a },

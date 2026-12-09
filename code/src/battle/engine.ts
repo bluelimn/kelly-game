@@ -527,7 +527,10 @@ export class Battle {
     if (sk.effect.type === 'release' && !this.allyCandidates(actor, sk).length) return { ok: false, reason: '그물에 걸린 동료가 없다' };
     if (sk.effect.type === 'barricade' && !(this.escort && this.isActive(this.escort))) return { ok: false, reason: '지킬 수레가 없다' };
     if (actor.sealed.includes(skillId)) return { ok: false, reason: '건망 — 무엇을 하려 했는지 잊었다' };
-    if (this.hasFlag(actor, 'mute')) return { ok: false, reason: '늑대는 말을 못 한다 — 술법을 쓸 수 없다' };
+    if (this.hasFlag(actor, 'mute')) {
+      const form = actor.statuses.map((s) => this.data.statuses[s.id]).find((d) => d?.mute);
+      return { ok: false, reason: `${josa(form?.name ?? '짐승', '은')} 말을 못 한다 — 술법을 쓸 수 없다` };
+    }
     const reagent = sk.cost?.reagent ?? 0;
     if (reagent > (actor.resources.reagent ?? 0)) return { ok: false, reason: '시약이 모자라다' };
     if ((sk.cost?.paper ?? 0) > (actor.resources.paper ?? 0)) return { ok: false, reason: '부적 종이가 모자라다 — 마을에서 산다' };
@@ -1873,10 +1876,10 @@ export class Battle {
       const sure = att.statuses.find((s) => this.data.statuses[s.id]?.sureHit);
       if (sure) this.removeStatus(att, sure.id, ev);
       else {
-        // 치는 쪽이 빗나갈 확률(불운·안개 등)과 맞는 쪽이 피할 확률(빗나갈 확률)을 함께 본다.
+        // 치는 쪽이 빗나갈 확률(불운·안개 등)과 맞는 쪽이 피할 확률(빗나갈 확률)을 함께 본다. 백로의 눈은 그만큼 덜어 낸다.
         const miss = this.missChance(att);
         const evade = this.evadeChance(tgt);
-        const total = 1 - (1 - miss) * (1 - evade);
+        const total = (1 - (1 - miss) * (1 - evade)) * (1 - this.accuracyOf(att));
         if (total > 0 && this.rng() < total) {
           ev.push({ t: 'miss', who: tgt.id, from: att.id, ...(evade > 0 ? { evaded: true } : {}) });
           return;
@@ -1951,6 +1954,11 @@ export class Battle {
     return 1 - hit;
   }
 
+  /** 빗나갈 확률을 덜어 내는 몫(백로의 눈) — 여럿이면 가장 큰 것 */
+  accuracyOf(c: Combatant): number {
+    return Math.max(0, ...c.statuses.map((s) => this.data.statuses[s.id]?.accuracy ?? 0));
+  }
+
   /** 이쪽을 노린 타격이 빗나갈 확률(니카의 빗나갈 확률). 걸 때 정한 값이 있으면 그 값. */
   evadeChance(c: Combatant): number {
     let hit = 1;
@@ -2016,7 +2024,7 @@ export class Battle {
     for (const s of t.statuses) {
       const def = this.data.statuses[s.id];
       if (def?.damageTaken !== undefined) m *= def.damageTaken;
-      else if (def?.taunt && s.value !== undefined) m *= s.value;
+      else if (def?.taunt === true && s.value !== undefined) m *= s.value;
     }
     return m;
   }
@@ -2378,15 +2386,20 @@ export class Battle {
     this.addStatus(e, 'ironCoffin', PERMANENT, PERMANENT, ev);
   }
 
-  /** 적은 「끌어오는」 상태(경화)의 동료를 7할 확률로 노린다. 목표형이면 수레를 정해진 확률로 노린다. */
+  /** 적은 「끌어오는」 상태(경화 7할 · 백로 5할)의 동료를 그 확률로 노린다. 목표형이면 수레를 정해진 확률로 노린다. */
   private pickPartyTarget(): Combatant {
     const alive = this.targetable();
     const escort = this.escort;
     if (escort && this.isActive(escort) && this.rng() < (this.encounter.escort?.focus ?? 0)) return escort;
     const fighters = alive.filter((c) => !c.objective);
     const pool = fighters.length ? fighters : alive;
-    const taunting = pool.filter((p) => p.statuses.some((s) => this.data.statuses[s.id]?.taunt));
-    if (taunting.length && this.rng() < 0.7) return pick(this.rng, taunting);
+    const pull = (p: Combatant) =>
+      Math.max(0, ...p.statuses.map((s) => {
+        const t = this.data.statuses[s.id]?.taunt;
+        return t === true ? 0.7 : typeof t === 'number' ? t : 0;
+      }));
+    const taunting = pool.filter((p) => pull(p) > 0);
+    if (taunting.length && this.rng() < Math.max(...taunting.map(pull))) return pick(this.rng, taunting);
     return pick(this.rng, pool);
   }
 
