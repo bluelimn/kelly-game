@@ -136,6 +136,21 @@ export const BG_AMBIENCE: Record<string, Ambience> = {
   },
   'bg.willow_well': { mood: 'day', particles: ['leaves'], fg: 'grass', clouds: true, lights: [{ x: 430, y: 50, r: 60, color: 0xfff0c8 }] },
   'bg.reed_dusk': { mood: 'dusk', particles: ['pollen'], fg: 'reeds', lights: [{ x: 350, y: 76, r: 90, color: SUN }] },
+  // 15 · 16장(하렌 하류): 밤비의 판자 다리 · 돌다리 합류점 · 해 뜨기 전 패인 길 · 동틀 녘 모래밭 · 해 질 녘 버드나무 둑
+  'bg.plank_bridge': {
+    mood: 'night',
+    particles: ['rain'],
+    fg: 'reeds',
+    lights: [
+      { x: 392, y: 70, r: 26, color: LAMP, flicker: true },
+      { x: 436, y: 74, r: 26, color: LAMP, flicker: true },
+      { x: 70, y: 96, r: 30, color: 0xfff6e0 },
+    ],
+  },
+  'bg.confluence': { mood: 'day', particles: ['mist'], fg: 'reeds', clouds: true },
+  'bg.sunken_road': { mood: 'dusk', particles: ['dust'], fg: 'rocks', lights: [{ x: 240, y: 60, r: 70, color: 0xffd8a0 }, { x: 240, y: 168, r: 22, color: LAMP, flicker: true }] },
+  'bg.sand_flat': { mood: 'day', particles: ['mist'], fg: 'reeds', lights: [{ x: 380, y: 40, r: 80, color: 0xfff0c8 }] },
+  'bg.far_willows': { mood: 'dusk', particles: ['embers'], fg: 'grass', lights: [{ x: 360, y: 70, r: 90, color: SUN }, { x: 150, y: 170, r: 30, color: LAMP, flicker: true }] },
 };
 
 /** 마을 거리(towns.json 마을 id) — 비는 날씨로 따로 더한다 */
@@ -149,6 +164,7 @@ export const STREET_AMBIENCE: Record<string, Ambience> = {
   roen_edge: { mood: 'day', particles: ['pollen'] },
   market: { mood: 'day', particles: ['dust'] },
   depot: { mood: 'day', particles: ['dust'] },
+  haren_ferry: { mood: 'swamp', particles: ['mist'] },
 };
 
 const FALLBACK: Ambience = { mood: 'day', particles: [] };

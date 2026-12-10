@@ -36,6 +36,8 @@ interface UnitView {
   shown: Shown;
   label?: Phaser.GameObjects.Container;
   statusText?: Phaser.GameObjects.Text;
+  /** 한 번에 둘: 뒤에서 기다린다고 어둡게 칠해 두었다 */
+  dimmed?: boolean;
 }
 
 type SkillDraft = { type: 'skill'; skill: string; gauge?: number; measure?: MeasureMode };
@@ -86,9 +88,17 @@ const WITHDRAW_TEXT: Record<string, string> = {
   lek: '레크: 「계약서.」 — 회색 외투는 적을 것이 없다. 추적대가 개를 불러들이고 물러간다',
   wall: '오래 참은 숨을 내쉬는 소리 — 밤새 인사받은 돌담이 늦게 대답했다. 끝자락이 내려앉아 돌들이 틈을 메운다',
   hedel: '종이를 쥔 사내가 뛰어든다 — 「내리— 내리시오! 부탁하러 왔소!」 인부들이 몽둥이를 내린다',
+  arno: '아르노 키스: 「칼 넣게. 배가 먼저네.」 — 「생사 불문입니다.」 「적어서 올리게.」 집검관이 칼을 넣는다',
 };
 /** 규칙 안내 한 줄 — 누가 물러가게 하나 */
-const WITHDRAW_WHO: Record<string, string> = { lek: '레크 「계약서.」', wall: '돌담이 대답한다', hedel: '헤델 「부탁하러 왔소!」' };
+const WITHDRAW_WHO: Record<string, string> = { lek: '레크 「계약서.」', wall: '돌담이 대답한다', hedel: '헤델 「부탁하러 왔소!」', arno: '아르노 「배가 먼저네」' };
+
+/** 끝내는 술법이 들었을 때의 한 줄(판자 깨기 · 굴림 · 쇠먹이) */
+const FINISH_SET: Record<string, string> = {
+  kelly_planks: '판자 석 장이 한꺼번에 갔다 — 이 라운드가 끝나면 우두머리가 손을 내린다',
+  obel_gulim: '맨 앞 수레를 끌어안고 굴림이 구른다 — 열두 대가 줄줄이 미끄러진다. 이 라운드가 끝나면 길이 빈다',
+  obel_feast: '쇠먹이가 솥부터 — 칼도 쇠뇌 걸쇠도 한 뼘씩 먹혔다. 이 라운드가 끝나면 모두 발을 멈춘다',
+};
 
 /** 혹이 붙을 때 속도가 더 떨어지는지(최대치에 닿으면 더 떨어지지 않는다). */
 function lumpNote(total: number): string {
@@ -184,6 +194,21 @@ function sfxFor(e: BattleEvent): SfxKey | null {
       return 'item';
     case 'cowed':
       return 'flee';
+    case 'stepUp':
+      return 'debuff';
+    case 'finishSet':
+      return 'summon';
+    case 'finish':
+    case 'tallyDone':
+      return 'levelup';
+    case 'tally':
+      return 'ui.coin';
+    case 'mustFall':
+      return 'ui.error';
+    case 'bowl':
+      return 'item';
+    case 'sweep':
+      return 'blast.big';
     default:
       return null;
   }
@@ -809,6 +834,7 @@ export class BattleScene extends Phaser.Scene {
                       captured: '계약서 속으로 들어갔다',
                       lured: '무언가에 끌려 한 방향으로 멀어졌다',
                       gone: '숲으로 들어갔다',
+                      sent: this.lastEvent?.t === 'bowl' ? '보리 한 바가지를 받아 들고 물러났다' : '물에 빠졌다 — 통나무를 붙잡고 떠내려갔다',
                     }[e.reason];
         this.say(`${this.name(e.who)} — ${why}`);
         if (v) {
@@ -865,7 +891,8 @@ export class BattleScene extends Phaser.Scene {
         const v = this.views.get(e.who);
         if (!v) return;
         v.shown.hp = 0;
-        this.say(`${v.c.name} — 쓰러졌다`);
+        const ko = v.c.side === 'enemy' ? this.battle.encounter.koText : undefined;
+        this.say(`${v.c.name} — ${ko ?? '쓰러졌다'}`);
         if (v.c.side === 'enemy') {
           v.label?.setVisible(false);
           v.statusText?.setVisible(false);
@@ -1073,9 +1100,60 @@ export class BattleScene extends Phaser.Scene {
         await this.wait(1400);
         return;
       case 'react':
+        if (e.broke) {
+          this.popup(e.who, '흘렸다!', COLORS.accent, 'small');
+          this.popup(e.from, '칼이 꺾였다', COLORS.bad, 'small');
+          this.say(`목덜미 높이의 칼 — ${josa(this.name(e.who), '이')} 흘린 칼을 근력으로 비틀어 꺾는다. 한 뼘 남은 날(공격 절반, 제25조를 다시 못 쓴다)`);
+          this.shake(e.from, 3);
+          await this.wait(1300);
+          return;
+        }
         this.popup(e.who, '흘렸다!', COLORS.accent, 'small');
         this.say(`소리가 늘어지고 먼지 알갱이가 보인다 — ${josa(this.name(e.who), '이')} ${this.name(e.from)}의 공격을 흘리고 되친다`);
         await this.wait(800);
+        return;
+      case 'stepUp':
+        this.popup(e.who, '앞으로', COLORS.accent, 'small');
+        this.say(`${josa(this.name(e.who), '이')} 앞으로 올라왔다 — 수레 하나 폭, 한 번에 둘`);
+        await this.wait(700);
+        return;
+      case 'finishSet':
+        this.say(FINISH_SET[e.skill] ?? '이 라운드가 끝나면 남은 적이 물러간다');
+        this.cameras.main.shake(250, 0.006);
+        await this.wait(1300);
+        return;
+      case 'finish':
+        this.say(e.note);
+        this.cameras.main.flash(200, 220, 210, 190);
+        await this.wait(1500);
+        return;
+      case 'tally':
+        this.popup(e.who, `통 ${e.count}/${e.goal}`, COLORS.accent, 'small');
+        this.say(
+          e.by === 'bench'
+            ? `바르트가 통 앞에서 잰다 — 통마다 2그램(통 ${e.count}/${e.goal})`
+            : `「잠깐. 2그램 남아.」 — 쇠뇌병들이 숨을 참는다(통 ${e.count}/${e.goal})`,
+        );
+        await this.wait(900);
+        return;
+      case 'tallyDone':
+        this.say(`마흔여덟. — 마지막 통에 2그램. 바르트의 발뒤꿈치가 건너편을 밟자 물이 일어선다`);
+        this.cameras.main.flash(250, 200, 220, 230);
+        await this.wait(1600);
+        return;
+      case 'mustFall':
+        this.say(`${josa(this.name(e.who), '이')} 쓰러졌다 — 이름 받은 물이 길을 거둔다. 물길이 닫혔다`);
+        await this.wait(1400);
+        return;
+      case 'bowl':
+        this.popup(e.target, '보리 한 바가지', COLORS.good, 'small');
+        this.say(`${josa(this.name(e.who), '이')} 보리 한 바가지를 내민다 — ${josa(this.name(e.target), '이')} 받아 든다(식량 −1)`);
+        await this.wait(900);
+        return;
+      case 'sweep':
+        this.say('가벼울 땐 참새, 무거울 땐 소 한 마리 — 다리 한가운데로 떨어지며 뼈 속을 한꺼번에 무겁게');
+        this.cameras.main.shake(400, 0.012);
+        await this.wait(1300);
         return;
       case 'release':
         this.popup(e.who, '그물을 풀었다', COLORS.good, 'small');
@@ -1541,7 +1619,7 @@ export class BattleScene extends Phaser.Scene {
 
   private costLabel(sk: SkillDef, actor: Combatant, id: string): string {
     const parts: string[] = [];
-    const c = sk.cost;
+    const c = this.battle.costOf(sk);
     if (c?.staff !== undefined) {
       const s = c.staff;
       // 강화 배분표(오벨 출전): 첫 속도 · 첫 근력 강화는 지팡이가 들지 않는다
@@ -1575,8 +1653,9 @@ export class BattleScene extends Phaser.Scene {
     } else if (eff.type === 'status' && Array.isArray(eff.statusRounds)) {
       parts.push(`${scaleValue(eff.statusRounds, g, 1)}R 동안`);
     }
-    if (sk.cost?.staff !== undefined) {
-      parts.push(actor && this.battle.allotFree(actor, skillId) ? '지팡이 −0(배분표)' : `지팡이 −${scaleValue(sk.cost.staff, g, 0)}`);
+    const cost = this.battle.costOf(sk);
+    if (cost?.staff !== undefined) {
+      parts.push(actor && this.battle.allotFree(actor, skillId) ? '지팡이 −0(배분표)' : `지팡이 −${scaleValue(cost.staff, g, 0)}`);
     }
     if (sk.bill) {
       const def = GAME_DATA.statuses[sk.bill.status];
@@ -1763,7 +1842,12 @@ export class BattleScene extends Phaser.Scene {
       .filter((s) => s);
     const next = c.charged ?? (this.battle.hasFlag(c, 'reveal') ? c.intent : null);
     const intent = next ? `▶${next.name}${c.charged ? ' 준비' : ''} ` : '';
-    v.statusText?.setText(intent + defs.map((s) => s.short).join(' '));
+    // 한 번에 둘(좁은 길): 뒤에서 기다리는 적은 흐리게
+    const waiting = this.battle.waiting(c);
+    if (waiting && !v.dimmed) v.sprite.setTint(0x6a6a78);
+    else if (!waiting && v.dimmed) v.sprite.clearTint();
+    v.dimmed = waiting;
+    v.statusText?.setText((waiting ? '뒤에서 기다린다 ' : '') + intent + defs.map((s) => s.short).join(' '));
     v.statusText?.setColor(c.charged ? COLORS.bad : intent ? COLORS.strong : defs.some((s) => s.bad) ? COLORS.bad : COLORS.good);
   }
 
@@ -1804,10 +1888,25 @@ export class BattleScene extends Phaser.Scene {
     if (enc.withdraw && (!enc.withdraw.needs || this.battle.members.some((m) => m.defId === enc.withdraw!.needs))) {
       parts.push(`R${enc.withdraw.rounds}가 끝나면 ${WITHDRAW_WHO[enc.withdraw.by] ?? '적이 물러간다'}(${Math.max(0, enc.withdraw.rounds - round + 1)}R 남음)`);
     }
-    if (enc.surrender) parts.push(`${GAME_DATA.enemies[enc.surrender]?.name ?? ''}를 쓰러뜨리거나 묶으면 이긴다`);
+    if (enc.surrender) parts.push(`${josa(GAME_DATA.enemies[enc.surrender]?.name ?? '', '을')} 쓰러뜨리거나 묶으면 이긴다`);
     if (enc.hire) parts.push(this.battle.allies.some((a) => a.defId === enc.hire!.id) ? `${josa(enc.hire.guest.name, '이')} 함께 지킨다` : '일행끼리 지킨다');
     if (enc.spare) parts.push(`적은 ${GAME_DATA.characters[enc.spare]?.name ?? ''}${enc.spare === 'kelly' ? '를' : '을'} 노리지 않는다`);
-    if (this.battle.locked('kelly_blast')) parts.push('제2조 — 폭발 · 폭파를 쓸 수 없다');
+    if (enc.lock) parts.push('강화 없음(기름통 옆)');
+    else if (this.battle.locked('kelly_blast')) parts.push('제2조 — 폭발 · 폭파를 쓸 수 없다');
+    if (enc.narrow) {
+      const back = this.battle.living('enemy').filter((e) => this.battle.waiting(e)).length;
+      parts.push(`한 번에 ${enc.narrow}${back ? `(뒤에 ${back})` : ''}`);
+    }
+    if (enc.tally) {
+      const bench = this.battle.bench.some((p) => p.defId === enc.tally!.by && p.hp > 0);
+      parts.push(`통 ${this.battle.tally}/${enc.tally.goal}${bench ? `(바르트가 라운드마다 ${enc.tally.bench})` : '(바르트의 「2그램」)'}`);
+    }
+    if (enc.mustStand) parts.push(`${josa(GAME_DATA.characters[enc.mustStand]?.name ?? '', '이')} 쓰러지면 진다`);
+    if (enc.finisher) {
+      const fin = enc.finisher;
+      const name = GAME_DATA.skills[fin.skill]?.name ?? '';
+      parts.push(this.battle.finishing ? '이 라운드가 끝나면 물러간다' : `「${name}」${fin.from > 1 ? ` R${fin.from}부터` : ''} — 쓰면 끝난다`);
+    }
     if (enc.cowed && this.battle.party.some((p) => p.defId === enc.cowed!.by)) parts.push(`R${enc.cowed.round}가 끝나면 개가 꼬리를 만다`);
     if (enc.carts) parts.push('수레가 다치면 그만큼 수레를 잃는다');
     return parts.join(' · ');

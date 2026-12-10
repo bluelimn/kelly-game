@@ -9,7 +9,7 @@ import townsJson from '../../../data/towns.json';
  * 할름(드란): field = 계단밭 일(하루 일하고 보리) · flail = 잉가네 마당(도리깨 탈곡 미니게임) · broker = 타르실 중개인(돈 → 보리).
  * 로엔 북부: stall = 장날 좌판(동료를 앉혀 하루 번다) · granary = 곡물청 창고(남은 보리 → 돈).
  */
-export type Facility = 'shop' | 'smith' | 'clinic' | 'inn' | 'board' | 'gamble' | 'craft' | 'laundry' | 'field' | 'flail' | 'broker' | 'stall' | 'granary' | 'square';
+export type Facility = 'shop' | 'smith' | 'clinic' | 'inn' | 'board' | 'gamble' | 'craft' | 'laundry' | 'field' | 'flail' | 'broker' | 'stall' | 'granary' | 'guide' | 'square';
 
 /** 광장의 마을 사람 — 물건 하나를 갖고 있다(한 번만). 동료의 방법(계약 · 확률 · 힘 · 인사)으로 얻는다 */
 export interface FolkDef {
@@ -68,6 +68,8 @@ export interface TownDef {
   nightFee?: number;
   /** 이 이야기 전투를 이긴 뒤부터 자릿값을 받는다(장터 벽 — 칼 찬 사람으로 알려진 뒤) */
   nightFeeAfter?: string;
+  /** 물길잡이 좌판(하렌 나루 — 타르실 값): 파는 물건. 사는 값 · 파는 값 모두 journey GUIDE.rate 배 */
+  guide?: string[];
 }
 
 export interface QuestDef {
@@ -189,6 +191,8 @@ export interface StoryEffect {
   carts?: number;
   /** 의뢰 끝(남쪽 큰 창고): 세 끼 · 제2조가 끝나고 남은 수레 하나에 이만큼(돈) 사례 */
   convoyEnd?: number;
+  /** 피란 의뢰의 보수: 닭 금고를 이만큼으로 센다(니카의 잔액 「닭 2」) */
+  hens?: number;
 }
 
 /** 오래 가는 상처: 능력치 비율(-0.3 = 30% 깎임)과 속도(칸). 하루가 지날 때마다 하루씩 아문다. */
@@ -207,7 +211,7 @@ export interface Wound {
 export interface MapDecor {
   regions: Array<{
     /** mist = 산안개(드란 — 흰 안개 무늬, 이름 없음) · wheat = 로엔 북부 들(밀밭 줄무늬) */
-    kind: 'zaflan' | 'corridor' | 'forest' | 'wetland' | 'belluen' | 'mountain' | 'dran' | 'mist' | 'wheat';
+    kind: 'zaflan' | 'corridor' | 'forest' | 'wetland' | 'belluen' | 'mountain' | 'dran' | 'mist' | 'wheat' | 'sand';
     label?: string;
     labelAt?: [number, number];
     points: Array<[number, number]>;

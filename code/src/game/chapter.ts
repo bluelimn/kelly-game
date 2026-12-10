@@ -121,9 +121,11 @@ const UNLOCK_NAMES: Record<string, string> = {
   joint: '켈리의 「관절 타격」 — 동료·술법에서 장착',
   bounty: '현상금 스물넉 냥 — 생사 불문. 들길에 현상금 사냥꾼이 나온다(그물로 켈리를 노린다)',
   expelled: '장터 감고가 내보냈다 — 장터 마을에는 다시 들어갈 수 없다',
+  refugees: '피란 의뢰 — 모래벌까지 호위. 화덕의 걸음: 하루 두 칸, 강행군 없음 · 화덕의 온기: 야영하면 HP +40%, 피로 -1 · 짐승 습격 절반. 계약 제2조: 그동안 이야기 전투에서 폭발 · 폭파를 쓸 수 없다',
+  refugeesDone: '8월 19일. 이행. — 피란 의뢰가 끝났다(화덕의 걸음 · 제2조 끝)',
 };
 /** 배움이 아닌 소식(그대로 알린다) */
-const NEWS = new Set(['ringCracked', 'pursuit', 'broker', 'passage', 'convoy', 'convoyDone', 'bounty', 'expelled']);
+const NEWS = new Set(['ringCracked', 'pursuit', 'broker', 'passage', 'convoy', 'convoyDone', 'bounty', 'expelled', 'refugees', 'refugeesDone']);
 /** 지우는 배움의 소식(은실 테) */
 const DROP_NAMES: Record<string, string> = {
   ringCracked: '은실 테 두 줄 — 쇠 테 갈라짐이 풀렸다. 켈리의 지팡이가 다시 100까지 찬다',
@@ -250,6 +252,10 @@ export function applyEffect(save: SaveData, eff: StoryEffect | undefined, rng: (
     const pay = carts * eff.convoyEnd;
     j.money += pay;
     out.notes.push(`호송 끝 — 헤델이 센 수레 ${carts} · 곡물청 사례 ${formatMoney(pay)}. 세 끼 · 제2조 끝`);
+  }
+  if (eff.hens !== undefined && j.hens === null) {
+    j.hens = eff.hens;
+    out.notes.push(`보수 칸 「닭 ${eff.hens}.」 — 닭 금고(니카의 잔액): 야영한 새벽마다 달걀 하나(식량 +1)`);
   }
   return out;
 }

@@ -1,10 +1,11 @@
 import * as Phaser from 'phaser';
 import { GAME_DATA } from '../battle/data';
 import { COLORS } from '../config';
-import { bagRecipes, craft, craftRoom, equipGear, formatMoney, useOutside } from '../game/journey';
+import { bagRecipes, craft, craftRoom, eatHen, equipGear, formatMoney, HENS, useOutside } from '../game/journey';
 import { hpOf, isJoined, itemStatsFor, joinedIds, loadSave, maxHpOf, storeSave, type SaveData } from '../game/progress';
 import { WORLD } from '../game/world';
 import { addButton } from '../ui/button';
+import { openDialog } from '../ui/dom';
 import { fitsMember } from '../ui/gear';
 import { josa } from '../ui/josa';
 import { drawJourneyBar } from '../ui/journey';
@@ -74,11 +75,31 @@ export class BagScene extends Phaser.Scene {
     if (isJoined(this.save, 'bart')) {
       L.add(addButton(this, 150, 258, '바르트의 조합', () => ((this.crafting = !this.crafting), (this.note = ''), this.redraw()), { width: 92, height: 18, size: 'small', highlight: this.crafting }));
     }
+    // 닭 금고(니카의 잔액): 원금을 먹는다 — 이자가 끊긴다
+    const hens = this.save.journey.hens ?? 0;
+    if (hens > 0) {
+      L.add(addButton(this, 248, 258, `닭 잡기 (닭 ${hens})`, () => void this.eatHen(), { width: 92, height: 18, size: 'small' }));
+    }
 
     L.add(addPanel(this, 214, 22, 258, 226, 0.9));
     if (this.crafting) this.drawCraft();
     else if (this.selected) this.detail(this.selected);
     if (this.note) L.add(addText(this, 222, 232, this.note, { size: 'small', color: COLORS.accent }).setWordWrapWidth(244, true));
+  }
+
+  /** 닭 한 마리를 잡는다(식량 +3) — 오벨이 먼저 묻는다 */
+  private async eatHen(): Promise<void> {
+    const ok = await openDialog({
+      title: '닭 잡기',
+      message: `오벨 「원금을 먹으면 이자가 끊깁니다.」\n닭 한 마리를 잡아 식량 +${HENS.eat} — 야영한 새벽의 달걀(이자)이 그만큼 준다.`,
+      ok: '잡는다',
+      cancel: '그만두기',
+    });
+    if (ok === null) return;
+    const r = eatHen(this.save);
+    if (r.ok) storeSave(this.save);
+    this.note = r.ok ? (r.note ?? '') : (r.reason ?? '');
+    this.redraw();
   }
 
   /** 바르트의 조합(어디서나): 재료 → 시약 · 회복약. 방수 먹임은 마을 조합대에서만. */

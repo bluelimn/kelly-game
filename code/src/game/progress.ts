@@ -107,6 +107,8 @@ export interface JourneyState {
   carts: number | null;
   /** 장날 좌판을 마지막으로 편 날 — 하루 한 번 */
   stallDay: number;
+  /** 닭 금고(니카의 잔액 — 피란 의뢰의 보수 「닭 2」, null = 의뢰 전). 야영한 새벽마다 달걀 하나 */
+  hens: number | null;
   /** 적 도감: 적 id → 만난 수 · 쓰러뜨린 수(설계서 20.6) */
   bestiary: Record<string, { seen: number; defeated: number }>;
   /** 광장(설계서 20.7): 물건을 받은 마을 사람 · 오늘 퇴짜 놓은 사람(id → 날) · 린이 인사한 사람 · 고슈가 찾은 마을 */
@@ -262,6 +264,7 @@ function newJourney(): JourneyState {
     lost: [],
     carts: null,
     stallDay: 0,
+    hens: null,
     bestiary: {},
     folk: { got: [], refused: {}, greeted: [], sniffed: [] },
     fireDay: 0,
@@ -525,6 +528,7 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
     lost: strings(j.lost).slice(-12),
     carts: j.carts === null || j.carts === undefined ? null : Math.max(0, Math.floor(num(j.carts))),
     stallDay: Math.max(0, Math.floor(num(j.stallDay))),
+    hens: j.hens === null || j.hens === undefined ? null : Math.max(0, Math.floor(num(j.hens))),
     bestiary: Object.fromEntries(
       Object.entries((j.bestiary ?? {}) as Record<string, { seen?: unknown; defeated?: unknown }>)
         .filter(([id]) => id in data.enemies)
@@ -789,6 +793,11 @@ export function convoyActive(save: SaveData): boolean {
   return save.journey.unlocks.includes('convoy') && !save.journey.unlocks.includes('convoyDone');
 }
 
+/** 피란 의뢰(피란 행렬) 중인가: 하렌 나루에 닿은 뒤 · 모래밭(2그램)을 이기기 전 */
+export function refugeesActive(save: SaveData): boolean {
+  return save.journey.unlocks.includes('refugees') && !save.journey.unlocks.includes('refugeesDone');
+}
+
 /**
  * 편성대로 출전 동료와 대기 동료(합류한 나머지)를 나눈다.
  * fresh(전투 시험)면 HP·자원이 가득한 채로 나가고, 여정이면 지금 몸 그대로·가방의 도구·식량·돈·날씨를 가지고 나간다.
@@ -818,8 +827,8 @@ export function battleSetup(
   const guest = !fresh && hire && j.hired.includes(hire.id) ? hire.guest : undefined;
   const rain = !fresh && j.weather === 'rain';
   const useWaterproof = rain && (j.items.waterproof ?? 0) > 0;
-  // 호송 의뢰(세 끼) 동안 이야기 전투에서는 계약 제2조 — 「막되 사람을 죽이지 않는다」: 폭발 · 폭파를 쓸 수 없다.
-  const article2 = !fresh && convoyActive(save) && !!opts.encounter && Object.values(WORLD.map.nodes).some((n) => n.story === opts.encounter);
+  // 호송 의뢰(세 끼) · 피란 의뢰(피란 행렬) 동안 이야기 전투에서는 계약 제2조 — 「막되 사람을 죽이지 않는다」: 폭발 · 폭파를 쓸 수 없다.
+  const article2 = !fresh && (convoyActive(save) || refugeesActive(save)) && !!opts.encounter && Object.values(WORLD.map.nodes).some((n) => n.story === opts.encounter);
   const locked = [...(j.unlocks.includes('share') ? [] : ['share']), ...(article2 ? ARTICLE2.skills : [])];
   return {
     front: partySetup(save, front, fresh),

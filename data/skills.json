@@ -135,6 +135,7 @@
     "desc": "적 전체에 불운을 건다. 넘어진 적은 차례를 한 번 건너뛰고, 일어날 때까지 무방비 — 받는 피해 +30%. 적이 많을수록 잘 든다(4할 + 적 하나 더할 때마다 1할). 무장▲은 버팀 -1, 쇠틀▼은 반만 든다. 되돌아옴 2할(한 전투에서 쓸수록 +1할, 최대 +3할).",
     "target": "allEnemies",
     "curse": true,
+    "narrowSplash": 0.3,
     "effect": { "type": "status", "status": "tripped", "statusRounds": 99, "statusValue": 1, "chance": 0.4, "chancePerFoe": 0.1, "breakStrong": 1, "backfire": 0.2 }
   },
   "nika_stumble": {
@@ -534,5 +535,9 @@
     "target": "ally",
     "free": true,
     "effect": { "type": "release", "status": "netted" }
-  }
+  },
+  "kelly_planks": {"owner": "kelly", "name": "판자 깨기", "cutin": true, "desc": "넷째 눈금 — 가벼울 땐 참새, 무거울 땐 소 한 마리. 다리 한가운데로 떨어지며 무거워져 판자 위의 적을 모두 물에 넣는다(돌려보냄 — 경험치 절반). 그 라운드가 끝나면 우두머리가 손을 내린다. 3라운드부터. 린이 출전해 서 있으면 바람이 옮겨 지팡이 10. 청구 무릎·발목(속도 절반). 판자 다리 — 이 전투에서만.", "target": "none", "effect": {"type": "sweep"}, "cost": {"staff": 25}, "cheaperWith": {"member": "rin", "cost": {"staff": 10}}, "bill": {"status": "kneeAnkle", "delay": 1, "rounds": 2}},
+  "bart_2gram": {"owner": "bart", "name": "2그램", "cutin": true, "desc": "「잠깐.」 통마다 2그램 — 통 10개를 잰다. 쇠뇌병은 모두 숨을 참는다(다음 차례 건너뛰기). 「많이 넣으면 내 몸에 붙어. 적게 넣으면 안 먹혀.」 모래밭 — 이 전투에서만.", "target": "none", "measure": true, "effect": {"type": "tally", "amount": 10, "status": "waitFreeze", "statusRounds": 99, "statusValue": 1, "only": ["ford_xbow", "zaflan_crossbow"]}},
+  "obel_feast": {"owner": "obel", "name": "쇠먹이 — 솥부터", "cutin": true, "desc": "「쇠먹이. 제1조.」 솥부터 — 무장한 적 모두의 쇠붙이를 먹는다(빈손 — 공격 크게 감소, 기술 봉인). 그 라운드가 끝나면 모두 쇠를 던지고 발을 멈춘다. 3라운드부터. 버드나무 둑 — 이 전투에서만. 값은 정기.", "target": "allEnemies", "summon": "soemeogi", "effect": {"type": "status", "status": "disarmed", "statusRounds": 99, "onlyKind": "armed"}, "bill": {"status": "drained", "delay": 1, "rounds": 2}},
+  "free_bowl": {"owner": "", "name": "보리 한 바가지", "desc": "굶은 적 하나에게 보리 한 바가지를 내민다(식량 1, 차례 하나). 받아 들고 물러난다(돌려보냄 — 경험치 절반). 우두머리가 서 있으면 듣지 않는다. 굶은 적이 있고 식량이 있을 때만.", "target": "enemy", "free": true, "effect": {"type": "bowl"}, "cost": {"food": 1}}
 }

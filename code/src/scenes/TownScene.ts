@@ -29,6 +29,7 @@ import {
   laundryLearned,
   LAUNDRY,
   priceOf,
+  GUIDE,
   questsOfTown,
   recipesShown,
   removeLumps,
@@ -90,6 +91,7 @@ const FACILITY_NAMES: Record<Facility, string> = {
   broker: '중개인',
   stall: '장날 좌판',
   granary: '곡물청 창고',
+  guide: '물길잡이 좌판',
   square: '광장 — 마을 사람들',
 };
 
@@ -110,6 +112,7 @@ const SIGN_NAMES: Record<Facility, string> = {
   broker: '중개인',
   stall: '좌판',
   granary: '창고',
+  guide: '물길잡이',
   square: '광장',
 };
 const SIGN_COLOR = '#f2e4c4';
@@ -512,6 +515,9 @@ export class TownScene extends Phaser.Scene {
       case 'granary':
         this.drawGranary();
         break;
+      case 'guide':
+        this.drawGuide();
+        break;
       case 'square':
         this.drawSquare();
         break;
@@ -602,6 +608,28 @@ export class TownScene extends Phaser.Scene {
     goods.slice(0, 9).forEach(([id, n], i) => {
       const def = GAME_DATA.items[id];
       this.row(i, `${def.name} ×${n}`, `${this.price(sellPrice(id, this.townId))}에 팔기`, () => this.done(sell(this.save, id, this.townId), `${josa(def.name, '을')} 팔았다`), { y0: 80 });
+    });
+  }
+
+  /** 물길잡이 좌판(하렌 나루 — 타르실 값): 장비를 1.5배로 팔고, 가방의 무엇이든 1.5배로 산다 */
+  private drawGuide(): void {
+    const town = WORLD.towns[this.townId];
+    this.title(this.facilityName('guide'), `타르실 값 — 사고파는 값 모두 ${GUIDE.rate}배`);
+    this.layer.add(addButton(this, 140, 60, '사기', () => ((this.shopTab = 'buy'), this.redraw()), { width: 56, height: 14, size: 'small', highlight: this.shopTab !== 'sell' }));
+    this.layer.add(addButton(this, 200, 60, '팔기', () => ((this.shopTab = 'sell'), this.redraw()), { width: 56, height: 14, size: 'small', highlight: this.shopTab === 'sell' }));
+    if (this.shopTab !== 'sell') {
+      (town.guide ?? []).forEach((id, i) => {
+        const def = GAME_DATA.items[id];
+        this.row(i, this.gearLabel(id), this.price(priceOf(this.save, id, this.townId, true)), () => this.done(buy(this.save, id, this.townId, true), `${josa(def.name, '을')} 샀다 — 「먼저 지나가시는 값이었습니다」`), { y0: 80 });
+      });
+      this.layer.add(addText(this, 116, 80 + (town.guide ?? []).length * 17 + 4, '「타르실은 무엇이든 씁니다.」 — 장착: 가방 또는 「동료 · 술법」 → 장비', { size: 'small', color: COLORS.dim }));
+      return;
+    }
+    const goods = Object.entries(this.save.journey.items).filter(([id, n]) => n > 0 && GAME_DATA.items[id]?.sell);
+    if (!goods.length) this.layer.add(addText(this, 116, 80, '팔 것이 없다 — 「닭이 있으시잖아요」 「이건 원금이에요」', { size: 'small', color: COLORS.dim }));
+    goods.slice(0, 9).forEach(([id, n], i) => {
+      const def = GAME_DATA.items[id];
+      this.row(i, `${def.name} ×${n}`, `${this.price(sellPrice(id, this.townId, true))}에 팔기`, () => this.done(sell(this.save, id, this.townId, true), `${josa(def.name, '을')} 팔았다 — 타르실 값으로`), { y0: 80 });
     });
   }
 

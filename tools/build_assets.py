@@ -23,6 +23,7 @@ import gen_m7  # noqa: E402
 import gen_m8  # noqa: E402
 import gen_m9  # noqa: E402
 import gen_m10  # noqa: E402
+import gen_m11  # noqa: E402
 import gen_party  # noqa: E402
 import gen_portraits  # noqa: E402
 import gen_towns  # noqa: E402
@@ -37,6 +38,7 @@ STEPS = [
     ('M8 전투 그림(앓는 짐승·사냥개·조사대·조사대 외골격)', gen_m8.build_sprites),
     ('M9 전투 그림(유안·호른 가르·드란 짐승·탈영병·남색 코트)', gen_m9.build_sprites),
     ('M10 전투 그림(곡물청 인부·징발 기병·징발관·위그·추적조·노름꾼 셋·그물잡이·부두 칼잡이)', gen_m10.build_sprites),
+    ('M11 전투 그림(패잔병 우두머리·젊은 집검관·벨류엔 보병·군마·수송대장·베린·수달·왜가리·화덕·케이와 사호)', gen_m11.build_sprites),
     ('전투 동작 프레임(공격·술법·피격·쓰러짐·걷기)', gen_anims.build),
     ('v0.14 백로가 된 고슈(쓰러짐 칸은 주저앉기)', gen_v14.build),
     ('전투 배경(코드)', gen_bg.build),
@@ -45,6 +47,7 @@ STEPS = [
     ('M8 배경(코드: 잿빛 개울·옛 돌산 구덩이·뿌리 밑·계곡)', gen_m8.build_backgrounds),
     ('M9 배경(코드: 안개 비탈·북쪽 망루·드란 산길·굽이의 밤·틈·할름 마을)', gen_m9.build_backgrounds),
     ('M10 배경(코드: 둑길·방앗간·장터 골목·창고 마을 뒷골목·버드나무 우물·갈대밭)', gen_m10.build_backgrounds),
+    ('M11 배경(코드: 개울 판자 다리·지류 합류점·패인 길·모래밭·건너편 버드나무 둑)', gen_m11.build_backgrounds),
     ('마을 거리(걷는 마을)', gen_towns.build),
     ('효과·UI', gen_fx.build),
     ('원작 삽화 변환', gen_illust.build),

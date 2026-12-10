@@ -2,7 +2,7 @@
  * 처음부터 끝까지: 이야기를 따라가는 단순한 자동 플레이(가까운 길로 걷고, 배고프면 마을에서 사고, 다치면 쉬고, 전투는 단순한 판단).
  * 장이 넘어가는 길이 막히지 않는지, 초반에 굶주림·전멸의 악순환에 빠지지 않는지를 본다.
  */import { describe, expect, it } from 'vitest';
-import { Battle, NET_RELEASE, UNWRAP_SKILL } from '../battle/engine';
+import { Battle, BOWL, NET_RELEASE, UNWRAP_SKILL } from '../battle/engine';
 import { GAME_DATA } from '../battle/data';
 import { mulberry32 } from '../battle/rng';
 import type { Combatant, Outcome } from '../battle/types';
@@ -53,6 +53,7 @@ const ROUTE = [
   'stone_wall', 'bend', 'bend_night', 'gap', 'south_ridge',
   'pine_slope', 'roen_edge', 'edge_carts', 'dike_road', 'weir_mill', 'bridge_camp', 'market', 'market_wall', 'depot', 'depot_inn',
   'willow_well', 'reed_bank', 'haren_road',
+  'haren_ferry', 'lower_dike', 'plank_bridge', 'confluence', 'stone_dike', 'sand_mound', 'sunken_road', 'sand_flat', 'far_willows', 'arbein_fork',
 ];
 
 /** 굽이의 밤 앞에서 용병(호른 가르)을 사는가 — 보리가 있으면 산다(시뮬레이션에서 바꿔 본다) */
@@ -108,6 +109,17 @@ function act(b: Battle, actor: Combatant): void {
   }
   const cart = b.escort;
   if (cart && cart.hp < cart.maxHp * 0.8 && !b.findStatus(cart, 'barricade') && b.skillCheck(actor, 'kelly_cart').ok && tryCmd({ type: 'skill', skill: 'kelly_cart' })) return;
+  // 15 · 16장: 끝내는 술법(판자 깨기 · 굴림 · 쇠먹이)과 2그램은 쓸 수 있으면 쓴다. 물을 잡은 린은 켈리가 경화로 감싼다.
+  const fin = b.encounter.finisher?.skill;
+  if (fin && b.skillCheck(actor, fin).ok && tryCmd({ type: 'skill', skill: fin })) return;
+  const tally = b.encounter.tally?.skill;
+  if (tally && b.skillCheck(actor, tally).ok && tryCmd({ type: 'skill', skill: tally, measure: 'hasty' })) return;
+  if (b.encounter.mustStand && !b.findStatus(actor, 'hardened') && b.skillCheck(actor, 'kelly_harden').ok && tryCmd({ type: 'skill', skill: 'kelly_harden', gauge: 4 })) return;
+  // 굶은 사람에게는 식량이 넉넉하면 보리 한 바가지
+  if (b.food >= 6 && b.skillCheck(actor, BOWL).ok) {
+    const t = b.enemyTargets(actor, BOWL)[0];
+    if (t && tryCmd({ type: 'skill', skill: BOWL, target: t.id })) return;
+  }
   if (hurt.length && b.itemCheck(actor, 'potion').ok && tryCmd({ type: 'item', item: 'potion', target: hurt[0].id })) return;
   for (const sk of actor.skills) {
     const d = GAME_DATA.skills[sk];
@@ -183,6 +195,26 @@ function nextHop(save: SaveData, target: string): string | null {
   let cur = target;
   while (prev.get(cur) !== start) cur = prev.get(cur)!;
   return cur;
+}
+
+/** 목표까지 걸어서 몇 칸인가(이기지 않은 이야기 칸은 지나가지 않는다) */
+function hopsTo(save: SaveData, target: string): number {
+  const start = save.journey.node;
+  const dist = new Map<string, number>([[start, 0]]);
+  const q = [start];
+  while (q.length) {
+    const cur = q.shift()!;
+    if (cur === target) return dist.get(cur)!;
+    const n = WORLD.map.nodes[cur];
+    if (cur !== start && n.story && !save.journey.cleared.includes(cur)) continue;
+    for (const nb of n.links) {
+      if (!dist.has(nb) && nodeOpen(save, nb)) {
+        dist.set(nb, dist.get(cur)! + 1);
+        q.push(nb);
+      }
+    }
+  }
+  return Infinity;
 }
 
 const lowHp = (save: SaveData, ratio: number) => joinedIds(save).some((id) => hpOf(save, id) < maxHpOf(save, id) * ratio);
@@ -308,7 +340,8 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
           .filter(([id, n]) => n.type === 'town' && nodeOpen(save, id))
           .map(([id]) => id);
         const afford = (t: string) => canPay(save, node(t).town, barleyTown(node(t).town) ? 4 : 30);
-        const resupply = j.food < 4 && node(j.node).type !== 'town' ? towns.find((t) => afford(t) && nextHop(save, t)) : undefined;
+        // 목표가 식량으로 닿을 거리면 되돌아가지 않는다(채집으로 식량이 오르내리며 오가는 것을 막는다)
+        const resupply = j.food < 4 && node(j.node).type !== 'town' && hopsTo(save, target) > j.food ? towns.find((t) => afford(t) && nextHop(save, t)) : undefined;
         // 굽이의 밤 앞: 용병을 살 보리(40되)가 모자라면 할름에서 밭일을 더 한다.
         const h = hireAt(target);
         if (BOT.hire && h && !j.hired.includes(h.id) && j.barley < h.barley + 6 && barleyTown(herePlace.town)) {

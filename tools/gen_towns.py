@@ -1,4 +1,4 @@
-"""마을 거리: 옆에서 보는 걷는 마을(타르실·로엔·실베인·소아레·윗늪·할름·들머리 마을·장터 마을·남쪽 큰 창고 마을).
+"""마을 거리: 옆에서 보는 걷는 마을(타르실·로엔·실베인·소아레·윗늪·할름·들머리 마을·장터 마을·남쪽 큰 창고 마을·하렌 나루 마을).
 
 data/towns.json 의 street(폭·대문 자리·시설마다 문 자리)를 읽어 건물을 문 자리에 맞춰 그린다 — 게임(TownScene)도 같은 자리를
 쓰므로 자리를 바꾸면 이 스크립트를 다시 돌린다. 간판은 판자만 그리고 글씨는 게임이 그 위에 쓴다(STREET.signY = SIGN_Y).
@@ -1800,6 +1800,242 @@ def depot_props(img, d, s, width, doors, rnd):
     crate(d, xs[0] - 70, BASE - 12, 11, s.wood)
 
 
+# ───────── 하렌 나루 마을(15장, 하렌 하류) ─────────
+# 원작 ch69: 배가 한 척도 없는 나루 — 물가 말뚝마다 끝이 반듯하게 잘린 밧줄 세 가닥(배를 끌고 간 군복들이 칼로 잘랐다). 말뚝 허리에
+# 종이 둘(타르실 값표 사본과 벨류엔 마법청 영수증). 가난한 강가 마을: 낮은 초가, 판잣벽, 말리는 그물, 넓고 누런 하렌 강.
+#  시설: shop 나루 잡화(초가 판잣집·말린 생선 줄·밧줄 사리) · inn 나루 주막(초가 한 채·술 항아리·평상·주막 깃발)
+#       · board 나루 말뚝(굵은 계선 말뚝 — 잘린 밧줄과 종이 둘) · guide 물길잡이 좌판(타르실 물길잡이 둘의 좌판 — 파랑 줄무늬 차양,
+#       세워 둔 값표 판, 놋쇠 저울, 측심 장대, 기름 먹인 천 외투).
+
+HAREN_RIVER = ((152, 130, 96), (118, 98, 72))
+TARSIL_BLUE = (72, 108, 152)
+CUT_ROPE = (176, 152, 104)
+
+
+def mooring_post(d, x, top, base, wood=(94, 74, 54), w=5, ropes=3):
+    """계선 말뚝: 비스듬히 깎인 머리, 나이테 그늘. 허리에 감은 밧줄 끝 ropes 가닥이 반듯하게 잘려 짧게 늘어졌다(배는 없다)."""
+    d.rectangle([x, top + 3, x + w, base], fill=wood)
+    d.polygon([(x, top + 3), (x + w, top), (x + w, top + 3)], fill=shade(wood, 1.25))
+    d.line([(x + w, top + 3), (x + w, base)], fill=shade(wood, 0.66))
+    d.line([(x + 1, top + 6), (x + 1, base - 2)], fill=shade(wood, 1.15))
+    ry = top + (base - top) // 3
+    for k in range(2):
+        d.line([(x - 1, ry + k * 2), (x + w + 1, ry + k * 2 + 1)], fill=CUT_ROPE)
+    for k in range(ropes):
+        sx, sy = x + w + 1, ry + 1 + k
+        ex, ey = sx + 4 + k * 2, sy + 3 + k * 2
+        d.line([(sx, sy), (ex, ey)], fill=CUT_ROPE)
+        d.point((ex, ey), fill=(226, 206, 160))  # 반듯한 자른 자리
+
+
+def dried_fish(d, x0, x1, y, rnd):
+    """말린 생선 줄: 처마 밑 줄에 꿰어 늘어진 은회색 생선."""
+    d.line([(x0, y), (x1, y)], fill=(80, 66, 52))
+    for x in range(x0 + 3, x1 - 2, 6):
+        c = rnd.choice(((168, 170, 166), (146, 148, 146), (182, 170, 140)))
+        d.polygon([(x - 1, y + 1), (x + 1, y + 1), (x + 2, y + 8), (x, y + 10), (x - 2, y + 8)], fill=c)
+        d.line([(x - 2, y + 11), (x + 2, y + 11)], fill=shade(c, 0.7))
+
+
+def ferry_shop(img, d, cx, s, rnd):
+    """나루 잡화: 판잣벽 초가 가게 — 바랜 차양 아래 좌판(바구니·자루), 처마 밑 말린 생선 줄, 문 옆 밧줄 사리."""
+    shop(img, d, cx, s, rnd)
+    x0, x1 = cx - 50, cx + 50
+    dried_fish(d, x0 + 6, cx - 14, BASE - 70, rnd)
+    for k in range(3):
+        d.ellipse([x1 + 2 - k, BASE - 10 + k * 2, x1 + 18 + k, BASE - 2 + k], outline=CUT_ROPE)
+    d.ellipse([x1 + 6, BASE - 8, x1 + 14, BASE - 4], outline=shade(CUT_ROPE, 0.7))
+
+
+def ferry_inn(img, d, cx, s, rnd):
+    """나루 주막: 낮은 초가 한 채(불 켜진 창), 문 옆 술 항아리 셋, 처마 끝 등불, 장대에 건 흰 주막 깃발."""
+    x0, x1, top = house(img, d, cx, s, rnd, w=108, wall_h=82, windows=3, lit=True, roof_h=28)
+    window(d, x0 + 10, BASE - 48, lit=True, frame=s.frame)
+    window(d, x1 - 20, BASE - 48, lit=True, frame=s.frame)
+    lantern(img, d, cx - 18, BASE - 34, glow=12)
+    d = ImageDraw.Draw(img)
+    for k, jx in enumerate((x1 + 2, x1 + 13, x1 + 6)):
+        jy = BASE - (14 if k < 2 else 25)
+        d.ellipse([jx, jy, jx + 11, jy + 14], fill=(110, 74, 52), outline=(70, 46, 34))
+        d.rectangle([jx + 3, jy - 2, jx + 8, jy + 1], fill=(92, 62, 44))
+        d.line([(jx + 3, jy + 4), (jx + 4, jy + 10)], fill=(150, 108, 80))
+    fx = x0 - 13
+    d.line([(fx, BASE), (fx, top - 22)], fill=shade(s.wood, 0.85), width=2)
+    d.line([(fx, top - 22), (fx + 14, top - 22)], fill=shade(s.wood, 0.85))
+    d.polygon([(fx + 1, top - 21), (fx + 14, top - 21), (fx + 13, top - 2), (fx + 2, top - 4)], fill=(228, 222, 206))
+    d.rectangle([fx + 5, top - 16, fx + 10, top - 9], outline=(150, 48, 44))
+
+
+def mooring_board(img, d, cx, s, rnd):
+    """나루 말뚝(의뢰): 물가에서 옮겨 박은 굵은 계선 말뚝에 가로보를 대고 간판을 걸었다. 허리에는 끝이 반듯하게 잘린 밧줄 세 가닥,
+    그 아래 못으로 박은 종이 둘 — 파란 테 타르실 값표 사본과 남색 둥근 도장의 벨류엔 마법청 영수증."""
+    wood = (96, 76, 56)
+    sign_beam(d, cx, s, posts=False)
+    d.rectangle([cx - 6, SIGN_Y - 24, cx + 6, BASE], fill=wood)
+    d.polygon([(cx - 6, SIGN_Y - 24), (cx + 6, SIGN_Y - 30), (cx + 6, SIGN_Y - 24)], fill=shade(wood, 1.25))
+    d.line([(cx + 6, SIGN_Y - 24), (cx + 6, BASE)], fill=shade(wood, 0.62))
+    d.line([(cx - 4, SIGN_Y - 20), (cx - 4, BASE - 2)], fill=shade(wood, 1.15))
+    for y in range(SIGN_Y - 16, BASE, 9):
+        d.arc([cx - 6, y, cx + 6, y + 4], 0, 180, fill=shade(wood, 0.8))
+    ry = SIGN_Y + 12
+    for k in range(3):
+        d.line([(cx - 7, ry + k * 2), (cx + 7, ry + k * 2 + 1)], fill=CUT_ROPE)
+    for k in range(3):
+        sx, sy = cx + 8, ry + 1 + k * 2
+        ex, ey = sx + 5 + k * 2, sy + 4 + k * 2
+        d.line([(sx, sy), (ex, ey)], fill=CUT_ROPE, width=2)
+        d.line([(ex - 1, ey + 1), (ex + 1, ey - 1)], fill=(232, 214, 170))
+    # 종이 둘: 값표 사본(파란 테·글줄) · 마법청 영수증(흰 종이·남색 둥근 도장)
+    px, py = cx - 17, BASE - 30
+    d.rectangle([px, py, px + 12, py + 16], fill=(230, 222, 198), outline=TARSIL_BLUE)
+    for k in range(5):
+        d.line([(px + 2, py + 3 + k * 3), (px + 10 - (k % 2) * 3, py + 3 + k * 3)], fill=(110, 104, 96))
+    d.point((px + 6, py + 1), fill=(60, 56, 54))
+    qx, qy = cx + 4, BASE - 27
+    d.rectangle([qx, qy, qx + 12, qy + 15], fill=(240, 238, 230), outline=(170, 166, 156))
+    for k in range(3):
+        d.line([(qx + 2, qy + 3 + k * 3), (qx + 10, qy + 3 + k * 3)], fill=(120, 120, 128))
+    d.ellipse([qx + 6, qy + 9, qx + 11, qy + 14], outline=(40, 52, 96))
+    d.point((qx + 8, qy + 11), fill=(40, 52, 96))
+    d.point((qx + 6, qy + 1), fill=(60, 56, 54))
+    # 발치의 물웅덩이와 작은 말뚝 하나
+    d.ellipse([cx - 26, BASE - 2, cx + 18, BASE + 3], fill=(120, 112, 98))
+    mooring_post(d, cx - 30, BASE - 26, BASE, w=4, ropes=1)
+
+
+def guide_stall(img, d, cx, s, rnd):
+    """물길잡이 좌판: 타르실 물길잡이 둘이 차린 좌판 — 파랑·크림 줄무늬 차양, 탁자 위 말아 둔 물길 그림과 놋쇠 저울·펼친 장부,
+    옆에 세워 둔 값표 판(파란 테, 빽빽한 글줄), 기둥에 기대 세운 측심 장대(눈금 칠), 걸어 둔 기름 먹인 천 외투."""
+    x0, x1 = cx - 40, cx + 34
+    sign_beam(d, cx - 3, s, half=37, top=SIGN_Y - 24)
+    ay = SIGN_Y - 36
+    for i, x in enumerate(range(x0 - 6, x1 + 8, 8)):
+        c = (TARSIL_BLUE, (232, 226, 206))[i % 2]
+        d.polygon([(x + 2, ay), (x + 9, ay), (x + 10, ay + 13), (x, ay + 13)], fill=c)
+        d.polygon([(x, ay + 14), (x + 10, ay + 14), (x + 5, ay + 18)], fill=c)
+    d.line([(x0 - 6, ay), (x1 + 8, ay)], fill=(80, 64, 50), width=2)
+    # 탁자: 말아 둔 물길 그림, 놋쇠 저울, 펼친 장부
+    d.rectangle([x0 + 2, BASE - 22, x1 - 4, BASE - 19], fill=s.wood)
+    d.rectangle([x0 + 3, BASE - 19, x1 - 5, BASE - 12], fill=shade(s.wood, 0.7))
+    for x in (x0 + 4, x1 - 8):
+        d.rectangle([x, BASE - 12, x + 2, BASE], fill=shade(s.wood, 0.6))
+    for k in range(3):
+        rx = x0 + 6 + k * 7
+        d.rectangle([rx, BASE - 26 + (k % 2), rx + 5, BASE - 22], fill=(226, 214, 180), outline=(150, 132, 100))
+        d.line([(rx + 1, BASE - 25 + (k % 2)), (rx + 4, BASE - 25 + (k % 2))], fill=TARSIL_BLUE)
+    sx = cx + 4
+    d.line([(sx, BASE - 34), (sx, BASE - 22)], fill=(176, 140, 60))
+    d.line([(sx - 7, BASE - 33), (sx + 7, BASE - 33)], fill=(176, 140, 60))
+    for ox in (-7, 7):
+        d.line([(sx + ox, BASE - 33), (sx + ox, BASE - 28)], fill=(140, 112, 50))
+        d.pieslice([sx + ox - 3, BASE - 30, sx + ox + 3, BASE - 25], 0, 180, fill=(196, 160, 72))
+    d.rectangle([x1 - 20, BASE - 25, x1 - 8, BASE - 22], fill=(236, 228, 206), outline=(120, 100, 76))
+    d.line([(x1 - 14, BASE - 25), (x1 - 14, BASE - 22)], fill=(120, 100, 76))
+    # 세워 둔 값표 판
+    bx0, by0 = x1 + 6, BASE - 46
+    for x in (bx0 + 2, bx0 + 18):
+        d.line([(x, by0 + 30), (x - 2 + (x - bx0) // 9, BASE)], fill=shade(s.wood, 0.75), width=2)
+    d.rectangle([bx0, by0, bx0 + 20, by0 + 32], fill=(96, 72, 50), outline=(60, 44, 30))
+    d.rectangle([bx0 + 2, by0 + 2, bx0 + 18, by0 + 30], fill=(232, 224, 200), outline=TARSIL_BLUE)
+    for k in range(8):
+        y = by0 + 5 + k * 3
+        d.line([(bx0 + 4, y), (bx0 + 11, y)], fill=(100, 96, 90))
+        d.line([(bx0 + 13, y), (bx0 + 16, y)], fill=(150, 48, 44) if k % 3 == 0 else (100, 96, 90))
+    # 기대 세운 측심 장대(흰·붉은 눈금)와 걸어 둔 기름 먹인 천 외투
+    for k in range(12):
+        y0 = BASE - 4 - k * 6
+        d.line([(x0 - 10 + k * 0.5, y0), (x0 - 10 + (k + 1) * 0.5, y0 - 6)], fill=(232, 228, 214) if k % 2 else (176, 60, 50), width=2)
+    d.polygon([(x0 + 1, SIGN_Y - 6), (x0 + 9, SIGN_Y - 6), (x0 + 11, SIGN_Y + 22), (x0 - 1, SIGN_Y + 22)], fill=(150, 124, 64))
+    d.line([(x0 + 3, SIGN_Y - 4), (x0 + 2, SIGN_Y + 20)], fill=(196, 170, 100))
+    d.line([(x0 + 1, SIGN_Y - 6), (x0 + 9, SIGN_Y - 6)], fill=(100, 80, 44))
+
+
+def ferry_bg(img, d, width, rnd):
+    """하렌 나루 마을 뒤: 흐린 늦은 오후 하늘, 건너편 낮은 숲, 넓고 누런 하렌 강, 물가에 줄지어 선 빈 말뚝(배는 한 척도 없다)."""
+    gradient(d, 0, BASE, (150, 166, 184), (228, 220, 198), steps=10, x1=width)
+    for _ in range(width // 50):
+        x, y = rnd.randrange(-40, width), rnd.randrange(14, 90)
+        d.line([(x, y), (x + rnd.randint(40, 120), y)], fill=(214, 216, 212))
+    x = -10
+    while x < width + 20:
+        r = rnd.randint(5, 12)
+        top = 136 - rnd.randint(0, 10)
+        d.ellipse([x - r, top, x + r, 148], fill=(124, 134, 106))
+        x += r + rnd.randint(1, r)
+    d.rectangle([0, 144, width, 148], fill=(156, 148, 112))
+    gradient(d, 148, 184, HAREN_RIVER[0], HAREN_RIVER[1], steps=5, x1=width)
+    for _ in range(width // 3):
+        x, y = rnd.randrange(width), rnd.randrange(149, 183)
+        d.line([(x, y), (x + rnd.randint(3, 14), y)], fill=rnd.choice(((178, 156, 118), (124, 102, 76), (198, 186, 158))))
+    # 물가 진흙 턱과 빈 말뚝 줄
+    d.rectangle([0, 184, width, BASE], fill=(116, 98, 74))
+    d.line([(0, 184), (width, 184)], fill=(168, 148, 110))
+    x = 12
+    while x < width:
+        mooring_post(d, x, 166 + rnd.randint(-3, 3), 190, w=3, ropes=rnd.choice((2, 3)))
+        x += rnd.randint(30, 46)
+    for _ in range(width // 5):
+        x = rnd.randrange(width)
+        d.line([(x, BASE), (x + rnd.randint(-1, 2), BASE - rnd.randint(4, 14))], fill=rnd.choice(((150, 142, 92), (122, 120, 76), (176, 164, 110))))
+
+
+def ferry_ground(img, d, width, rnd):
+    d.rectangle([0, BASE, width, H], fill=(146, 124, 94))
+    for _ in range(width * 2):
+        x, y = rnd.randrange(width), rnd.randrange(BASE, H)
+        d.point((x, y), fill=rnd.choice(((128, 106, 78), (164, 142, 108), (136, 114, 86))))
+    # 질척한 바퀴 자국과 물웅덩이
+    for ry in (220, 244):
+        x = 0
+        while x < width:
+            w = rnd.randint(24, 80)
+            dy = rnd.choice((-1, 0, 0, 1))
+            d.rectangle([x, ry + dy, x + w, ry + dy + rnd.randint(1, 2)], fill=(116, 96, 70))
+            d.line([(x, ry + dy - 1), (x + w, ry + dy - 1)], fill=(170, 148, 112))
+            x += w + rnd.randint(6, 30)
+    for _ in range(width // 90):
+        x, y = rnd.randrange(20, width - 40), rnd.randrange(BASE + 10, H - 8)
+        w = rnd.randint(16, 34)
+        d.ellipse([x, y, x + w, y + 4], fill=(138, 150, 158))
+        d.line([(x + 4, y + 1), (x + w // 2, y + 1)], fill=(196, 204, 206))
+    # 흩어진 밧줄 토막·갈대
+    for _ in range(width // 40):
+        x, y = rnd.randrange(width), rnd.randrange(BASE + 6, H - 4)
+        d.line([(x, y), (x + rnd.randint(4, 9), y + rnd.randint(-2, 2))], fill=CUT_ROPE)
+    for x in range(0, width, 3):
+        if rnd.random() < 0.6:
+            d.line([(x, BASE), (x + rnd.randint(-1, 1), BASE - rnd.randint(2, 6))], fill=rnd.choice(((132, 136, 80), (110, 118, 68))))
+        if rnd.random() < 0.4:
+            d.line([(x, H), (x, H - rnd.randint(3, 9))], fill=rnd.choice(((132, 136, 80), (110, 118, 68))))
+
+
+def ferry_props(img, d, s, width, doors, rnd):
+    xs = sorted(doors.values())
+    # 의뢰 말뚝과 물길잡이 좌판 사이: 그물 말리는 장대
+    mid = (doors.get('board', xs[-2]) + doors.get('guide', xs[-1])) // 2
+    for px in (mid - 12, mid + 10):
+        d.rectangle([px, BASE - 44, px + 2, BASE], fill=shade(s.wood, 0.8))
+    d.line([(mid - 12, BASE - 42), (mid + 12, BASE - 42)], fill=shade(s.wood, 0.8), width=2)
+    for k in range(6):
+        d.line([(mid - 11 + k * 4, BASE - 41), (mid - 10 + k * 4, BASE - 18 + (k % 2) * 3)], fill=(150, 142, 116))
+    for k in range(5):
+        d.line([(mid - 11, BASE - 37 + k * 4), (mid + 11, BASE - 37 + k * 4)], fill=(150, 142, 116))
+    d.chord([mid - 26, BASE - 10, mid - 14, BASE + 2], 180, 360, fill=(176, 146, 92), outline=(120, 96, 58))
+    # 오른쪽 끝: 빈 나룻터 — 물로 뻗은 판자 잔교와 배 없는 큰 말뚝 둘(잘린 밧줄 세 가닥)
+    jx = width - 34
+    d.rectangle([jx, BASE - 4, width, BASE], fill=(120, 94, 66))
+    for x in range(jx, width, 7):
+        d.line([(x, BASE - 4), (x, BASE)], fill=(84, 64, 46))
+    d.line([(jx, BASE - 4), (width, BASE - 4)], fill=(160, 128, 90))
+    for k, px in enumerate((jx + 6, jx + 22)):
+        mooring_post(d, px, BASE - 40 + k * 6, BASE + 6, w=6, ropes=3)
+    # 왼쪽(대문과 첫 집 사이): 세워 둔 갈대 다발
+    gx = xs[0] - 82
+    for k in range(3):
+        d.line([(gx + k * 4, BASE), (gx + 2 + k * 3, BASE - 30)], fill=(170, 156, 104), width=3)
+    d.line([(gx - 1, BASE - 14), (gx + 12, BASE - 14)], fill=CUT_ROPE)
+
+
 def harlm_gate(img, d, x, s, rnd):
     """할름 어귀: 대문 뒤에 솟은 돌 망루(꼭대기 망대·판석 지붕·산과 창 깃발), 앞에 마른 돌 기둥 둘과 가로보."""
     m9.watchtower(d, x + 6, BASE, 36, 150, rnd, stone_c=s.stone, roof_c=s.roof, wood=s.wood)
@@ -1910,6 +2146,14 @@ STYLES = {
         awning=((70, 96, 72), (228, 214, 182)), produce=((220, 190, 110), (200, 170, 90), (176, 96, 66), (150, 160, 90)),
         bg=depot_bg, ground=depot_ground, props=depot_props, board_building=False, gate='roen',
         draw={'smith': smith, 'inn': depot_inn, 'board': bureau_office, 'granary': depot_granary},
+    ),
+    'haren_ferry': Style(
+        walls=[(150, 128, 98), (138, 116, 88), (158, 138, 106)], wall_kind='plank', stone=(140, 132, 118),
+        roof=(170, 146, 100), roof_style='thatch', wood=(98, 76, 54), frame=(74, 58, 42), door=(88, 66, 46),
+        shutters=None, foundation=(118, 104, 86), raised=False,
+        awning=((150, 122, 86), (214, 202, 170)), produce=((200, 190, 160), (150, 160, 170), (176, 146, 92), (120, 140, 80)),
+        bg=ferry_bg, ground=ferry_ground, props=ferry_props, board_building=False, gate='roen',
+        draw={'shop': ferry_shop, 'inn': ferry_inn, 'board': mooring_board, 'guide': guide_stall},
     ),
 }
 

@@ -141,7 +141,7 @@ def knocked_out(f, face, lie=False):
 
 
 # 칼을 앞으로 길게 뻗어 그림이 옆으로 긴 사람: 쓰러짐 칸에서 주저앉히지 않고 눕힌다(img/ 기준 경로).
-LIE_DOWN = ('enemy/wieg.png', 'enemy/dock_blade.png', 'enemy/dock_boss.png')
+LIE_DOWN = ('enemy/wieg.png', 'enemy/dock_blade.png', 'enemy/dock_boss.png', 'enemy/inspector.png')
 
 
 def extend(path, fw, fh, face):

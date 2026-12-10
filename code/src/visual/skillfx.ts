@@ -146,6 +146,11 @@ export const SKILL_FX: Record<string, MoveFx> = {
   yuan_eye: { motion: 'throw', travel: 'talisman', impact: 'eye', color: 0xffe28a },
   yuan_blade: { motion: 'cast', impact: 'split', color: 0xffe28a },
   free_net: { motion: 'stand', impact: 'xflash', color: WHITE },
+  // 15 · 16장(이 전투에서만)
+  kelly_planks: { motion: 'melee', impact: 'slam', color: EARTH, at: 'foes' },
+  bart_2gram: { motion: 'stand', impact: 'dust', color: 0xd8c890, at: 'foes' },
+  obel_feast: { motion: 'cast', impact: 'burst', color: SILVER, circle: INK, at: 'foes' },
+  free_bowl: { motion: 'throw', travel: 'meat', impact: 'buff', color: 0xe8d8a0 },
 };
 
 /** 표에 없는 기술(새로 더한 기술 등): 효과 종류로 고른다 */

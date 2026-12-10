@@ -91,5 +91,12 @@
   "reacting": { "name": "반응", "short": "반응", "desc": "소리가 늘어지고 먼지 알갱이가 보인다 — 켈리를 노린 첫 공격을 흘리고 되친다." },
   "headache": { "name": "두통", "short": "두통", "desc": "반응의 값 — 소리가 멀다. 속도가 절반이 된다.", "mods": { "spd": 0.5 }, "bad": true },
   "knocked": { "name": "칼등", "short": "칼등", "desc": "칼등에 목덜미를 맞았다 — 차례 하나를 건너뛴다.", "skipTurn": true, "bad": true },
-  "barricade": { "name": "뒤집힌 짐수레", "short": "짐수레", "desc": "켈리가 뒤집은 짐수레가 길을 막는다 — 수레를 노린 공격이 막힌다.", "damageTaken": 0 }
+  "barricade": { "name": "뒤집힌 짐수레", "short": "짐수레", "desc": "켈리가 뒤집은 짐수레가 길을 막는다 — 수레를 노린 공격이 막힌다.", "damageTaken": 0 },
+  "holdWater": {"name": "물을 잡고 있다", "short": "물길", "desc": "이름 받은 물이 길을 내 주고 있다 — 차례마다 물을 붙잡는다(행동할 수 없다). 쓰러지면 물길이 닫힌다.", "skipTurn": true, "pinned": true, "noCleanse": true},
+  "waitFreeze": {"name": "잠깐", "short": "잠깐", "desc": "「잠깐.」 — 그림자 지지 말라, 숨 쉬지 마. 굳은 채 차례 하나를 건너뛴다.", "skipTurn": true, "bad": true},
+  "bladeBroken": {"name": "꺾인 칼", "short": "칼 꺾임", "desc": "칼이 꺾여 한 뼘만 남았다 — 공격이 절반이 된다.", "mods": {"atk": 0.5}, "bad": true, "noCleanse": true},
+  "kneeAnkle": {"name": "무릎 · 발목", "short": "무릎", "desc": "무게를 풀 때 관성이 무릎과 발목으로 왔다 — 속도가 절반이 된다.", "mods": {"spd": 0.5}, "bad": true},
+  "disarmed": {"name": "빈손", "short": "빈손", "desc": "쇠먹이가 쇠붙이를 먹었다 — 공격이 크게 줄고 「기술」을 쓸 수 없다.", "mods": {"atk": 0.4}, "silence": true, "silenceReason": "쇠붙이를 먹혀서", "bad": true, "noCleanse": true},
+  "sahoWall": {"name": "사호의 결계", "short": "결계", "desc": "결계형 아이가 앞에 벽을 세웠다 — 받는 피해 -30%.", "damageTaken": 0.7},
+  "hurried": {"name": "재촉", "short": "재촉", "desc": "「늦었다!」 — 회중시계가 등을 떠민다. 속도 +30%.", "mods": {"spd": 1.3}}
 }

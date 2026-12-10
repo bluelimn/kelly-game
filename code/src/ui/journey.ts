@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { COLORS, GAME_WIDTH } from '../config';
-import { ECONOMY, formatBarley, formatMoney, stepsLeft, weatherName } from '../game/journey';
-import { convoyActive, isStarving, loadSave, type SaveData } from '../game/progress';
+import { formatBarley, formatMoney, stepsLeft, stepsPerDay, weatherName } from '../game/journey';
+import { convoyActive, isStarving, loadSave, refugeesActive, type SaveData } from '../game/progress';
 import { WORLD } from '../game/world';
 import { addButton } from './button';
 import { addText } from './text';
@@ -12,18 +12,19 @@ const BARLEY_CHAPTERS = [11, 12];
 /** 오늘 걸음: 「걸음 3/4」, 다 걸었으면 「강행군 1」, 그것도 없으면 「지침 — 쉬어야 한다」 */
 export function stepsLabel(save: SaveData): { text: string; color: string } {
   const left = stepsLeft(save);
-  if (left.normal) return { text: `걸음 ${left.normal}/${ECONOMY.stepsPerDay}`, color: COLORS.silver };
+  if (left.normal) return { text: `걸음 ${left.normal}/${stepsPerDay(save)}${refugeesActive(save) ? ' · 화덕의 걸음' : ''}`, color: COLORS.silver };
   if (left.forced) return { text: `강행군 ${left.forced}`, color: COLORS.accent };
   return { text: '지침 — 쉬어야 한다', color: COLORS.bad };
 }
 
-/** 여정 화면 위쪽 띠: 날짜·날씨·돈·식량·걸음. 식량이 없으면 빨갛게 「굶주림」. 드란(11·12장)이나 보리가 있으면 보리도. 호송 의뢰 동안은 「세 끼」와 수레 수. */
+/** 여정 화면 위쪽 띠: 날짜·날씨·돈·식량·걸음. 식량이 없으면 빨갛게 「굶주림」. 드란(11·12장)이나 보리가 있으면 보리도. 호송 의뢰 동안은 「세 끼」와 수레 수, 닭 금고가 있으면 닭 수. */
 export function drawJourneyBar(scene: Phaser.Scene, save: SaveData, layer?: Phaser.GameObjects.Container): void {
   const j = save.journey;
   const barley = j.barley > 0 || BARLEY_CHAPTERS.includes(j.chapter) ? [formatBarley(j.barley)] : [];
   const convoy = convoyActive(save);
   const carts = convoy && j.carts !== null ? [`수레 ${j.carts}`] : [];
-  const parts = [`${j.day}일째`, weatherName(save), formatMoney(j.money), ...barley, ...carts];
+  const hens = j.hens !== null ? [`닭 ${j.hens}`] : [];
+  const parts = [`${j.day}일째`, weatherName(save), formatMoney(j.money), ...barley, ...carts, ...hens];
   const text = addText(scene, GAME_WIDTH - 6, 4, parts.join(' · '), { size: 'small', color: COLORS.silver, originX: 1 });
   const foodText = convoy ? `식량 ${j.food} · 세 끼` : isStarving(save) ? '식량 0 — 굶주림!' : `식량 ${j.food}`;
   const food = addText(scene, text.x - Math.ceil(text.width) - 10, 4, foodText, {

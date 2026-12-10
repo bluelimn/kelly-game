@@ -65,6 +65,10 @@ import {
   nightFee,
   sellBarley,
   stall,
+  eatHen,
+  GUIDE,
+  HENS,
+  REFUGEES,
   type BattleSummary,
 } from './journey';
 import { battleSetup, FAVOR_FLOOR, gearBonus, hpOf, isAway, isJoined, isStarving, itemStatsFor, knownSkills, maxHpOf, newSave, newVeteranSave, normalize, resourceMax, resourceOf, toggleEquip, toggleFormation, woundBonus } from './progress';
@@ -353,19 +357,19 @@ describe('지도와 의뢰', () => {
     trial.journey.node = 'sylvain';
     expect(neighbors(normalize(JSON.parse(JSON.stringify(trial))))).toContain('ferry');
 
-    // 지금 이야기의 끝(하렌 하류 들길)에 닿은 저장본도 뒤에 덧붙인 장에서 그대로 이어진다.
+    // 지금 이야기의 끝(하류 길 갈림목)에 닿은 저장본도 뒤에 덧붙인 장에서 그대로 이어진다.
     const save = newVeteranSave();
-    save.journey.chapter = 14;
-    save.journey.node = 'haren_road';
-    arriveEffects(save, 'haren_road');
+    save.journey.chapter = 16;
+    save.journey.node = 'arbein_fork';
+    arriveEffects(save, 'arbein_fork');
     const end = endChapter();
     expect(save.journey.chapter).toBe(end);
     expect(chapterCardKey(end)).toBe(`end.${end}`);
     const stored = JSON.parse(JSON.stringify(save));
 
     WORLD.chapters.chapters.push({ name: '시험 장' });
-    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 1100, y: 740, chapter: end, links: ['haren_road'] };
-    WORLD.map.nodes.haren_road.links.push('test_next');
+    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 1400, y: 980, chapter: end, links: ['arbein_fork'] };
+    WORLD.map.nodes.arbein_fork.links.push('test_next');
     try {
       const loaded = normalize(stored);
       expect(loaded.journey.chapter).toBe(end);
@@ -376,7 +380,7 @@ describe('지도와 의뢰', () => {
     } finally {
       WORLD.chapters.chapters.pop();
       delete WORLD.map.nodes.test_next;
-      WORLD.map.nodes.haren_road.links.pop();
+      WORLD.map.nodes.arbein_fork.links.pop();
     }
   });
 
@@ -1270,8 +1274,104 @@ describe('업그레이드 — 도감 · 광장', () => {
   });
 });
 
+describe('15·16장 — 하렌 하류', () => {
+  /** 15장 하렌 하류 들길에 막 닿은 일행(일곱) — 린은 출전에서 뺀다(값 할인이 없게) */
+  const harenSave = () => {
+    const save = newVeteranSave();
+    save.journey.chapter = 15;
+    save.journey.joined.push('yuan');
+    save.journey.node = 'haren_road';
+    save.journey.money = 500;
+    save.formation = ['kelly', 'bart', 'nika', 'obel'];
+    return save;
+  };
+
+  it('피란 의뢰: 나루에 닿으면 피란 행렬(하루 두 칸 · 강행군 없음) · 닭 2. 그동안 이야기 전투에서는 제2조. 모래밭을 이기면 끝나고 켈리 · 린에게 상처', () => {
+    const save = harenSave();
+    expect(moveTo(save, 'haren_ferry', fixed(0.99)).ok).toBe(true);
+    const eff = arriveEffects(save, 'haren_ferry');
+    expect(save.journey.unlocks).toContain('refugees');
+    expect(save.journey.hens).toBe(2);
+    expect(eff?.notes.join(' · ')).toContain('닭 2');
+    save.journey.steps = 0;
+    expect(stepsLeft(save)).toEqual({ normal: REFUGEES.steps, forced: 0 });
+    expect(moveTo(save, 'lower_dike', fixed(0.99)).ok).toBe(true);
+    expect(moveTo(save, 'haren_ferry', fixed(0.99)).ok).toBe(true);
+    expect(moveTo(save, 'lower_dike', fixed(0.99)).ok).toBe(false);
+    expect(battleSetup(save, { encounter: 'c15_planks' }).opts.locked).toEqual(expect.arrayContaining(['kelly_blast', 'kelly_breach']));
+    expect(battleSetup(save, { encounter: 'w_otters' }).opts.locked).not.toContain('kelly_blast');
+
+    const offering = resourceOf(save, 'rin', 'offering');
+    applyBattle(save, summary(save, { encounter: 'c16_2gram' }), { mode: 'journey', story: 'sand_flat', node: 'sand_flat' });
+    expect(save.journey.unlocks).toContain('refugeesDone');
+    expect(save.members.kelly.wound?.name).toBe('왼 어깻죽지');
+    expect(save.members.rin.wound?.name).toBe('목');
+    expect(resourceOf(save, 'rin', 'offering')).toBe(offering - 1);
+    save.journey.steps = 0;
+    expect(stepsLeft(save).normal).toBe(ECON.stepsPerDay);
+    expect(battleSetup(save, { encounter: 'c16_handover' }).opts.locked).not.toContain('kelly_blast');
+  });
+
+  it('화덕의 온기: 피란 행렬 동안 야영하면 HP +40% · 피로 -1. 닭이 있으면 야영한 새벽에 달걀(식량 +1) — 여관에서는 없다', () => {
+    const save = harenSave();
+    save.journey.node = 'stone_dike';
+    save.journey.unlocks.push('refugees');
+    save.journey.hens = 2;
+    save.journey.food = 5;
+    save.members.kelly.fatigue = 2;
+    save.members.kelly.hp = 1;
+    expect(campHint(save)).toContain('화덕의 온기');
+    const max = maxHpOf(save, 'kelly');
+    const r = camp(save, fixed(0.5));
+    expect(r.note).toContain('달걀');
+    expect(save.journey.food).toBe(5 - 2 + HENS.egg);
+    expect(save.members.kelly.fatigue).toBe(1);
+    expect(hpOf(save, 'kelly')).toBe(1 + Math.round(max * REFUGEES.campHeal));
+
+    save.journey.node = 'haren_ferry';
+    const food = save.journey.food;
+    rest(save, 'haren_ferry', fixed(0.5));
+    expect(save.journey.food).toBe(food);
+  });
+
+  it('닭 금고: 닭 잡기 — 닭 하나 → 식량 +3, 닭이 없으면 못 잡는다', () => {
+    const save = harenSave();
+    save.journey.hens = 1;
+    const food = save.journey.food;
+    expect(eatHen(save).ok).toBe(true);
+    expect(save.journey.hens).toBe(0);
+    expect(save.journey.food).toBe(food + HENS.eat);
+    expect(eatHen(save).ok).toBe(false);
+  });
+
+  it('물길잡이: 사는 값 · 파는 값 모두 타르실 값(1.5배)', () => {
+    const save = harenSave();
+    expect(WORLD.towns.haren_ferry.facilities).toContain('guide');
+    expect(priceOf(save, 'soundingPole', 'haren_ferry', true)).toBe(Math.round(GAME_DATA.items.soundingPole.price * GUIDE.rate));
+    expect(priceOf(save, 'soundingPole', 'haren_ferry', true)).toBe(270);
+    save.journey.items.hide = 2;
+    expect(sellPrice('hide', 'haren_ferry', true)).toBe(Math.round(GAME_DATA.items.hide.sell! * GUIDE.rate));
+    const money = save.journey.money;
+    expect(sell(save, 'hide', 'haren_ferry', true).ok).toBe(true);
+    expect(save.journey.money).toBe(money + sellPrice('hide', 'haren_ferry', true));
+    expect(buy(save, 'soundingPole', 'haren_ferry', true).ok).toBe(true);
+    expect(save.journey.items.soundingPole).toBe(1);
+  });
+
+  it('큰 행렬: 피란 행렬 동안 짐승 습격은 절반이 오지 않는다(사람 습격은 그대로)', () => {
+    const save = harenSave();
+    save.journey.node = 'haren_ferry';
+    save.journey.seen.push(doneKey('haren_ferry'));
+    refreshForecast(save, fixed(0));
+    expect(save.journey.forecast.lower_dike).toBe('w_otters');
+    save.journey.unlocks.push('refugees');
+    refreshForecast(save, fixed(0));
+    expect(save.journey.forecast.lower_dike).toBeNull();
+  });
+});
+
 describe('서쪽 길 다시 잇기(설계서 20.13)', () => {
-  it('14장에는 의뢰를 주는 모든 마을과 의뢰 칸에 다시 갈 수 있다 — 둔덕 남쪽 길 · 윗늪(조사대가 물러갔다)', () => {
+  it('14장 · 16장에는 의뢰를 주는 모든 마을과 의뢰 칸에 다시 갈 수 있다 — 둔덕 남쪽 길 · 윗늪(조사대가 물러갔다) · 모래벌을 되건넌다', () => {
     const save = newVeteranSave();
     const nodes = WORLD.map.nodes;
     save.journey.joined = Object.keys(GAME_DATA.characters);
@@ -1284,12 +1384,18 @@ describe('서쪽 길 다시 잇기(설계서 20.13)', () => {
       while (queue.length) for (const to of nodes[queue.shift()!].links) if (!seen.has(to) && nodeOpen(save, to)) (seen.add(to), queue.push(to));
       return seen;
     };
-    const late = reach(14, 'depot');
     const townNode = (town: string) => Object.keys(nodes).find((id) => nodes[id].town === town)!;
-    for (const [id, q] of Object.entries(WORLD.quests)) {
-      expect(late.has(townNode(q.town)), `${id} 마을`).toBe(true);
-      if (q.node) expect(late.has(q.node), `${id} 칸`).toBe(true);
-    }
+    const everyQuest = (chapter: number, from: string) => {
+      const r = reach(chapter, from);
+      for (const [id, q] of Object.entries(WORLD.quests)) {
+        if ((nodes[townNode(q.town)].chapter ?? 0) > chapter) continue;
+        expect(r.has(townNode(q.town)), `${chapter}장 ${id} 마을`).toBe(true);
+        if (q.node) expect(r.has(q.node), `${chapter}장 ${id} 칸`).toBe(true);
+      }
+      return r;
+    };
+    everyQuest(16, 'far_willows');
+    const late = everyQuest(14, 'depot');
     expect(late.has('upper_swamp')).toBe(true);
     // 이야기 전투 칸(구덩이 · 뿌리 밑)은 계속 닫혀 있고, 12장에는 윗늪도 아직 닫혀 있다
     expect(late.has('old_pit') || late.has('root_hollow')).toBe(false);

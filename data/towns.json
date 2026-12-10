@@ -173,5 +173,87 @@
       {"id": "porter", "name": "창고 인부", "line": "자루는 허리가 아니라 다리로 드는 거요.", "items": {"convoyVest": 1}, "price": 150, "odds": 0.4, "strength": 23, "hint": "갈대밭에선 칼보다 그물을 조심하쇼."}
     ],
     "hidden": {"items": {"potion": 2, "ironCog": 1}, "note": "창고 뒤 수레바퀴 밑에 끼어 있던 기름 먹인 상자"}
+  },
+  "haren_ferry": {
+    "name": "하렌 나루 마을",
+    "desc": "배 없는 말뚝에 끝이 반듯하게 잘린 밧줄 세 가닥. 말뚝 허리에 종이 둘 — 타르실 값표 사본과 벨류엔 마법청 영수증.",
+    "bg": "town.roen",
+    "street": {
+      "bg": "street.haren_ferry",
+      "width": 640,
+      "gate": 34,
+      "doors": {
+        "shop": 150,
+        "inn": 280,
+        "board": 410,
+        "guide": 540
+      }
+    },
+    "node": "haren_ferry",
+    "innPrice": 20,
+    "innClinic": 5,
+    "bgm": "village",
+    "facilities": [
+      "shop",
+      "inn",
+      "board",
+      "guide",
+      "square"
+    ],
+    "shop": [
+      "food",
+      "potion",
+      "reagent",
+      "offering",
+      "paper",
+      "contract"
+    ],
+    "guide": [
+      "soundingPole",
+      "guideLedger",
+      "oiledCoat",
+      "grainBar",
+      "ledgerCord",
+      "convoyVest"
+    ],
+    "names": {
+      "shop": "나루 잡화",
+      "inn": "나루 주막",
+      "board": "나루 말뚝",
+      "guide": "물길잡이 좌판"
+    },
+    "folk": [
+      {
+        "id": "ferry_kids",
+        "name": "나루 아이들",
+        "line": "물리법사가 업혀 온다! …안 업혔네.",
+        "items": {
+          "potion": 2
+        },
+        "price": 24,
+        "odds": 0.5,
+        "strength": 20,
+        "hint": "밤이면 상류에서 쇠 긁는 소리가 물을 타고 내려와요."
+      },
+      {
+        "id": "neighbor",
+        "name": "이웃 마을 사내",
+        "line": "씨 보리까지 가져갔소. 깃발도 계급장도 없는 군복들이.",
+        "items": {
+          "oiledCoat": 1
+        },
+        "price": 220,
+        "odds": 0.35,
+        "strength": 24,
+        "hint": "개울 판자 다리는 한 장에 사람 둘이오. 수레는 한 대씩."
+      }
+    ],
+    "hidden": {
+      "items": {
+        "offering": 2,
+        "potion": 1
+      },
+      "note": "배 없는 말뚝 밑 — 배를 맸던 밧줄 토막에 묶인 조가비 꾸러미"
+    }
   }
 }

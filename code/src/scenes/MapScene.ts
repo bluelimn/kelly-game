@@ -10,7 +10,7 @@ import {
   camp,
   campHint,
   doShare,
-  ECONOMY,
+  stepsPerDay,
   EXPEL_TO,
   bountyActive,
   BOUNTY,
@@ -562,6 +562,16 @@ export class MapScene extends Phaser.Scene {
             }
           }
           break;
+        case 'sand':
+          // 모래벌: 강 한가운데 물 밑 모래 등 — 강물 위에 엷은 모래빛과 비스듬한 줄무늬
+          g.fillStyle(0xe2cf9a, 0.55).fillPoints(poly(r.points), true);
+          g.lineStyle(1, 0xb79f62, 0.6);
+          for (let y = y0 + 4; y < y1; y += 5) {
+            for (let x = x0 + 2; x < x1 - 2; x += 8) {
+              if (inside(r.points, x, y) && inside(r.points, x + 5, y - 2)) g.lineBetween(x, y, x + 5, y - 2);
+            }
+          }
+          break;
       }
     }
 
@@ -845,7 +855,7 @@ export class MapScene extends Phaser.Scene {
     if (left.normal || !left.forced) return true;
     const ok = await openDialog({
       title: '강행군',
-      message: `오늘 걸을 수 있는 ${ECONOMY.stepsPerDay}칸을 다 걸었다.\n한 칸 더 가면 일행 모두 피로 +1 (피로는 여관에서 풀린다).\n그다음은 야영하거나 여관에서 쉬어야 걸을 수 있다.`,
+      message: `오늘 걸을 수 있는 ${stepsPerDay(this.save)}칸을 다 걸었다.\n한 칸 더 가면 일행 모두 피로 +1 (피로는 여관에서 풀린다).\n그다음은 야영하거나 여관에서 쉬어야 걸을 수 있다.`,
       ok: '강행군',
       cancel: '그만두기',
     });

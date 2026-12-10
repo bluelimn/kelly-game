@@ -72,6 +72,8 @@ export interface StatusDef {
   sealStaffCost?: boolean;
   /** 씻어 낼 수 없다(전투 내내 가는 조건) */
   noCleanse?: boolean;
+  /** skipTurn 인데 줄지 않는다 — 전투 내내 차례를 쓰지 못한다(물을 잡고 있는 린) */
+  pinned?: boolean;
   bad?: boolean;
 }
 
@@ -102,8 +104,14 @@ export interface StrikeDef {
 
 export interface SkillEffect {
   /** unwrap = 천에 감긴 지팡이를 푼다(흔한 막대기 전투에서만 생기는 「천 풀기」) · flee = 확정으로 도망친다(유안의 바람의 길잡이) ·
-   * barricade = 지키는 수레에 상태(status)를 걸고 적 전체 버팀을 깎는다(짐수레 뒤집기) · release = 동료 하나의 상태(status)를 풀어 준다(그물 풀기) */
-  type: 'damage' | 'status' | 'heal' | 'barrier' | 'resupply' | 'pacify' | 'scheduled' | 'field' | 'ironEat' | 'unwrap' | 'call' | 'bank' | 'flee' | 'barricade' | 'release';
+   * barricade = 지키는 수레에 상태(status)를 걸고 적 전체 버팀을 깎는다(짐수레 뒤집기) · release = 동료 하나의 상태(status)를 풀어 준다(그물 풀기) ·
+   * sweep = 우두머리 말고 모두 물로 돌려보낸다(판자 깨기) · tally = 셈(tally)을 amount 만큼 올리고 only 의 적에게 상태를 건다(2그램) ·
+   * bowl = 굶은 적 하나를 먹여 돌려보낸다(보리 한 바가지) */
+  type: 'damage' | 'status' | 'heal' | 'barrier' | 'resupply' | 'pacify' | 'scheduled' | 'field' | 'ironEat' | 'unwrap' | 'call' | 'bank' | 'flee' | 'barricade' | 'release' | 'sweep' | 'tally' | 'bowl';
+  /** tally: 올리는 수 */
+  amount?: number;
+  /** tally: 상태를 거는 적(적 id) */
+  only?: string[];
   stat?: 'atk' | 'mag';
   power?: Scalable;
   hits?: number;
@@ -218,6 +226,10 @@ export interface SkillDef {
   free?: boolean;
   /** 유안의 부적(오자) */
   talisman?: TalismanDef;
+  /** 이 동료가 출전해 서 있으면 값이 이것으로 바뀐다(판자 깨기 — 린의 바람이 옮겨 준다) */
+  cheaperWith?: { member: string; cost: SkillCost };
+  /** 한 번에 둘(좁은 길)에서는 우리 편도 하나씩 이 확률로 같은 상태를 받는다(넘어져라 — 길이 좁아서) */
+  narrowSplash?: number;
 }
 
 export interface CharacterDef {
@@ -360,6 +372,10 @@ export interface EnemyAction {
   steal?: 'item' | 'food' | 'money' | 'contract';
   /** steal: 훔치는 양(식량 개수, 돈) */
   amount?: number;
+  /** 켈리가 반응으로 흘리면 되치는 대신 이 적에게 이 상태를 건다(제25조 — 칼이 꺾인다) */
+  reactBreak?: string;
+  /** 함성(호루라기 · 고함) — 뚝새가 두 배로 쫀다 */
+  shout?: boolean;
 }
 
 export interface ActionWhen {
@@ -373,6 +389,10 @@ export interface ActionWhen {
   roundFrom?: number;
   /** 훔친 것을 들고 있을 때(true) / 아직 아무것도 못 훔쳤을 때(false) */
   hasLoot?: boolean;
+  /** 자기에게 이 상태가 없을 때(꺾인 칼로는 제25조를 다시 못 쓴다) */
+  selfLacks?: string;
+  /** 이 동료가 출전해 서 있지 않을 때(「사호. 세워라」 — 켈리가 손목을 잡는다) */
+  absent?: string;
 }
 
 export interface EnemyDef {
@@ -413,6 +433,10 @@ export interface EnemyDef {
   stopOnBreak?: boolean;
   /** 궁지: HP가 절반 아래면 주는 피해가 이만큼(굶은 탈영병 — 「…배고파」) */
   desperate?: number;
+  /** 굶었다 — 「보리 한 바가지」를 내밀면 받아 들고 물러난다 */
+  starving?: boolean;
+  /** 「전부다.」 — 이 적이 서 있는 동안은 아무도 한 바가지를 받지 않는다 */
+  greedy?: boolean;
   actions: EnemyAction[];
 }
 
@@ -515,6 +539,18 @@ export interface EncounterDef {
   carts?: boolean;
   /** 꼬리를 만다: by 동료가 출전해 서 있으면 round 라운드가 끝날 때 enemy 가 모두 물러간다(두 방 — 고슈와 개) */
   cowed?: { by: string; enemy: string; round: number };
+  /** 한 번에 n(좁은 길): 살아 있는 적 가운데 앞의 n만 노릴 수 있고 차례가 온다. 앞이 쓰러지면 뒤가 올라온다 */
+  narrow?: number;
+  /** 이 전투에서 쓸 수 없는 술법과 그 까닭(좁은 길 — 기름통 옆에서는 열을 걸지 않는다) */
+  lock?: { skills: string[]; reason: string };
+  /** 끝내는 술법: from 라운드부터 쓸 수 있고, 쓴(굴림은 떨어진) 라운드가 끝나면 남은 적이 모두 물러간다(이긴다) */
+  finisher?: { skill: string; from: number; note: string };
+  /** 셈(2그램): by 가 대기석에 있으면 라운드마다 bench 만큼, 출전하면 skill 을 쓸 때만 오른다. goal 이 차면 이긴다 */
+  tally?: { name: string; goal: number; by: string; bench: number; skill: string };
+  /** 이 동료가 쓰러지면 진다(물길이 닫힌다 — 다시 싸운다) */
+  mustStand?: string;
+  /** 쓰러진 적을 이렇게 알린다(「물에 빠졌다」 — 죽지 않는다) */
+  koText?: string;
 }
 
 /** 빠져나가는 전투(기록에 없는): rounds 라운드를 버티면 빠져나간다. skill(서기)을 쓰면 그 라운드가 끝날 때 빠져나간다. */
@@ -623,8 +659,8 @@ export interface Combatant {
   charged: EnemyAction | null;
   /** 남은 연료(외골격). null 이면 연료가 없는 적 */
   fuel: number | null;
-  /** 전장을 떠났다(회유되어 돌아감 / 겁먹고 달아남 / 계약해 오벨에게 감 / 늪에 빠져 물러남) */
-  away: 'pacified' | 'fled' | 'captured' | 'sunk' | 'lured' | 'gone' | null;
+  /** 전장을 떠났다(회유되어 돌아감 / 겁먹고 달아남 / 계약해 오벨에게 감 / 늪에 빠져 물러남 / 돌려보냄 — 물에 넣거나 먹여 보냄) */
+  away: 'pacified' | 'fled' | 'captured' | 'sunk' | 'lured' | 'gone' | 'sent' | null;
   /** 동행(가브릴) — 동료가 아니라서 조작할 수 없고 저절로 싸운다 */
   guest?: boolean;
   /** 지켜야 하는 것(수레) — 움직이지 않는다 */
@@ -709,7 +745,7 @@ export type BattleEvent =
   | { t: 'fieldOff'; field: string }
   | { t: 'peck'; who: string; amount: number; hp: number }
   | { t: 'pacify'; who: string; target: string; chance: number; ok: boolean }
-  | { t: 'leave'; who: string; reason: 'pacified' | 'fled' | 'captured' | 'sunk' | 'lured' | 'gone' }
+  | { t: 'leave'; who: string; reason: 'pacified' | 'fled' | 'captured' | 'sunk' | 'lured' | 'gone' | 'sent' }
   /** 흔한 막대기가 부러졌다 — 소문이 난다(rumor = 소문이 난 적이 있으면 true) */
   | { t: 'stickSnap'; who: string; rumor: boolean }
   | { t: 'unwrap'; who: string }
@@ -728,8 +764,22 @@ export type BattleEvent =
   | { t: 'gate'; who: string }
   | { t: 'withdraw'; by: string }
   | { t: 'surrender'; who: string }
-  /** 반응: 켈리가 노린 공격을 흘리고 되쳤다 */
-  | { t: 'react'; who: string; from: string }
+  /** 반응: 켈리가 노린 공격을 흘리고 되쳤다(broke = 되치는 대신 그 적에게 건 상태 — 칼 꺾임) */
+  | { t: 'react'; who: string; from: string; broke?: string }
+  /** 한 번에 둘: 뒤에 있던 적이 앞으로 올라왔다 */
+  | { t: 'stepUp'; who: string }
+  /** 끝내는 술법이 듣는다 — 이 라운드가 끝나면 남은 적이 물러간다 / 물러갔다 */
+  | { t: 'finishSet'; skill: string }
+  | { t: 'finish'; skill: string; note: string }
+  /** 셈(2그램): 통이 count 가 되었다(by bench = 대기석의 바르트가 쟀다 / skill = 출전한 바르트가 썼다) */
+  | { t: 'tally'; count: number; goal: number; by: 'bench' | 'skill'; who: string }
+  | { t: 'tallyDone'; count: number; goal: number }
+  /** 서 있어야 하는 동료가 쓰러졌다(물길이 닫혔다) */
+  | { t: 'mustFall'; who: string }
+  /** 보리 한 바가지를 받아 들고 물러났다 */
+  | { t: 'bowl'; who: string; target: string }
+  /** 판자 깨기: 판자 위의 적이 모두 물로 */
+  | { t: 'sweep'; who: string; enemies: string[] }
   /** 그물 풀기 등 — 동료의 상태를 풀어 주었다 */
   | { t: 'release'; who: string; from: string; status: string }
   /** 고슈가 출전해 있어 개가 꼬리를 말고 물러났다 */

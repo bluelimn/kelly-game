@@ -56,6 +56,13 @@ const NPC_PORTRAITS: Record<string, string> = {
   '정보부 사자': 'envoy',
   '분필 사내': 'chalk_man',
   '장터 감고': 'warden',
+  '나루 아낙': 'ferry_wife',
+  '화덕 노인': 'hearth_elder',
+  '뱃사공 할머니': 'boat_granny',
+  집검관: 'inspector',
+  아르노: 'arno',
+  사호: 'saho',
+  수송대장: 'convoy_chief',
 };
 
 /** "kelly:smile" → 말하는 사람 id 와 표정 칸 */

@@ -55,5 +55,9 @@
   "ledgerCord": { "name": "수송대 장부 끈", "desc": "술력 +17. 곡물청 창고 대장간. 장부를 묶는 끈에 숯 막대를 꿴 것 — 오벨이 들면 술력 +4 더.", "price": 180, "sell": 90, "kind": "equipment", "slot": "weapon", "stats": { "mag": 17 }, "notFor": ["kelly"], "fits": { "obel": { "mag": 4 } } },
   "convoyVest": { "name": "수송대 가죽 조끼", "desc": "방어 +12, HP +40. 곡물청 창고 대장간. 수레꾼이 입는 두꺼운 가죽.", "price": 170, "sell": 85, "kind": "equipment", "slot": "armor", "stats": { "def": 12, "hp": 40 } },
   "strawHat": { "name": "밀짚 차양 모자", "desc": "HP +30, 속도 +2. 곡물청 창고 대장간. 들일 하는 사람의 모자 — 린이 쓰면 술력 +3 더.", "price": 100, "sell": 50, "kind": "equipment", "slot": "accessory", "stats": { "hp": 30, "spd": 2 }, "fits": { "rin": { "mag": 3 } } },
-  "charcoal": { "name": "헤델의 숯 막대", "desc": "술력 +4. 헤델이 준 숯 막대 — 「가지시오.」 유안이 끼면 술력 +4 더(먹이 없어 숯으로 쓴다).", "price": 0, "sell": 0, "kind": "equipment", "slot": "accessory", "stats": { "mag": 4 }, "fits": { "yuan": { "mag": 4 } } }
+  "charcoal": { "name": "헤델의 숯 막대", "desc": "술력 +4. 헤델이 준 숯 막대 — 「가지시오.」 유안이 끼면 술력 +4 더(먹이 없어 숯으로 쓴다).", "price": 0, "sell": 0, "kind": "equipment", "slot": "accessory", "stats": { "mag": 4 }, "fits": { "yuan": { "mag": 4 } } },
+  "soundingPole": {"name": "측심 장대", "desc": "공격 +23. 물길잡이 좌판(타르실 값). 여울 깊이를 재는 눈금 장대 — 고슈가 들면 속도 +2.", "price": 180, "sell": 90, "kind": "equipment", "slot": "weapon", "stats": {"atk": 23}, "notFor": ["kelly", "rin", "obel", "nika", "yuan"], "fits": {"gosh": {"spd": 2}}},
+  "guideLedger": {"name": "물길잡이 값표", "desc": "술력 +20. 물길잡이 좌판(타르실 값). 「먼저 지나가시는 값」이 빼곡한 접이 장부 — 니카가 들면 술력 +4 더.", "price": 180, "sell": 90, "kind": "equipment", "slot": "weapon", "stats": {"mag": 20}, "notFor": ["kelly"], "fits": {"nika": {"mag": 4}}},
+  "oiledCoat": {"name": "기름 먹인 천 외투", "desc": "방어 +15, HP +50. 물길잡이 좌판(타르실 값). 연료 창고 지붕을 덮던 기름 먹인 천.", "price": 170, "sell": 85, "kind": "equipment", "slot": "armor", "stats": {"def": 15, "hp": 50}},
+  "cutRope": {"name": "잘린 밧줄 매듭", "desc": "술력 +5, HP +20. 뱃사공 할머니가 잘린 밧줄 끝 셋을 한데 묶어 준 것 — 「가지고 가시오.」 린이 끼면 술력 +4 더.", "price": 0, "sell": 0, "kind": "equipment", "slot": "accessory", "stats": {"mag": 5, "hp": 20}, "fits": {"rin": {"mag": 4}}}
 }

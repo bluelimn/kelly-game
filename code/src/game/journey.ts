@@ -20,6 +20,7 @@ import {
   resourceOf,
   carryOver,
   convoyActive,
+  refugeesActive,
   wrathStage,
   type GearSlot,
   type LevelUp,
@@ -100,6 +101,15 @@ export const FOREST = { hunt: 1, rate: 0.1 } as const;
 export const BOUNTY = { rate: 0.1, share: 0.5, encounter: 'w_hunters' } as const;
 /** 호송: 수레가 받은 피해 1할마다 수레 하나를 잃는다(최대 perTenth × 10) */
 export const CONVOY = { perTenth: 1 } as const;
+/**
+ * 피란 행렬(15 · 16장 피란 의뢰): 화덕의 걸음 — 하루 steps 칸, 강행군 없음. 화덕의 온기 — 야영 HP campHeal(모자라면 campHealPartial), 피로 -fatigue.
+ * 사람이 많아 짐승 습격은 beastCut 만큼 덜 온다.
+ */
+export const REFUGEES = { steps: 2, campHeal: 0.4, campHealPartial: 0.2, fatigue: 1, beastCut: 0.5 } as const;
+/** 닭 금고: 야영 · 노숙한 새벽마다 닭이 있으면 달걀 egg(식량). 닭 하나를 잡으면 식량 eat */
+export const HENS = { egg: 1, eat: 3 } as const;
+/** 물길잡이 좌판(타르실 값): 사는 값 · 파는 값 모두 rate 배 */
+export const GUIDE = { rate: 1.5 } as const;
 
 const OK: Result = { ok: true };
 const fail = (reason: string): Result => ({ ok: false, reason });
@@ -187,20 +197,22 @@ function supply(save: SaveData, itemId: string, n: number): number {
 
 // ───────── 상점 ─────────
 
-export function priceOf(save: SaveData, itemId: string, townId: string): number {
+export function priceOf(save: SaveData, itemId: string, townId: string, guide = false): number {
   const own = WORLD.towns[townId]?.prices?.[itemId];
   // 보리 마을(할름): 마을이 정한 값이 없으면 원래 값(돈) ÷ 6
   const base = own ?? (barleyTown(townId) ? Math.max(1, Math.round(GAME_DATA.items[itemId].price / BARLEY.rate)) : GAME_DATA.items[itemId].price);
   let discount = inFront(save, 'rin') ? 1 - ECONOMY.rinDiscount : 1;
   // 숲의 호의 4단계: 실베인 숲지기 상점 1할 할인
   if (townId === ECONOMY.favorShop && favorStage(save.journey.favor) >= 4) discount *= 1 - ECONOMY.favorDiscount;
+  // 물길잡이(타르실 값): 「먼저 지나가시는 값이 있습니다」
+  if (guide) discount *= GUIDE.rate;
   return Math.max(1, Math.round(base * discount));
 }
 
-export function buy(save: SaveData, itemId: string, townId: string): Result {
+export function buy(save: SaveData, itemId: string, townId: string, guide = false): Result {
   const def = GAME_DATA.items[itemId];
   if (!itemVisible(save, itemId)) return fail('지금은 살 수 없다');
-  const price = priceOf(save, itemId, townId);
+  const price = priceOf(save, itemId, townId, guide);
   if (!canPay(save, townId, price)) return fail(barleyTown(townId) ? `보리가 모자라다 (${formatBarley(price)} 필요)` : `돈이 모자라다 (${formatMoney(price)} 필요)`);
   if (def.supply?.member) {
     const { member, resource } = def.supply;
@@ -214,23 +226,34 @@ export function buy(save: SaveData, itemId: string, townId: string): Result {
 }
 
 /** 이 마을에서 판 값(보리 마을이면 보리 — 판 값 ÷ 6, 최소 1되) */
-export function sellPrice(itemId: string, townId?: string): number {
+export function sellPrice(itemId: string, townId?: string, guide = false): number {
   const sell = GAME_DATA.items[itemId]?.sell ?? 0;
   if (!sell) return 0;
+  if (guide) return Math.round(sell * GUIDE.rate);
   return barleyTown(townId) ? Math.max(1, Math.round(sell / BARLEY.rate)) : sell;
 }
 
-export function sell(save: SaveData, itemId: string, townId?: string): Result {
+export function sell(save: SaveData, itemId: string, townId?: string, guide = false): Result {
   const def = GAME_DATA.items[itemId];
   if ((save.journey.items[itemId] ?? 0) <= 0) return fail('가방에 없다');
   if (!def.sell) return fail('팔 수 없다');
   save.journey.items[itemId] -= 1;
-  if (barleyTown(townId)) {
+  if (barleyTown(townId) && !guide) {
     const n = sellPrice(itemId, townId);
     save.journey.barley += n;
     log(save, `${def.name} 판매 — ${formatBarley(n)}`);
-  } else earn(save, def.sell, `${def.name} 판매`);
+  } else earn(save, sellPrice(itemId, townId, guide), `${def.name} 판매${guide ? '(물길잡이)' : ''}`);
   return OK;
+}
+
+/** 닭 금고의 원금을 먹는다: 닭 하나 → 식량 +3(이자가 끊긴다). */
+export function eatHen(save: SaveData): Result {
+  const j = save.journey;
+  if (!j.hens) return fail('닭이 없다');
+  j.hens -= 1;
+  j.food += HENS.eat;
+  log(save, `닭 한 마리를 잡았다 — 식량 +${HENS.eat}(남은 닭 ${j.hens})`);
+  return { ok: true, note: `「원금을 먹으면 이자가 끊깁니다.」 — 닭 한 마리를 잡았다(식량 +${HENS.eat}, 남은 닭 ${j.hens})` };
 }
 
 /** 전투 밖에서 회복약을 쓴다(최대 HP의 4할). */
@@ -314,10 +337,17 @@ export function healWounds(save: SaveData, n: number): string[] {
 /** 오늘 더 걸을 수 있는가: normal 남은 칸, forced 남은 강행군 칸 */
 export function stepsLeft(save: SaveData): { normal: number; forced: number } {
   const s = save.journey.steps;
+  const per = stepsPerDay(save);
   return {
-    normal: Math.max(0, ECONOMY.stepsPerDay - s),
-    forced: Math.max(0, ECONOMY.forcedSteps - Math.max(0, s - ECONOMY.stepsPerDay)),
+    normal: Math.max(0, per - s),
+    // 피란 행렬: 「…끊어지면 못 찾아」 — 강행군 없음
+    forced: refugeesActive(save) ? 0 : Math.max(0, ECONOMY.forcedSteps - Math.max(0, s - per)),
   };
+}
+
+/** 하루에 걸을 수 있는 칸(피란 행렬 동안은 화덕의 걸음) */
+export function stepsPerDay(save: SaveData): number {
+  return refugeesActive(save) ? REFUGEES.steps : ECONOMY.stepsPerDay;
 }
 
 /** 지금 이 마을에서 하루를 넘길 때 내는 자릿값(장터 — 장터 벽 전투 뒤부터, 칼 찬 사람으로 알려진 뒤) */
@@ -353,7 +383,9 @@ export function campFoodCost(save: SaveData): number {
 export function campHealRate(save: SaveData): number {
   const food = save.journey.food;
   const cost = campFoodCost(save);
-  return food >= cost ? ECONOMY.campHeal : food > 0 ? ECONOMY.campHealPartial : 0;
+  // 피란 행렬: 화덕의 온기 — 「사십 년 된 불이야. 굳은 다리쯤이야」
+  const warm = refugeesActive(save);
+  return food >= cost ? (warm ? REFUGEES.campHeal : ECONOMY.campHeal) : food > 0 ? (warm ? REFUGEES.campHealPartial : ECONOMY.campHealPartial) : 0;
 }
 
 /** 야영 안내 글: 「식량 2로 HP +25%」·「식량 1뿐이라 HP +12%」·「식량이 없어 회복 없음」 */
@@ -363,7 +395,9 @@ export function campHint(save: SaveData): string {
   if (!rate) return '식량이 없어 회복 없음';
   const hp = `HP +${Math.round(rate * 100)}%`;
   if (!cost) return convoyActive(save) ? `세 끼 — 수송대 끼니로 ${hp}` : hp;
-  return save.journey.food >= cost ? `식량 ${cost}로 ${hp}` : `식량 ${save.journey.food}뿐이라 ${hp}`;
+  const warm = refugeesActive(save) ? `화덕의 온기 — ` : '';
+  const fat = refugeesActive(save) ? ` · 피로 -${REFUGEES.fatigue}` : '';
+  return save.journey.food >= cost ? `${warm}식량 ${cost}로 ${hp}${fat}` : `${warm}식량 ${save.journey.food}뿐이라 ${hp}${fat}`;
 }
 
 /**
@@ -400,6 +434,12 @@ export function camp(save: SaveData, rng: Rng): Result {
   // 멀리 있는 늑대(고슈)가 새벽에 토끼를 두고 간다.
   const rabbit = isAway(save, 'gosh') ? ECONOMY.wolfRabbit : 0;
   j.food += rabbit;
+  // 닭 금고: 「이자는 달걀이에요. 하루 하나요」
+  const egg = (j.hens ?? 0) > 0 ? HENS.egg : 0;
+  j.food += egg;
+  // 피란 행렬: 화덕의 온기 — 굳은 다리가 풀린다
+  const warm = refugeesActive(save) && cost > 0 && eaten > 0;
+  if (warm) for (const id of Object.keys(save.members)) save.members[id].fatigue = Math.max(0, save.members[id].fatigue - REFUGEES.fatigue);
   const how = !cost
     ? `불 없이 잤다 — 이슬이 선 바깥에만 내렸다(식량이 들지 않았다, HP +${Math.round(heal * 100)}%)`
     : fed
@@ -409,12 +449,14 @@ export function camp(save: SaveData, rng: Rng): Result {
         : '먹지 못하고 잤다 — 몸이 회복되지 않았다';
   const extra = [
     rabbit ? `새벽에 토끼 한 마리가 놓여 있었다 — 목만 깨끗이 물렸다(식량 +${rabbit})` : '',
+    egg ? `닭이 달걀을 낳았다 — 「이자예요」(식량 +${egg})` : '',
+    warm ? `화덕의 온기 — 사십 년 된 불 곁에서 굳은 다리가 풀렸다(피로 -${REFUGEES.fatigue})` : '',
     here.nurse && joinedIds(save).some((id) => save.members[id].wound) ? '쉬는 날 — 오벨이 붕대를 갈았다(상처가 하루 더 아문다)' : '',
     ...healed,
   ].filter((s) => s);
   return {
     ok: true,
-    note: `${how}${mended}. ${j.day}일째, ${weatherName(save)}, 다시 ${ECONOMY.stepsPerDay}칸을 걸을 수 있다.${extra.length ? ` ${extra.join('. ')}.` : ''}`,
+    note: `${how}${mended}. ${j.day}일째, ${weatherName(save)}, 다시 ${stepsPerDay(save)}칸을 걸을 수 있다.${extra.length ? ` ${extra.join('. ')}.` : ''}`,
   };
 }
 
@@ -1268,6 +1310,10 @@ export function refreshForecast(save: SaveData, rng: Rng): void {
       continue;
     }
     j.forecast[id] = patrol && rng() < PURSUIT.share ? PURSUIT.encounter : wild[Math.floor(rng() * wild.length)];
+  }
+  // 피란 행렬: 사람이 많아 짐승은 덜 다가온다
+  if (refugeesActive(save)) {
+    for (const [id, enc] of Object.entries(j.forecast)) if (enc && beastPack(enc) && rng() < REFUGEES.beastCut) j.forecast[id] = null;
   }
 }
 

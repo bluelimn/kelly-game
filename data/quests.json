@@ -125,5 +125,8 @@
   "q_gorge": { "town": "harlm", "name": "골짜기 정찰", "desc": "골짜기 아랫길에 탈영병 정찰대 — 처마의 보리를 재고 있다. 쫓아 주시오. (12장부터 아랫길이 열린다)", "type": "defeat", "node": "gorge_road", "encounter": "q_gorge", "reward": { "barley": 14, "food": 2 } },
   "q_levee_rats": { "town": "depot", "name": "창고 들쥐", "desc": "장터 남쪽 둑 아래 곡물청 헛간에 들쥐 떼. 자루를 쏟기 전에 잡아 주시오.", "type": "defeat", "node": "levee_camp", "encounter": "q_levee_rats", "reward": { "money": 50, "food": 3 } },
   "q_levy": { "town": "depot", "name": "징발 척후", "desc": "곡물청 가도에 징발 척후 — 창고로 가는 수레를 센다. 쫓아 주시오.", "type": "defeat", "node": "grain_road", "encounter": "q_levy", "reward": { "money": 100 } },
-  "q_boars2": { "town": "depot", "name": "밀밭 멧돼지 돌려보내기", "desc": "하렌 쪽 들길 밀밭에 멧돼지 한 쌍. 죽이지 말고 돌려보내 주시오. 죽이면 보수는 절반.", "type": "pacify", "node": "haren_fields", "encounter": "q_boars2", "joined": "gosh", "reward": { "money": 90 } }
+  "q_boars2": { "town": "depot", "name": "밀밭 멧돼지 돌려보내기", "desc": "하렌 쪽 들길 밀밭에 멧돼지 한 쌍. 죽이지 말고 돌려보내 주시오. 죽이면 보수는 절반.", "type": "pacify", "node": "haren_fields", "encounter": "q_boars2", "joined": "gosh", "reward": { "money": 90 } },
+  "q_otters": { "town": "haren_ferry", "name": "그물 찢는 수달", "desc": "하류 둑길 나루 그물 터에 수달 떼. 그물을 찢는다 — 죽이지 말고 돌려보내 주세요. 돈은 없어요. 죽이면 절반.", "type": "pacify", "node": "lower_dike", "encounter": "q_otters", "joined": "gosh", "reward": { "food": 4, "items": { "herb": 2}}},
+  "q_starving": { "town": "haren_ferry", "name": "굶은 사람들", "desc": "하류 갈대 둑 길목을 굶은 사람들이 막고 있습니다. 쓰러뜨려도, 보리를 내밀어 돌려보내도 됩니다 — 길이 비어야 값을 받습니다.", "type": "defeat", "node": "reed_dike", "encounter": "q_starving", "reward": { "money": 120}},
+  "q_markers": { "town": "haren_ferry", "name": "물길 표시 천", "desc": "하류 갈대 둑 말뚝의 물길 표시 천을 왜가리 떼가 쪼아 갑니다. 쫓아 주시면 값을 치르겠습니다.", "type": "defeat", "node": "reed_dike", "encounter": "q_herons", "reward": { "money": 110}}
 }
