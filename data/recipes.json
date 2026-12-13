@@ -1,5 +1,8 @@
 {
-  "r_reagent": { "name": "시약 정제", "desc": "고철을 녹여 시약을 만든다. 바르트의 시약이 채워진다.", "inputs": { "scrap": 2 }, "output": { "reagent": 3 } },
-  "r_potion": { "name": "회복약", "desc": "약초를 달여 회복약을 만든다.", "inputs": { "herb": 2 }, "output": { "potion": 1 } },
-  "r_waterproof": { "name": "방수 먹임", "desc": "약초 진에 쇳가루를 개어 계약서에 바를 방수 먹임을 만든다.", "inputs": { "herb": 1, "scrap": 1 }, "output": { "waterproof": 1 }, "joined": "obel", "station": true }
+  "r_reagent": { "name": "시약 정제", "by": "bart", "desc": "고철을 녹여 시약을 만든다. 바르트의 시약이 채워진다.", "inputs": { "scrap": 1 }, "output": { "reagent": 3 } },
+  "r_potion": { "name": "회복약", "by": "bart", "desc": "약초를 달여 회복약을 만든다.", "inputs": { "herb": 2 }, "output": { "potion": 1 } },
+  "r_waterproof": { "name": "방수 먹임", "by": "bart", "desc": "약초 진에 쇳가루를 개어 계약서에 바를 방수 먹임을 만든다.", "inputs": { "herb": 1, "scrap": 1 }, "output": { "waterproof": 1 }, "joined": "obel", "station": true },
+  "r_band": { "name": "쇠 테 손질", "by": "kelly", "desc": "고철을 두드려 펴서 지팡이의 쇠 테를 다시 감는다.", "inputs": { "scrap": 1 }, "output": { "staffMend": 30 }, "cap": true },
+  "r_grip": { "name": "가죽 감기", "by": "kelly", "desc": "가죽을 잘라 지팡이 손잡이와 갈라진 데를 감는다.", "inputs": { "hide": 1 }, "output": { "staffMend": 15 }, "cap": true },
+  "r_paper": { "name": "종이 뜨기", "by": "yuan", "desc": "빈 계약지의 글 없는 데를 잘라 부적 종이로 뜬다.", "inputs": { "contract": 1 }, "output": { "paper": 3 } }
 }

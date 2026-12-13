@@ -35,7 +35,9 @@ import {
   removeLumps,
   lumpPrice,
   repairStaff,
+  staffRepairInShop,
   staffRepairPrice,
+  craftOutputText,
   rest,
   nightFee,
   sell,
@@ -84,7 +86,7 @@ const FACILITY_NAMES: Record<Facility, string> = {
   inn: '여관',
   board: '의뢰소',
   gamble: '도박장',
-  craft: '조합대(바르트)',
+  craft: '조합대',
   laundry: '빨래터',
   field: '밭일',
   flail: '탈곡 마당',
@@ -588,10 +590,16 @@ export class TownScene extends Phaser.Scene {
     this.layer.add(addButton(this, 200, 60, '팔기', () => ((this.shopTab = 'sell'), this.redraw()), { width: 56, height: 14, size: 'small', highlight: this.shopTab === 'sell' }));
     if (gear.length) this.layer.add(addButton(this, 260, 60, '장비', () => ((this.shopTab = 'gear'), this.redraw()), { width: 56, height: 14, size: 'small', highlight: this.shopTab === 'gear' }));
     if (this.shopTab === 'buy' || (this.shopTab === 'gear' && !gear.length)) {
-      town.shop.filter((id) => itemVisible(this.save, id) && !GAME_DATA.items[id].slot).forEach((id, i) => {
+      const goods = town.shop.filter((id) => itemVisible(this.save, id) && !GAME_DATA.items[id].slot);
+      goods.forEach((id, i) => {
         const def = GAME_DATA.items[id];
         this.row(i, `${def.name} — ${this.have(id)}`, this.price(priceOf(this.save, id, this.townId)), () => this.done(buy(this.save, id, this.townId), `${josa(def.name, '을')} 샀다`), { y0: 80 });
       });
+      // 대장간이 고치지 않는 마을: 상점 뒤 땜장이에게 지팡이를 맡긴다(가득 · 금도 메운다)
+      if (staffRepairInShop(this.townId)) {
+        const staff = resourceOf(this.save, 'kelly', 'staff');
+        this.row(goods.length, `지팡이 수리 맡기기 — 지금 ${staff}/${resourceMax(this.save, 'kelly', 'staff')}${staff === 0 ? ' (금이 갔다)' : ''}`, this.price(staffRepairPrice(this.townId)), () => this.done(repairStaff(this.save, this.townId), '땜장이가 지팡이를 고쳤다 — 금도 메웠다'), { y0: 80 });
+      }
       return;
     }
     // 장비 탭(장터 — 드란 무구 좌판): 대장간처럼 능력치와 맞는 동료를 보여 준다.
@@ -660,7 +668,7 @@ export class TownScene extends Phaser.Scene {
     const town = WORLD.towns[this.townId];
     this.title(this.facilityName('smith'), barleyTown(this.townId) ? `값은 보리 — 가진 보리 ${this.save.journey.barley}되` : '장착: 가방 또는 「동료 · 술법」 → 장비');
     const repairPrice = staffRepairPrice(this.townId);
-    const repair = repairPrice !== null;
+    const repair = !staffRepairInShop(this.townId);
     // 줄이 10개를 넘으면 촘촘히(아래 알림 줄과 겹치지 않게)
     const rows = (town.smith ?? []).length + (repair ? 1 : 0);
     const fit = rows > 10 ? { y0: 61, step: 15 } : {};
@@ -930,14 +938,14 @@ export class TownScene extends Phaser.Scene {
   }
 
   private drawCraft(): void {
-    this.title('조합대 — 바르트', '재료는 채집·전리품으로');
+    this.title('조합대', '마을 조합대에서는 몇 번이든 만든다 — 재료는 채집·전리품으로');
     const recipes = recipesShown(this.save);
     recipes.forEach((id, i) => {
       const r = WORLD.recipes[id];
       const inputs = Object.entries(r.inputs).map(([it, n]) => `${GAME_DATA.items[it].name} ${this.save.journey.items[it] ?? 0}/${n}`).join(', ');
-      const out = Object.entries(r.output).map(([it, n]) => `${GAME_DATA.items[it].name} ${n}`).join(', ');
+      const out = craftOutputText(id);
       const room = craftRoom(this.save, id);
-      this.row(i, `${r.name}: ${inputs} → ${out}`, room.ok ? '만들기' : '자리 없음', () => this.done(craft(this.save, id), `${josa(out, '을')} 만들었다`), { disabled: !room.ok });
+      this.row(i, `${GAME_DATA.characters[r.by].name} · ${r.name}: ${inputs} → ${out}`, room.ok ? '만들기' : room.reason?.includes('가득') ? '가득' : '자리 없음', () => this.done(craft(this.save, id), `${josa(out, '을')} 만들었다`), { disabled: !room.ok });
     });
     if (recipes.includes('r_waterproof')) {
       this.layer.add(addText(this, 116, 66 + recipes.length * 17 + 8, '방수 먹임: 비 오는 날 전투마다 하나씩 저절로 써서 오벨의 계약서가 젖지 않는다.', { size: 'small', color: COLORS.dim }).setWordWrapWidth(352, true));

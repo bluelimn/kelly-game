@@ -5,12 +5,12 @@
 
   "potion": { "name": "회복약", "desc": "전투 도구. 동료 하나의 HP를 최대 HP의 4할 채운다. 받는 쪽의 치유력이 깎인다.", "price": 8, "sell": 4, "kind": "consumable", "battle": { "effect": "heal", "power": 0.4 } },
   "delayPill": { "name": "미룸 환", "desc": "전투 도구. 청구서 하나의 도착을 2라운드 늦춘다. 대신 크기가 1.5배(이자).", "price": 15, "sell": 7, "kind": "consumable", "battle": { "effect": "delay" } },
-  "contract": { "name": "빈 계약지", "desc": "전투 도구(오벨). 무너진 요괴와 계약한다 — 성공하면 그 요괴를 부를 수 있다.", "price": 10, "sell": 5, "kind": "consumable", "battle": { "effect": "capture", "user": "obel" } },
+  "contract": { "name": "빈 계약지", "desc": "전투 도구(오벨). 무너진 요괴와 계약한다 — 성공하면 그 요괴를 부를 수 있다. 유안은 부적 종이로 뜬다(제조). 사람 적이 떨어뜨리기도 한다.", "price": 10, "sell": 5, "kind": "consumable", "battle": { "effect": "capture", "user": "obel" } },
   "waterproof": { "name": "방수 먹임", "desc": "비 오는 날 오벨의 계약서에 바른다. 비 오는 전투마다 하나씩 저절로 쓴다. 바르트가 조합한다.", "price": 0, "sell": 6, "kind": "consumable" },
 
   "herb": { "name": "약초", "desc": "밀밭·늪에서 캔다. 회복약·방수 먹임의 재료.", "price": 0, "sell": 3, "kind": "material" },
-  "scrap": { "name": "고철", "desc": "폐허에서 줍는다. 시약·방수 먹임의 재료.", "price": 0, "sell": 4, "kind": "material" },
-  "hide": { "name": "가죽", "desc": "짐승을 잡으면 나온다. 팔 수 있다.", "price": 0, "sell": 6, "kind": "material" },
+  "scrap": { "name": "고철", "desc": "폐허·쇠틀·사람 적에게서 줍는다. 시약 정제(바르트)·쇠 테 손질(켈리)·방수 먹임의 재료.", "price": 0, "sell": 4, "kind": "material" },
+  "hide": { "name": "가죽", "desc": "짐승을 잡으면 나온다. 켈리의 가죽 감기(지팡이 손질) 재료 — 팔 수도 있다.", "price": 0, "sell": 6, "kind": "material" },
   "fang": { "name": "엄니", "desc": "우두머리를 잡으면 나온다. 비싸게 팔린다.", "price": 0, "sell": 15, "kind": "material" },
   "rustyBlade": { "name": "녹슨 날붙이", "desc": "사람 적이 떨어뜨린 칼날·창끝. 쓸 데는 없고 시장에 판다.", "price": 0, "sell": 4, "kind": "material" },
   "crackedFocus": { "name": "금 간 촉매석", "desc": "탈영 마법사가 지니던 돌. 금이 가서 술법에는 못 쓴다. 시장에 판다.", "price": 0, "sell": 8, "kind": "material" },
@@ -46,6 +46,7 @@
   "boltBundle": { "name": "쇠살 묶음", "desc": "조사대 쇠뇌의 쇠살. 촉이 곱다. 시장에 판다.", "price": 0, "sell": 7, "kind": "material" },
 
   "paper": { "name": "부적 종이", "desc": "유안이 부적을 쓰는 종이. 사면 유안의 부적 종이가 채워진다(최대 10).", "price": 4, "kind": "supply", "supply": { "member": "yuan", "resource": "paper", "amount": 1 } },
+  "staffMend": { "name": "지팡이", "desc": "켈리의 지팡이 내구도(최대 100). 쇠 테 손질 · 가죽 감기로 채운다.", "price": 0, "kind": "supply", "supply": { "member": "kelly", "resource": "staff", "amount": 1 } },
   "dranSpear": { "name": "드란 창", "desc": "공격 +17. 드란 무구간. 계약서에 적힌 만큼만 찌르는 창.", "price": 150, "sell": 75, "kind": "equipment", "slot": "weapon", "stats": { "atk": 17 }, "notFor": ["kelly", "rin", "obel", "nika", "yuan"] },
   "inkBrush": { "name": "산채 서기의 붓", "desc": "술력 +15. 드란 무구간. 산채 서기가 쓰던 굵은 붓 — 유안이 들면 술력 +4 더.", "price": 150, "sell": 75, "kind": "equipment", "slot": "weapon", "stats": { "mag": 15 }, "notFor": ["kelly"], "fits": { "yuan": { "mag": 4 } } },
   "furMantle": { "name": "모피 어깨걸이", "desc": "방어 +10, HP +35. 드란 무구간. 용병들이 산을 넘을 때 두르는 것.", "price": 140, "sell": 70, "kind": "equipment", "slot": "armor", "stats": { "def": 10, "hp": 35 } },

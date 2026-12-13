@@ -115,6 +115,8 @@ export interface JourneyState {
   folk: { got: string[]; refused: Record<string, number>; greeted: string[]; sniffed: string[] };
   /** 야영하거나 여관에서 잔 날 — 그날 모닥불 이야기를 들을 수 있다(설계서 20.8) */
   fireDay: number;
+  /** 지난 걸음 뒤에 가방에서 제조한 동료(한 칸 걸으면 비운다 — 동료마다 한 번) */
+  crafted: string[];
 }
 
 export interface SaveData {
@@ -268,6 +270,7 @@ function newJourney(): JourneyState {
     bestiary: {},
     folk: { got: [], refused: {}, greeted: [], sniffed: [] },
     fireDay: 0,
+    crafted: [],
   };
 }
 
@@ -541,6 +544,7 @@ export function normalize(raw: unknown, data: GameData = GAME_DATA): SaveData {
       sniffed: strings(j.folk?.sniffed),
     },
     fireDay: Math.max(0, Math.floor(num(j.fireDay))),
+    crafted: strings(j.crafted),
   });
   if (!save.journey.joined.includes('kelly')) save.journey.joined.unshift('kelly');
   fillStoryBestiary(save, data);

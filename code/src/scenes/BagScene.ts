@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { GAME_DATA } from '../battle/data';
 import { COLORS } from '../config';
-import { bagRecipes, craft, craftRoom, eatHen, equipGear, formatMoney, HENS, useOutside } from '../game/journey';
+import { bagRecipes, craft, craftedThisStep, craftOutputText, craftRoom, eatHen, equipGear, formatMoney, HENS, useOutside } from '../game/journey';
 import { hpOf, isJoined, itemStatsFor, joinedIds, loadSave, maxHpOf, storeSave, type SaveData } from '../game/progress';
 import { WORLD } from '../game/world';
 import { addButton } from '../ui/button';
@@ -17,12 +17,12 @@ const KIND_NAMES = { consumable: '소모품', material: '재료', supply: '보�
 const STAT_NAMES: Record<string, string> = { hp: 'HP', atk: '공격', def: '방어', mag: '술력', spd: '속도' };
 const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
 
-/** 가방: 가진 물건과 설명. 회복약은 동료에게 먹이고, 장비는 여기서 바로 입힌다. 바르트가 있으면 어디서나 조합한다. */
+/** 가방: 가진 물건과 설명. 회복약은 동료에게 먹이고, 장비는 여기서 바로 입힌다. 길 어디서나 제조한다(한 칸 걸을 때마다 동료마다 한 번). */
 export class BagScene extends Phaser.Scene {
   private back: { scene: string; data?: object } = { scene: 'Map' };
   private save!: SaveData;
   private selected: string | null = null;
-  /** 오른쪽 칸에 「바르트의 조합」을 보이는 중 */
+  /** 오른쪽 칸에 「제조」를 보이는 중 */
   private crafting = false;
   private layer!: Phaser.GameObjects.Container;
   private note = '';
@@ -72,8 +72,8 @@ export class BagScene extends Phaser.Scene {
         }),
       );
     });
-    if (isJoined(this.save, 'bart')) {
-      L.add(addButton(this, 150, 258, '바르트의 조합', () => ((this.crafting = !this.crafting), (this.note = ''), this.redraw()), { width: 92, height: 18, size: 'small', highlight: this.crafting }));
+    if (bagRecipes(this.save).length) {
+      L.add(addButton(this, 150, 258, '제조', () => ((this.crafting = !this.crafting), (this.note = ''), this.redraw()), { width: 92, height: 18, size: 'small', highlight: this.crafting }));
     }
     // 닭 금고(니카의 잔액): 원금을 먹는다 — 이자가 끊긴다
     const hens = this.save.journey.hens ?? 0;
@@ -102,39 +102,49 @@ export class BagScene extends Phaser.Scene {
     this.redraw();
   }
 
-  /** 바르트의 조합(어디서나): 재료 → 시약 · 회복약. 방수 먹임은 마을 조합대에서만. */
+  /** 제조(길 어디서나): 한 칸 걸을 때마다 바르트 · 켈리 · 유안이 한 번씩. 방수 먹임은 마을 조합대에서만. */
   private drawCraft(): void {
     const L = this.layer;
-    L.add(addText(this, 222, 28, '바르트의 조합', { color: COLORS.accent }));
-    L.add(addText(this, 222, 46, '바르트가 쉬는 참에 저울과 작은 솥으로 만든다 — 어디서나. 재료는 채집 · 전리품으로.', { size: 'small', color: COLORS.silver }).setWordWrapWidth(244, true));
+    L.add(addText(this, 222, 28, '제조', { color: COLORS.accent }));
+    L.add(addText(this, 222, 44, '길에서는 한 칸 걸을 때마다 동료마다 한 번 — 마을 조합대에서는 몇 번이든. 재료는 채집 · 전리품으로.', { size: 'tiny', color: COLORS.silver }).setWordWrapWidth(244, true));
     const items = this.save.journey.items;
-    bagRecipes(this.save).forEach((id, i) => {
-      const r = WORLD.recipes[id];
-      const inputs = Object.entries(r.inputs).map(([it, n]) => `${GAME_DATA.items[it].name} ${items[it] ?? 0}/${n}`).join(', ');
-      const out = Object.entries(r.output).map(([it, n]) => `${GAME_DATA.items[it].name} ${n}`).join(', ');
-      const room = craftRoom(this.save, id);
-      const short = Object.entries(r.inputs).some(([it, n]) => (items[it] ?? 0) < n);
-      L.add(addText(this, 222, 84 + i * 40, `${r.name} — ${r.desc}`, { size: 'tiny', color: COLORS.dim }).setWordWrapWidth(244, true));
-      L.add(
-        addButton(this, 343, 104 + i * 40, `${inputs} → ${out}`, () => this.doCraft(id, out), {
-          width: 248,
-          height: 16,
-          size: 'small',
-          align: 'left',
-          right: room.ok ? '만들기' : '자리 없음',
-          disabled: !room.ok || short,
-          onDisabledTap: () => this.doCraft(id, out),
-        }),
-      );
-    });
-    const station = Object.values(WORLD.recipes).filter((r) => r.station && (!r.joined || isJoined(this.save, r.joined)));
-    if (station.length) L.add(addText(this, 222, 204, `${station.map((r) => r.name).join(' · ')}: 마을 조합대(약품 솥)에서만 만든다`, { size: 'tiny', color: COLORS.dim }).setWordWrapWidth(244, true));
+    const recipes = bagRecipes(this.save);
+    const crafters = [...new Set(recipes.map((id) => WORLD.recipes[id].by))];
+    let y = 66;
+    for (const by of crafters) {
+      const done = craftedThisStep(this.save, by);
+      const name = GAME_DATA.characters[by].name;
+      L.add(addText(this, 222, y, done ? `${name} — 이번 걸음에 만들었다(한 칸 걸으면 다시)` : `${name} — 이번 걸음에 한 번 만들 수 있다`, { size: 'small', color: done ? COLORS.dim : COLORS.accent }));
+      y += 14;
+      for (const id of recipes.filter((r) => WORLD.recipes[r].by === by)) {
+        const r = WORLD.recipes[id];
+        const inputs = Object.entries(r.inputs).map(([it, n]) => `${GAME_DATA.items[it].name} ${items[it] ?? 0}/${n}`).join(', ');
+        const out = craftOutputText(id);
+        const room = craftRoom(this.save, id);
+        const short = Object.entries(r.inputs).some(([it, n]) => (items[it] ?? 0) < n);
+        L.add(
+          addButton(this, 343, y + 8, `${r.name}: ${inputs} → ${out}`, () => this.doCraft(id, out), {
+            width: 248,
+            height: 16,
+            size: 'small',
+            align: 'left',
+            right: done ? '했음' : room.ok ? '만들기' : room.reason?.includes('가득') ? '가득' : '자리 없음',
+            disabled: done || !room.ok || short,
+            onDisabledTap: () => this.doCraft(id, out),
+          }),
+        );
+        y += 19;
+      }
+      y += 3;
+    }
+    const station = Object.values(WORLD.recipes).filter((r) => r.station && isJoined(this.save, r.by) && (!r.joined || isJoined(this.save, r.joined)));
+    if (station.length) L.add(addText(this, 222, y + 2, `${station.map((r) => r.name).join(' · ')}: 마을 조합대(약품 솥)에서만 만든다`, { size: 'tiny', color: COLORS.dim }).setWordWrapWidth(244, true));
   }
 
   private doCraft(id: string, out: string): void {
     const r = craft(this.save, id, { bag: true });
     if (r.ok) storeSave(this.save);
-    this.note = r.ok ? `바르트가 ${josa(out, '을')} 만들었다` : (r.reason ?? '');
+    this.note = r.ok ? `${GAME_DATA.characters[WORLD.recipes[id].by].name}: ${josa(out, '을')} 만들었다` : (r.reason ?? '');
     this.redraw();
   }
 
@@ -150,7 +160,7 @@ export class BagScene extends Phaser.Scene {
       return;
     }
     if (def.battle?.effect !== 'heal') {
-      const where = def.battle ? '전투의 「도구」에서 쓴다' : def.kind === 'material' ? '바르트의 조합(아래 단추) · 의뢰 납품에 쓰거나 시장에 판다' : '';
+      const where = def.battle ? '전투의 「도구」에서 쓴다' : def.kind === 'material' ? '제조(아래 단추) · 의뢰 납품에 쓰거나 시장에 판다' : '';
       if (where) L.add(addText(this, 222, 90, where, { size: 'small', color: COLORS.dim }));
       return;
     }

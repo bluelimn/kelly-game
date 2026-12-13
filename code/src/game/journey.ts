@@ -69,9 +69,8 @@ export const ECONOMY = {
   /** 야영: 최대 HP의 이만큼 오른다. 식량이 모자라 있는 만큼만 먹으면 campHealPartial, 하나도 못 먹으면 회복 없음. */
   campHeal: 0.25,
   campHealPartial: 0.12,
-  /** 야영 손질(바르트가 있을 때): 시약·켈리 지팡이 */
-  campReagent: 2,
-  campStaff: 15,
+  /** 대장간이 없는(고치지 않는) 마을은 상점에서 땜장이에게 지팡이를 맡긴다 — 가득 고치는 값 */
+  staffRepairShop: 30,
   /** 멀리 있는 늑대(고슈)가 야영한 새벽에 두고 가는 토끼(식량) */
   wolfRabbit: 1,
   /** 전멸하고 깨어나면 식량이 적어도 이만큼은 있다(구해 준 사람이 나눠 준다) */
@@ -188,7 +187,7 @@ function supply(save: SaveData, itemId: string, n: number): number {
     return 0;
   }
   const member = s.member!;
-  const max = GAME_DATA.characters[member].resources[s.resource] ?? 0;
+  const max = resourceMax(save, member, s.resource);
   const cur = resourceOf(save, member, s.resource);
   const next = Math.min(max, cur + n * s.amount);
   save.members[member].resources[s.resource] = next;
@@ -425,8 +424,6 @@ export function camp(save: SaveData, rng: Rng): Result {
   }
   const where = here.type === 'town' ? '성 밖 노숙' : '야영';
   log(save, fed ? `${where} — 식량 ${cost}` : eaten ? `${where} — 식량 ${eaten}(모자람)` : `${where} — 굶은 채`);
-  // 바르트가 있으면 불가에서 시약을 정제하고 켈리 지팡이의 쇠 테를 손질한다(마을이 먼 초반에 술법이 바닥나지 않게).
-  const mended = isJoined(save, 'bart') ? campMend(save) : '';
   const healed = newDay(save, rng);
   j.fireDay = j.day;
   // 비탈 쉼터: 쉬는 날 — 오벨의 간병으로 상처가 하루 더 아문다.
@@ -456,42 +453,30 @@ export function camp(save: SaveData, rng: Rng): Result {
   ].filter((s) => s);
   return {
     ok: true,
-    note: `${how}${mended}. ${j.day}일째, ${weatherName(save)}, 다시 ${stepsPerDay(save)}칸을 걸을 수 있다.${extra.length ? ` ${extra.join('. ')}.` : ''}`,
+    note: `${how}. ${j.day}일째, ${weatherName(save)}, 다시 ${stepsPerDay(save)}칸을 걸을 수 있다.${extra.length ? ` ${extra.join('. ')}.` : ''}`,
   };
-}
-
-/** 야영 손질: 바르트의 시약 +2, 켈리 지팡이 +15(가득이면 그대로). 채운 것을 글로 돌려준다. */
-function campMend(save: SaveData): string {
-  const got: string[] = [];
-  const fill = (id: string, resource: string, amount: number, label: string) => {
-    if (!isJoined(save, id) || isAway(save, id)) return;
-    const max = resourceMax(save, id, resource);
-    const now = resourceOf(save, id, resource);
-    const next = Math.min(max, now + amount);
-    if (next <= now) return;
-    save.members[id].resources[resource] = next;
-    got.push(`${label} +${next - now}`);
-  };
-  fill('bart', 'reagent', ECONOMY.campReagent, '시약');
-  fill('kelly', 'staff', ECONOMY.campStaff, '지팡이');
-  return got.length ? ` · 바르트가 불가에서 손질했다(${got.join(', ')})` : '';
 }
 
 export function weatherName(save: SaveData): string {
   return save.journey.weather === 'rain' ? '비' : '맑음';
 }
 
-/** 이 마을에서 지팡이를 고치는 값. 고치지 않는 곳(쇠를 다루지 않는 숲 공방)이면 null. */
-export function staffRepairPrice(townId: string): number | null {
+/** 이 마을에서 지팡이를 가득 고치는 값. 대장간이 고치면 대장간 값, 아니면(대장간이 없거나 쇠를 다루지 않는 숲 공방) 상점의 땜장이 값. */
+export function staffRepairPrice(townId: string): number {
   const town = WORLD.towns[townId];
-  if (!town?.facilities.includes('smith') || town.smithRepair === false) return null;
-  return town.repairPrice ?? ECONOMY.staffRepair;
+  return town.repairPrice ?? (staffRepairInShop(townId) ? ECONOMY.staffRepairShop : ECONOMY.staffRepair);
 }
 
-/** 대장간: 지팡이 수리(내구도 전부, 금도 메운다). */
+/** 이 마을은 지팡이를 상점(땜장이)에서 맡기는가 — 대장간이 없거나 고치지 않는 마을 */
+export function staffRepairInShop(townId: string): boolean {
+  const town = WORLD.towns[townId];
+  return !town?.facilities.includes('smith') || town.smithRepair === false;
+}
+
+/** 대장간(또는 상점의 땜장이): 지팡이 수리(내구도 전부, 금도 메운다). */
 export function repairStaff(save: SaveData, townId: string): Result {
+  if (!WORLD.towns[townId]) return fail('마을에서만 고친다');
   const price = staffRepairPrice(townId);
-  if (price === null) return fail('이곳에서는 지팡이를 고치지 않는다');
   const max = resourceMax(save, 'kelly', 'staff');
   if (resourceOf(save, 'kelly', 'staff') >= max) return fail('지팡이는 멀쩡하다');
   const r = payIn(save, townId, price, '지팡이 수리');
@@ -516,29 +501,62 @@ export function removeLumps(save: SaveData, townId?: string): Result {
   return { ok: true, note: `혹 ${lumps}개를 뗐다 — 남은 질량이 시약 ${lumps - lost}로 돌아왔다.` };
 }
 
-/** 조합 결과가 동료의 자원(시약 등)으로 바로 들어가는 것이면, 다 들어갈 자리가 있어야 한다(넘쳐서 버려지지 않게). */
+/**
+ * 제조 결과가 동료의 자원(시약 등)으로 바로 들어가는 것이면, 다 들어갈 자리가 있어야 한다(넘쳐서 버려지지 않게).
+ * 가득까지만 채우는 것(cap — 지팡이 손질)은 가득이 아니기만 하면 된다.
+ */
 export function craftRoom(save: SaveData, recipeId: string): Result {
-  for (const [id, n] of Object.entries(WORLD.recipes[recipeId].output)) {
+  const recipe = WORLD.recipes[recipeId];
+  for (const [id, n] of Object.entries(recipe.output)) {
     const s = GAME_DATA.items[id]?.supply;
     if (!s?.member) continue;
-    const max = GAME_DATA.characters[s.member].resources[s.resource] ?? 0;
+    const max = resourceMax(save, s.member, s.resource);
     const cur = resourceOf(save, s.member, s.resource);
     const gain = n * s.amount;
+    const who = GAME_DATA.characters[s.member].name;
+    const name = GAME_DATA.items[id].name;
+    if (recipe.cap) {
+      if (cur >= max) return fail(`${who}의 ${josa(name, '은')} 가득이다(${cur}/${max})`);
+      continue;
+    }
     if (cur + gain > max) {
-      const who = GAME_DATA.characters[s.member].name;
-      const name = GAME_DATA.items[id].name;
       return fail(`${who}의 ${name} 자리가 모자라다 — 지금 ${cur}/${max}, ${gain}개가 다 들어가려면 ${max - gain} 이하일 때 만든다`);
     }
   }
   return OK;
 }
 
-/** 바르트의 조합대. */
+/** 이 동료가 지금 제조할 수 있는 자리에 있는가(합류했고 멀리 있지 않다) */
+function crafterHere(save: SaveData, id: string): boolean {
+  return isJoined(save, id) && !isAway(save, id);
+}
+
+/** 「시약 +3」 · 「지팡이 내구도 +30」 · 「회복약 1」 — 동료의 자원으로 바로 들어가는 것은 +로 */
+export function craftOutputText(recipeId: string): string {
+  return Object.entries(WORLD.recipes[recipeId].output)
+    .map(([it, n]) => {
+      const def = GAME_DATA.items[it];
+      return def.supply?.member ? `${def.name} +${n * def.supply.amount}` : `${def.name} ${n}`;
+    })
+    .join(', ');
+}
+
+/** 가방의 제조에서 이 동료가 지난 걸음 뒤에 이미 만들었는가(한 칸 걸으면 다시 만든다) */
+export function craftedThisStep(save: SaveData, id: string): boolean {
+  return save.journey.crafted.includes(id);
+}
+
+/**
+ * 제조. 가방(bag — 길 어디서나)에서는 한 칸 걸을 때마다 동료마다 한 번(바르트 · 켈리 · 유안), 마을 조합대에서는 몇 번이든 만든다.
+ * 방수 먹임처럼 조합대에서만 만드는 것(station)은 가방에서 못 만든다.
+ */
 export function craft(save: SaveData, recipeId: string, opts: { bag?: boolean } = {}): Result {
   const recipe = WORLD.recipes[recipeId];
-  if (!recipesShown(save).includes(recipeId)) return fail('아직 모르는 조합법이다');
-  if (opts.bag && !isJoined(save, 'bart')) return fail('바르트가 있어야 조합한다');
+  if (!recipesShown(save).includes(recipeId)) return fail('아직 모르는 제조법이다');
+  const who = GAME_DATA.characters[recipe.by].name;
+  if (!crafterHere(save, recipe.by)) return fail(`${josa(who, '이')} 있어야 만든다`);
   if (opts.bag && recipe.station) return fail(`${josa(recipe.name, '은')} 마을 조합대(약품 솥)에서만 만든다`);
+  if (opts.bag && craftedThisStep(save, recipe.by)) return fail(`${josa(who, '은')} 이번 걸음에 만들었다 — 한 칸 걸으면 다시`);
   for (const [id, n] of Object.entries(recipe.inputs)) {
     if ((save.journey.items[id] ?? 0) < n) return fail(`${josa(GAME_DATA.items[id].name, '이')} ${n}개 필요하다`);
   }
@@ -546,7 +564,8 @@ export function craft(save: SaveData, recipeId: string, opts: { bag?: boolean } 
   if (!room.ok) return room;
   for (const [id, n] of Object.entries(recipe.inputs)) save.journey.items[id] -= n;
   addItems(save, recipe.output);
-  log(save, `조합: ${recipe.name}`);
+  if (opts.bag) save.journey.crafted.push(recipe.by);
+  log(save, `제조: ${recipe.name}(${who})`);
   return OK;
 }
 
@@ -1084,17 +1103,16 @@ export function itemVisible(save: SaveData, itemId: string): boolean {
   return !owner || isJoined(save, owner);
 }
 
-/** 조합대에 보이는 조합법 */
+/** 제조법 목록(조합대): 만드는 동료가 합류했고, 함께 있어야 할 동료(joined)도 합류했을 때 */
 export function recipesShown(save: SaveData): string[] {
   return Object.entries(WORLD.recipes)
-    .filter(([, r]) => !r.joined || isJoined(save, r.joined))
+    .filter(([, r]) => isJoined(save, r.by) && (!r.joined || isJoined(save, r.joined)))
     .map(([id]) => id);
 }
 
-/** 가방의 「바르트의 조합」 — 어디서나(바르트가 있을 때). 조합대에서만 만드는 것(station)은 빠진다. */
+/** 가방의 「제조」 — 길 어디서나(만드는 동료가 함께 있을 때). 조합대에서만 만드는 것(station)은 빠진다. */
 export function bagRecipes(save: SaveData): string[] {
-  if (!isJoined(save, 'bart')) return [];
-  return recipesShown(save).filter((id) => !WORLD.recipes[id].station);
+  return recipesShown(save).filter((id) => !WORLD.recipes[id].station && crafterHere(save, WORLD.recipes[id].by));
 }
 
 export function acceptQuest(save: SaveData, id: string): Result {
@@ -1398,6 +1416,8 @@ export function moveTo(
   }
   if (!local) {
     j.steps += 1;
+    // 한 칸 걸었다 — 동료마다 다시 한 번 제조할 수 있다
+    j.crafted = [];
     // 호송 의뢰(세 끼): 수송대가 끼니를 댄다
     if (convoyActive(save)) {
       /* 식량이 들지 않는다 */
@@ -1617,6 +1637,9 @@ export function townOfNode(nodeId: string): string | undefined {
   return n.links.map((id) => WORLD.map.nodes[id]?.town).find((t): t is string => !!t);
 }
 
+/** 쓰러뜨려 물건을 남기는 적인가 — 늪에 빠진 징발대는 장비를 버리고 물러난다(쓰러뜨린 것과 같다). 회유 · 도주 · 계약한 적은 남기지 않는다. */
+const leftBehind = (e: BattleSummary['enemies'][number]) => e.away === 'sunk' || (!e.away && e.ko);
+
 /**
  * 쓰러뜨린 적이 남긴 것(회유·도주·계약한 적은 남기지 않는다): 고기(식량)와 물건. 전투로는 돈을 주지 않는다 —
  * 사람·쇠틀 적이 남긴 물건(녹슨 날붙이·톱니 등)은 시장에 판다(2026-11-28, 후반에 돈이 남아돌지 않게). money 는 늘 0.
@@ -1624,14 +1647,60 @@ export function townOfNode(nodeId: string): string | undefined {
 export function battleLoot(s: BattleSummary): BattleReport['loot'] {
   const loot = { money: 0, food: 0, items: {} as Record<string, number> };
   for (const e of s.enemies) {
-    // 늪에 빠진 징발대는 장비를 버리고 물러난다(쓰러뜨린 것과 같이 남긴다).
-    if (!(e.away === 'sunk' || (!e.away && e.ko))) continue;
+    if (!leftBehind(e)) continue;
     const l = GAME_DATA.enemies[e.defId]?.loot;
     if (!l) continue;
     loot.food += l.food ?? 0;
     for (const [id, n] of Object.entries(l.items ?? {})) loot.items[id] = (loot.items[id] ?? 0) + n;
   }
   return loot;
+}
+
+/**
+ * 전리품 확률(쓰러뜨린 사람 적): 무장은 고철이, 술사는 빈 계약지가 잘 나온다. 사람 우두머리는 둘 다 하나씩 꼭 남긴다.
+ * 고철은 시약 정제(바르트) · 쇠 테 손질(켈리), 빈 계약지는 종이 뜨기(유안) · 계약(오벨)에 쓴다.
+ */
+export const DROPS: Record<string, { scrap: number; contract: number }> = {
+  armed: { scrap: 0.5, contract: 0.2 },
+  caster: { scrap: 0.15, contract: 0.4 },
+};
+
+/** 전멸하고 깨어나면 술법 자원이 적어도 이만큼은 있다(구해 준 사람이 손봐 준다 — 바닥난 채 다시 지는 악순환을 막는다) */
+export const RESCUE = { staff: 30, reagent: 3, paper: 3 } as const;
+
+/** 전멸 뒤: 모자란 자원을 RESCUE 까지 채우고 채운 것을 글로 돌려준다(없으면 빈 글) */
+function rescueKit(save: SaveData): string {
+  const got: string[] = [];
+  const floor = (id: string, resource: keyof typeof RESCUE, label: string) => {
+    if (!isJoined(save, id)) return;
+    const now = resourceOf(save, id, resource);
+    if (now >= RESCUE[resource]) return;
+    save.members[id].resources[resource] = RESCUE[resource];
+    got.push(`${label} +${RESCUE[resource] - now}`);
+  };
+  floor('kelly', 'staff', '지팡이');
+  floor('bart', 'reagent', '시약');
+  floor('yuan', 'paper', '부적 종이');
+  return got.join(', ');
+}
+
+/** 확률로 남긴 것(고철 · 빈 계약지). 빈 계약지는 오벨이나 유안이 있을 때만 줍는다(쓸 사람이 없으면 줍지 않는다). */
+export function battleDrops(save: SaveData, s: BattleSummary, rng: Rng): Record<string, number> {
+  const got: Record<string, number> = {};
+  const papers = isJoined(save, 'obel') || isJoined(save, 'yuan');
+  for (const e of s.enemies) {
+    if (!leftBehind(e)) continue;
+    const def = GAME_DATA.enemies[e.defId];
+    const odds = def && DROPS[def.kind];
+    if (!odds) continue;
+    // 사람 우두머리(이끄는 자 · 보스 · 휘장을 단 자)는 고철 · 빈 계약지를 꼭 남긴다
+    const sure = !!(def.leader || def.boss || def.loot?.items?.brassBadge);
+    for (const id of ['scrap', 'contract'] as const) {
+      if (id === 'contract' && !papers) continue;
+      if (sure || rng() < odds[id]) got[id] = (got[id] ?? 0) + 1;
+    }
+  }
+  return got;
 }
 
 /**
@@ -1757,6 +1826,9 @@ export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext
       report.notes.push(`구해 준 사람이 먹을 것을 나눠 주었다 — 식량 ${ECONOMY.wipeFood - j.food}`);
       j.food = ECONOMY.wipeFood;
     }
+    // 술법이 바닥난 채 다시 지는 악순환도 막는다(야영은 지팡이 · 시약을 채우지 않는다): 깨어나면 조금은 손봐 두었다.
+    const kit = rescueKit(save);
+    if (kit) report.notes.push(`구해 준 사람이 손봐 주었다 — ${kit}`);
     return report;
   }
   if (s.outcome === 'failed') {
@@ -1775,6 +1847,7 @@ export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext
   }
 
   const loot = routed ? { money: 0, food: 0, items: {} } : battleLoot(s);
+  if (!routed) for (const [id, n] of Object.entries(battleDrops(save, s, rng))) loot.items[id] = (loot.items[id] ?? 0) + n;
   report.loot = loot;
   if (loot.money) earn(save, loot.money, `${enc.name} 전리품`);
   j.food += loot.food;

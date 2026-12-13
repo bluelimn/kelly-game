@@ -39,7 +39,7 @@ export interface TownDef {
   smith?: string[];
   /** 대장간 대신 쓰는 이름(실베인 「숲 공방」) */
   smithName?: string;
-  /** false 면 지팡이를 고치지 않는다(쇠를 다루지 않는 곳) */
+  /** false 면 대장간이 지팡이를 고치지 않는다(쇠를 다루지 않는 곳) — 상점의 땜장이가 대신 고친다 */
   smithRepair?: boolean;
   /** 이 마을의 지팡이 수리 값(없으면 ECONOMY.staffRepair). 소아레는 늪이라 쇠가 비싸다. */
   repairPrice?: number;
@@ -240,10 +240,14 @@ export interface RecipeDef {
   desc: string;
   inputs: Record<string, number>;
   output: Record<string, number>;
-  /** 이 동료가 합류해 있어야 조합대에 보인다 */
+  /** 만드는 동료(바르트 · 켈리 · 유안) — 길에서는 한 칸 걸을 때마다 동료마다 한 번 만든다 */
+  by: string;
+  /** 이 동료도 합류해 있어야 조합대에 보인다(방수 먹임 — 오벨의 계약서) */
   joined?: string;
-  /** 마을 조합대(약품 솥)에서만 만든다 — 가방의 「바르트의 조합」에는 나오지 않는다(방수 먹임) */
+  /** 마을 조합대(약품 솥)에서만 만든다 — 가방의 「제조」에는 나오지 않는다(방수 먹임) */
   station?: boolean;
+  /** 동료의 자원을 가득까지만 채운다(넘치는 만큼은 버린다 — 지팡이 손질). 없으면 다 들어갈 자리가 있을 때만 만든다 */
+  cap?: boolean;
 }
 
 /** 장 하나. 번호 = 목록의 자리(0 = 프롤로그). novel 은 원작의 어디에 해당하는지 적어 두는 메모(화면에는 안 나온다). */

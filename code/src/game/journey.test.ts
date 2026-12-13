@@ -35,7 +35,9 @@ import {
   sell,
   SHARE_TASK,
   shareTasks,
+  staffRepairInShop,
   staffRepairPrice,
+  battleDrops,
   stepsLeft,
   storyTravel,
   turnIn,
@@ -193,7 +195,7 @@ describe('돈과 상점', () => {
     save.members.bart.resources.reagent = 7;
     expect(craft(save, 'r_reagent').ok).toBe(true);
     expect(resourceOf(save, 'bart', 'reagent')).toBe(10);
-    expect(save.journey.items.scrap).toBe(2);
+    expect(save.journey.items.scrap).toBe(3);
   });
 
   it('여관은 전원 회복·피로·침식 0, 야영은 식량 2로 HP +25%. 의원에서 혹을 떼면 시약으로 돌아온다', () => {
@@ -237,22 +239,70 @@ describe('돈과 상점', () => {
     expect(none).toEqual([]);
   });
 
-  it('바르트가 있으면 가방에서 어디서나 조합한다(시약 정제 · 회복약). 방수 먹임은 마을 조합대에서만', () => {
+  it('가방의 제조: 길에서는 한 칸 걸을 때마다 동료마다 한 번(바르트 · 켈리 · 유안). 마을 조합대에서는 몇 번이든, 방수 먹임은 조합대에서만', () => {
     const save = newVeteranSave();
     save.journey.node = 'wheat';
-    save.journey.items.scrap = 2;
-    save.journey.items.herb = 1;
+    save.journey.items.scrap = 4;
+    save.journey.items.hide = 1;
+    save.journey.items.herb = 3;
     save.members.bart.resources.reagent = 0;
-    expect(bagRecipes(save)).toEqual(['r_reagent', 'r_potion']);
+    expect(bagRecipes(save)).toEqual(['r_reagent', 'r_potion', 'r_band', 'r_grip']);
     expect(craft(save, 'r_reagent', { bag: true }).ok).toBe(true);
-    expect([resourceOf(save, 'bart', 'reagent'), save.journey.items.scrap]).toEqual([3, 0]);
+    expect([resourceOf(save, 'bart', 'reagent'), save.journey.items.scrap]).toEqual([3, 3]);
+    // 바르트는 이번 걸음에 이미 만들었다 — 회복약은 한 칸 걸은 뒤에
+    expect(craft(save, 'r_potion', { bag: true })).toMatchObject({ ok: false, reason: expect.stringContaining('이번 걸음') });
+    // 켈리는 따로 한 번: 쇠 테 손질 +30 — 지팡이는 가득까지만 채운다
+    save.members.kelly.resources.staff = 80;
+    expect(craft(save, 'r_band', { bag: true }).ok).toBe(true);
+    expect(resourceOf(save, 'kelly', 'staff')).toBe(100);
+    expect(craft(save, 'r_grip', { bag: true }).ok).toBe(false);
+    expect(moveTo(save, neighbors(save)[0], fixed(0.99)).ok).toBe(true);
+    expect(craft(save, 'r_potion', { bag: true }).ok).toBe(true);
+    save.members.kelly.resources.staff = 0;
+    expect(craft(save, 'r_grip', { bag: true }).ok).toBe(true);
+    expect(resourceOf(save, 'kelly', 'staff')).toBe(15);
+    // 금 간 쇠 테(지팡이 최대 70): 손질도 70까지
+    save.journey.unlocks.push('ringCracked');
+    save.members.kelly.resources.staff = 60;
+    expect(craft(save, 'r_band').ok).toBe(true);
+    expect(resourceOf(save, 'kelly', 'staff')).toBe(70);
+    expect(craft(save, 'r_band').ok).toBe(false);
+    save.journey.items.scrap += 1;
+    // 마을 조합대에서는 몇 번이든
+    save.members.bart.resources.reagent = 0;
+    expect(craft(save, 'r_reagent').ok).toBe(true);
+    expect(craft(save, 'r_reagent').ok).toBe(true);
+    expect([resourceOf(save, 'bart', 'reagent'), save.journey.items.scrap]).toEqual([6, 0]);
     save.journey.items.scrap = 1;
     expect(craft(save, 'r_waterproof', { bag: true }).ok).toBe(false);
     expect(craft(save, 'r_waterproof').ok).toBe(true);
+    // 유안: 빈 계약지 하나로 부적 종이 셋
+    save.journey.joined.push('yuan');
+    save.journey.items.contract = 1;
+    save.members.yuan.resources.paper = 2;
+    expect(bagRecipes(save)).toContain('r_paper');
+    expect(craft(save, 'r_paper', { bag: true }).ok).toBe(true);
+    expect([resourceOf(save, 'yuan', 'paper'), save.journey.items.contract]).toEqual([5, 0]);
+    // 바르트를 만나기 전: 켈리 혼자서도 지팡이는 손질한다
     const alone = newSave();
+    expect(bagRecipes(alone)).toEqual(['r_band', 'r_grip']);
     alone.journey.items.scrap = 2;
-    expect(bagRecipes(alone)).toEqual([]);
     expect(craft(alone, 'r_reagent', { bag: true }).ok).toBe(false);
+  });
+
+  it('사람 적은 확률로 고철 · 빈 계약지를 남기고(사람 우두머리는 꼭), 짐승은 남기지 않는다. 빈 계약지는 오벨이나 유안이 있을 때만', () => {
+    const save = newVeteranSave();
+    const foes = (defId: string, n = 1) => Array.from({ length: n }, () => ({ defId, level: 10, away: null, ko: true }));
+    expect(battleDrops(save, summary(save, { enemies: foes('levy_soldier', 2) }), fixed(0))).toEqual({ scrap: 2, contract: 2 });
+    expect(battleDrops(save, summary(save, { enemies: foes('levy_soldier', 2) }), fixed(0.99))).toEqual({});
+    expect(battleDrops(save, summary(save, { enemies: foes('deserter_chief') }), fixed(0.99))).toEqual({ scrap: 1, contract: 1 });
+    expect(battleDrops(save, summary(save, { enemies: foes('wild_dog', 3) }), fixed(0))).toEqual({});
+    const fled = [{ defId: 'levy_soldier', level: 10, away: 'fled' as const, ko: false }];
+    expect(battleDrops(save, summary(save, { enemies: fled }), fixed(0))).toEqual({});
+    const alone = newSave();
+    expect(battleDrops(alone, summary(alone, { enemies: foes('levy_soldier') }), fixed(0))).toEqual({ scrap: 1 });
+    const report = applyBattle(save, summary(save, { encounter: 'w_levy', enemies: foes('levy_soldier') }), { mode: 'journey' }, fixed(0));
+    expect(report.loot.items).toMatchObject({ scrap: 1, contract: 1 });
   });
 
   it('식량이 모자라면 있는 만큼만 먹고 HP +12%·침식 -12, 하나도 없으면 야영해도 HP·침식이 그대로다(하루는 지난다)', () => {
@@ -439,33 +489,34 @@ describe('지도와 의뢰', () => {
     expect(recipesShown(save)).toContain('r_waterproof');
   });
 
-  it('지팡이 수리: 타르실·로엔 대장간 20돈, 소아레 공방 30돈. 실베인 숲 공방은 쇠를 다루지 않아 못 고친다', () => {
-    expect(['tarsil', 'roen', 'soare', 'sylvain'].map(staffRepairPrice)).toEqual([20, 20, 30, null]);
+  it('지팡이 수리(가득): 타르실·로엔 대장간 20돈, 소아레 공방 30돈. 대장간이 고치지 않는 마을(실베인 숲 공방 · 윗늪 등)은 상점의 땜장이 30돈 — 어느 마을에서든 고친다', () => {
+    expect(['tarsil', 'roen', 'soare', 'sylvain', 'upper'].map(staffRepairPrice)).toEqual([20, 20, 30, 30, 30]);
+    expect(Object.keys(WORLD.towns).filter(staffRepairInShop)).toEqual(['sylvain', 'upper', 'roen_edge', 'market', 'haren_ferry']);
     const save = newVeteranSave();
     save.journey.money = 100;
     save.members.kelly.resources.staff = 0;
-    expect(repairStaff(save, 'sylvain').ok).toBe(false);
-    expect(repairStaff(save, 'soare').ok).toBe(true);
+    expect(repairStaff(save, 'sylvain').ok).toBe(true);
     expect(save.journey.money).toBe(70);
     expect(resourceOf(save, 'kelly', 'staff')).toBe(100);
   });
 
-  it('바르트가 있으면 야영 때 시약 +2·켈리 지팡이 +15를 손질한다(가득이면 그대로). 바르트를 만나기 전에는 없고, 켈리 혼자면 식량 1로 잔다', () => {
+  it('어느 마을에서든 돈으로 채운다 — 상점마다 시약 · 부적 종이를 판다', () => {
+    for (const [id, t] of Object.entries(WORLD.towns)) expect(t.shop, id).toEqual(expect.arrayContaining(['reagent', 'paper']));
+  });
+
+  it('야영은 시약 · 지팡이를 채우지 않는다(제조로 채운다). 켈리 혼자면 식량 1로 잔다', () => {
     const save = newVeteranSave();
     save.journey.node = 'wheat';
     save.members.bart.resources.reagent = 3;
     save.members.kelly.resources.staff = 40;
-    const r = camp(save, fixed(0.9));
-    expect(r.note).toContain('손질');
-    expect(resourceOf(save, 'bart', 'reagent')).toBe(5);
-    expect(resourceOf(save, 'kelly', 'staff')).toBe(55);
+    camp(save, fixed(0.9));
+    expect(resourceOf(save, 'bart', 'reagent')).toBe(3);
+    expect(resourceOf(save, 'kelly', 'staff')).toBe(40);
 
     const alone = newSave();
     alone.journey.node = 'old_well';
     alone.journey.food = 3;
-    alone.members.kelly.resources.staff = 40;
     camp(alone, fixed(0.9));
-    expect(resourceOf(alone, 'kelly', 'staff')).toBe(40);
     // 켈리 혼자면 야영에 식량 1(한 사람 몫), 일행이면 2
     expect(alone.journey.food).toBe(2);
     expect(campFoodCost(save)).toBe(2);
@@ -510,10 +561,12 @@ describe('전투 정산(여정)', () => {
       save,
       summary(save, { encounter: 'm1_bandits', enemies: [{ defId: 'ruin_bandit', level: 5, away: null, ko: true }, { defId: 'bandit_boss', level: 6, away: null, ko: true }] }),
       { mode: 'journey' },
+      fixed(0.99),
     );
     expect(report.loot.money).toBe(0);
     expect(save.journey.money).toBe(money);
-    expect(report.loot.items).toEqual({ rustyBlade: 1, brassBadge: 1 });
+    // 사람 우두머리(도적 두목)는 고철 · 빈 계약지를 꼭 남긴다
+    expect(report.loot.items).toEqual({ rustyBlade: 1, brassBadge: 1, scrap: 1, contract: 1 });
     expect(Object.values(GAME_DATA.enemies).every((e) => !(e.loot && 'money' in e.loot))).toBe(true);
   });
 

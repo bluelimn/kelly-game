@@ -15,6 +15,7 @@ import {
   buy,
   camp,
   canPay,
+  craft,
   equipGear,
   flail,
   flailCheck,
@@ -239,21 +240,40 @@ function nearestForage(save: SaveData): string | undefined {
   }
   return undefined;
 }
-/** 바르트가 있으면 야영 때 지팡이·시약을 손질하므로, 이야기 전투 앞에서 바닥났으면(식량이 있을 때) 하룻밤 더 묵는다. */
-const lowGear = (save: SaveData) =>
-  joinedIds(save).includes('bart') &&
-  save.journey.food >= 4 &&
-  (resourceOf(save, 'kelly', 'staff') < 50 || resourceOf(save, 'bart', 'reagent') < 5);
+/**
+ * 제조(가방 — 한 칸 걸을 때마다 동료마다 한 번): 바르트는 시약(모자라면) 아니면 회복약, 켈리는 쇠 테(고철 — 시약 몫을 남기고) 아니면 가죽 감기,
+ * 유안은 빈 계약지로 부적 종이.
+ */
+function craftUp(save: SaveData): void {
+  const it = save.journey.items;
+  const joined = joinedIds(save);
+  const staff = resourceOf(save, 'kelly', 'staff');
+  const reserve = joined.includes('bart') && resourceOf(save, 'bart', 'reagent') <= 7 ? 1 : 0;
+  // 켈리: 지팡이가 바닥나 가면 고철부터, 아니면 가죽으로 채우고, 고철이 남으면 쇠 테
+  if (staff < 40 && (it.scrap ?? 0) >= 1) craft(save, 'r_band', { bag: true });
+  else if (staff <= 85 && (it.hide ?? 0) >= 1) craft(save, 'r_grip', { bag: true });
+  else if (staff <= 70 && (it.scrap ?? 0) - reserve >= 1) craft(save, 'r_band', { bag: true });
+  if (joined.includes('bart')) {
+    if (resourceOf(save, 'bart', 'reagent') <= 7 && (it.scrap ?? 0) >= 1) craft(save, 'r_reagent', { bag: true });
+    else if ((it.potion ?? 0) < 3 && (it.herb ?? 0) >= 2) craft(save, 'r_potion', { bag: true });
+  }
+  if (joined.includes('yuan') && resourceOf(save, 'yuan', 'paper') <= 7 && (it.contract ?? 0) >= 1) craft(save, 'r_paper', { bag: true });
+}
+
+/** 지팡이 손질에 쓸 가죽은 이만큼 남기고 판다 */
+const KEEP_HIDE = 4;
 
 function maintain(save: SaveData, rng: Rng): void {
   const j = save.journey;
   const here = node(j.node);
   if (here.gather && j.gathered[j.node] !== j.day) gather(save, rng);
+  craftUp(save);
   if (here.type === 'town' && here.town) {
     const t = here.town;
-    // 팔 것(가죽·엄니·사람 적이 남긴 물건)은 시장에 판다 — 전투로는 돈을 주지 않는다.
+    // 팔 것(가죽·엄니·사람 적이 남긴 물건)은 시장에 판다 — 전투로는 돈을 주지 않는다. 고철·약초와 가죽 몇 장은 제조에 남긴다.
     for (const [id, n] of Object.entries(j.items)) {
-      if (n > 0 && GAME_DATA.items[id]?.kind === 'material' && !['herb', 'scrap'].includes(id)) for (let k = 0; k < n; k++) sell(save, id, t);
+      const keep = id === 'hide' ? KEEP_HIDE : 0;
+      if (n > keep && GAME_DATA.items[id]?.kind === 'material' && !['herb', 'scrap'].includes(id)) for (let k = keep; k < n; k++) sell(save, id, t);
     }
     // 보리 마을(할름): 탈곡은 하루 한 번(살살 둘 · 방아 하나로 친다), 보리가 모자라면 하루 밭일.
     if (barleyTown(t)) {
@@ -261,14 +281,15 @@ function maintain(save: SaveData, rng: Rng): void {
       if (j.barley < 8) work(save, t, rng);
       while (joinedIds(save).includes('yuan') && resourceOf(save, 'yuan', 'paper') < 6 && j.barley > 12 && buy(save, 'paper', t).ok);
     }
-    if (resourceOf(save, 'kelly', 'staff') < 50 && j.money >= 40) repairStaff(save, t);
+    if (resourceOf(save, 'kelly', 'staff') < 50 && canPay(save, t, barleyTown(t) ? 10 : 40)) repairStaff(save, t);
     // 로엔 북부: 남은 보리는 곡물청 창고에 판다. 장터에서 돈이 모자라면 하루 좌판을 편다(켈리 · 오벨 · 유안).
     if (WORLD.towns[t].facilities.includes('granary') && j.barley > 0) sellBarley(save, t);
     if (j.money < 60 && stallCheck(save, t).ok) stall(save, t, ['kelly', 'obel', 'yuan'], rng);
     if (node(j.node).town !== t) return;
     while (j.food < 10 && buy(save, 'food', t).ok);
-    // 시약은 싸다(3돈) — 바르트가 있으면 다섯까지 채운다.
+    // 시약은 싸다(3돈) — 바르트가 있으면 다섯까지 채운다. 유안의 부적 종이도 여섯까지.
     while (joinedIds(save).includes('bart') && resourceOf(save, 'bart', 'reagent') < 5 && j.money >= 20 && buy(save, 'reagent', t).ok);
+    while (joinedIds(save).includes('yuan') && resourceOf(save, 'yuan', 'paper') < 6 && j.money >= 30 && !barleyTown(t) && buy(save, 'paper', t).ok);
     while ((j.items.potion ?? 0) < 2 && j.money > 60 && buy(save, 'potion', t).ok);
     if (lowHp(save, 0.7) || joinedIds(save).some((id) => save.members[id].fatigue > 0)) rest(save, t, rng);
     // 굶은 채 자면 낫지 않는다 — 먹을 것이 없으면 줍는 곳에서만 하룻밤 지낸다(내일 주워 먹는다).
@@ -351,18 +372,17 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
         const goal = resupply ?? forage ?? target;
         const hop = nextHop(save, goal);
         if (!hop) throw new Error(`길이 없다: ${j.node} → ${target} (${j.chapter}장)`);
-        // 이야기 전투 앞에서는 몸을 추스르고 들어간다. 다쳤으면 여관(돈이 없으면 야영), 지팡이·시약만 모자라면 야영 손질.
+        // 이야기 전투 앞에서는 몸을 추스르고 들어간다. 다쳤으면 여관(돈이 없으면 야영). 지팡이·시약은 야영으로 차지 않는다(제조).
         const hopNode = node(hop);
-        if (hop === target && hopNode.story && !j.cleared.includes(hop) && (lowHp(save, 0.7) || lowGear(save))) {
+        if (hop === target && hopNode.story && !j.cleared.includes(hop) && lowHp(save, 0.7)) {
           const here = node(j.node);
           const inn = here.type === 'town' && here.town && canPay(save, here.town, WORLD.towns[here.town].innPrice) ? here.town : undefined;
           if (inn && lowHp(save, 0.7)) {
             rest(save, inn, rng);
             continue;
           }
-          // 여관이 있는 마을에서는 야영 손질을 못 한다 — 지팡이·시약만 모자라면 그대로 나선다.
-          // 먹을 것이 없으면 자도 낫지 않으니 줍는 곳이 아니면 그대로 나선다(손질은 lowGear가 식량 4 이상일 때만).
-          if (!inn && (lowGear(save) || campHealRate(save) > 0 || forageHere(save))) {
+          // 먹을 것이 없으면 자도 낫지 않으니 줍는 곳이 아니면 그대로 나선다.
+          if (!inn && (campHealRate(save) > 0 || forageHere(save))) {
             camp(save, rng);
             continue;
           }
