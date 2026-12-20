@@ -15,6 +15,7 @@ import {
   buy,
   camp,
   canPay,
+  chooseSacks,
   craft,
   equipGear,
   flail,
@@ -30,6 +31,7 @@ import {
   repairStaff,
   rest,
   sell,
+  sacksPending,
   sellBarley,
   shareDone,
   stall,
@@ -55,6 +57,8 @@ const ROUTE = [
   'pine_slope', 'roen_edge', 'edge_carts', 'dike_road', 'weir_mill', 'bridge_camp', 'market', 'market_wall', 'depot', 'depot_inn',
   'willow_well', 'reed_bank', 'haren_road',
   'haren_ferry', 'lower_dike', 'plank_bridge', 'confluence', 'stone_dike', 'sand_mound', 'sunken_road', 'sand_flat', 'far_willows', 'arbein_fork',
+  'west_road', 'carter_camp', 'slide_gate', 'grain_barn', 'grain_gate', 'wheat_road', 'wheat_lane', 'wheat_shade', 'customs', 'customs_yard',
+  'rain_ford', 'reed_hut', 'pass_road', 'pass_cart', 'plateau_road', 'plateau', 'saddle_pass', 'arbein_gate',
 ];
 
 /** 굽이의 밤 앞에서 용병(호른 가르)을 사는가 — 보리가 있으면 산다(시뮬레이션에서 바꿔 본다) */
@@ -110,6 +114,8 @@ function act(b: Battle, actor: Combatant): void {
   }
   const cart = b.escort;
   if (cart && cart.hp < cart.maxHp * 0.8 && !b.findStatus(cart, 'barricade') && b.skillCheck(actor, 'kelly_cart').ok && tryCmd({ type: 'skill', skill: 'kelly_cart' })) return;
+  // 빗속 여울: 문서 뭉치가 다치기 시작하면 켈리가 기둥이 된다.
+  if (cart && cart.hp < cart.maxHp * 0.85 && !b.findStatus(actor, 'pillar') && b.skillCheck(actor, 'kelly_pillar').ok && tryCmd({ type: 'skill', skill: 'kelly_pillar' })) return;
   // 15 · 16장: 끝내는 술법(판자 깨기 · 굴림 · 쇠먹이)과 2그램은 쓸 수 있으면 쓴다. 물을 잡은 린은 켈리가 경화로 감싼다.
   const fin = b.encounter.finisher?.skill;
   if (fin && b.skillCheck(actor, fin).ok && tryCmd({ type: 'skill', skill: fin })) return;
@@ -322,6 +328,8 @@ function play(seed: number): { stats: Record<number, Stat>; reached: number; err
         const j = save.journey;
         st();
         kitUp(save);
+        // 곡식 자루(19장): 지도가 묻는다 — 돌려준다
+        if (sacksPending(save)) chooseSacks(save, true);
         // 이긴 이야기 칸에서 옮겨졌으면(장터 — 감고에게 쫓겨남) 다음 목표로
         if (j.node !== target && node(target).story && j.cleared.includes(target)) break;
         if (j.node === target) {

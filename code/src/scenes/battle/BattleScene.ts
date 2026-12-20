@@ -89,15 +89,36 @@ const WITHDRAW_TEXT: Record<string, string> = {
   wall: '오래 참은 숨을 내쉬는 소리 — 밤새 인사받은 돌담이 늦게 대답했다. 끝자락이 내려앉아 돌들이 틈을 메운다',
   hedel: '종이를 쥔 사내가 뛰어든다 — 「내리— 내리시오! 부탁하러 왔소!」 인부들이 몽둥이를 내린다',
   arno: '아르노 키스: 「칼 넣게. 배가 먼저네.」 — 「생사 불문입니다.」 「적어서 올리게.」 집검관이 칼을 넣는다',
+  noma: '한 노마: 「일어서지도 못하는 것들을 베어서 명부에 무엇이라 적겠느냐.」 — 「손대지 마라. 노마 가문의 수배다. 길 위에서 잡는다.」 장화 자국이 서쪽으로',
+  wieg: '위그: 「종이는 회수과 것입니다.」 — 「…알아.」 위그가 일곱을 세고, 칼을 뽑지 않고 돌아선다. 「이행을 확인한다. 돌아가라.」',
 };
 /** 규칙 안내 한 줄 — 누가 물러가게 하나 */
-const WITHDRAW_WHO: Record<string, string> = { lek: '레크 「계약서.」', wall: '돌담이 대답한다', hedel: '헤델 「부탁하러 왔소!」', arno: '아르노 「배가 먼저네」' };
+const WITHDRAW_WHO: Record<string, string> = {
+  lek: '레크 「계약서.」',
+  wall: '돌담이 대답한다',
+  hedel: '헤델 「부탁하러 왔소!」',
+  arno: '아르노 「배가 먼저네」',
+  noma: '한 노마 「길 위에서 잡는다」',
+  wieg: '위그가 돌아선다',
+};
 
 /** 끝내는 술법이 들었을 때의 한 줄(판자 깨기 · 굴림 · 쇠먹이) */
 const FINISH_SET: Record<string, string> = {
   kelly_planks: '판자 석 장이 한꺼번에 갔다 — 이 라운드가 끝나면 우두머리가 손을 내린다',
   obel_gulim: '맨 앞 수레를 끌어안고 굴림이 구른다 — 열두 대가 줄줄이 미끄러진다. 이 라운드가 끝나면 길이 빈다',
   obel_feast: '쇠먹이가 솥부터 — 칼도 쇠뇌 걸쇠도 한 뼘씩 먹혔다. 이 라운드가 끝나면 모두 발을 멈춘다',
+  kelly_sixth: '열린 쪽으로만 — 쐐기 바위가 이 빠지듯 빠지고 흙더미가 문짝처럼 골짜기로. 한 번 터진 것이 네 번 울린다. 이 라운드가 끝나면 수비대가 문을 비운다',
+  kelly_aim: '가슴 앞 한 뼘에서 폭발이 문짝처럼 위로 꺾여 하늘로 — 칼이 해를 한 번 가렸다. 이 라운드가 끝나면 물러간다',
+  kelly_contact: '손을 더 꽉, 전부를 쥔 나무로 — 지팡이 끝을 칼날 가운데에. 칼이 비앙카의 손을 떠나 바퀴 자국에 꽂혔다',
+  kelly_tip: '장대를 쥐고 중량 — 짐칸이 뒤로 기울고 끌채가 들려 말 둘이 뒷발로 선다. 자루가 쏟아진다. 이 라운드가 끝나면 짐칸째 서쪽으로',
+  kelly_close: '펴진 손바닥으로 문짝을 민다 — 다섯, 강화 없이. 할머니가 창 자루를 빗장에 건다. 이 라운드가 끝나면 문이 닫힌다',
+  'c19_hands:obel_gulim': '「굴림. 제1조!」 — 노마 · 위그 · 회색 외투 · 쇠틀이 한 덩어리로 비탈 아래로. 엎드린 켈리 「…번호야?」 요 노마 「…엄마가 지었어.」',
+};
+/** 세 손: 켈리를 노린 공격을 막은 무리의 한마디 */
+const RIVAL_LINES: Record<string, string> = {
+  noma: '「생사 불문! 노마 가문의 수배다!」',
+  recovery: '「회수합니다 — 산 채로.」',
+  academy: '「쏘지 마십시오. 표본입니다.」',
 };
 
 /** 혹이 붙을 때 속도가 더 떨어지는지(최대치에 닿으면 더 떨어지지 않는다). */
@@ -209,6 +230,17 @@ function sfxFor(e: BattleEvent): SfxKey | null {
       return 'item';
     case 'sweep':
       return 'blast.big';
+    case 'sixthShare':
+      return 'summon';
+    case 'ward':
+    case 'rivalBlock':
+      return 'barrier';
+    case 'chain':
+      return 'break';
+    case 'kneel':
+      return 'levelup';
+    case 'intercept':
+      return 'debuff';
     default:
       return null;
   }
@@ -820,7 +852,7 @@ export class BattleScene extends Phaser.Scene {
         const why =
           e.reason === 'fled' && loot
             ? '훔친 것을 들고 달아났다 — 돌아오지 않는다'
-            : e.reason === 'fled' && holdOut && this.battle.escort
+            : e.reason === 'fled' && ((holdOut && this.battle.escort) || (this.battle.outcome === 'win' && this.battle.encounter.finisher))
               ? '물러갔다'
               : e.reason === 'fled' && swamp
                 ? '장비를 버리고 둑 너머로 물러갔다'
@@ -1118,7 +1150,7 @@ export class BattleScene extends Phaser.Scene {
         await this.wait(700);
         return;
       case 'finishSet':
-        this.say(FINISH_SET[e.skill] ?? '이 라운드가 끝나면 남은 적이 물러간다');
+        this.say(FINISH_SET[`${this.encounterId}:${e.skill}`] ?? FINISH_SET[e.skill] ?? '이 라운드가 끝나면 남은 적이 물러간다');
         this.cameras.main.shake(250, 0.006);
         await this.wait(1300);
         return;
@@ -1153,6 +1185,42 @@ export class BattleScene extends Phaser.Scene {
       case 'sweep':
         this.say('가벼울 땐 참새, 무거울 땐 소 한 마리 — 다리 한가운데로 떨어지며 뼈 속을 한꺼번에 무겁게');
         this.cameras.main.shake(400, 0.012);
+        await this.wait(1300);
+        return;
+      case 'sixthShare': {
+        for (const p of e.paid) this.popup(p.who, p.what, COLORS.accent, 'small');
+        const paid = e.paid.map((p) => `${this.name(p.who)} ${p.what}`).join(' · ');
+        this.say(`「하나」 — 「외길의 문」! — 「둘」 「셋」. 여섯이 값을 나눠 낸다${paid ? `: ${paid}` : ''}`);
+        await this.wait(1300);
+        return;
+      }
+      case 'ward':
+        this.popup(e.who, `같이 기침 −${e.amount}`, COLORS.bad, 'small');
+        this.say(`냄새 없는 벽 — ${josa(this.name(e.for), '이')} 받은 피해의 절반을 ${josa(this.name(e.who), '이')} 받는다. 둘이 같은 피를 닦는다`);
+        await this.wait(800);
+        return;
+      case 'chain':
+        for (const id of e.enemies) this.popup(id, '포개짐', COLORS.accent, 'small');
+        this.say('「점호는 셋에서 멎었는데, 넘어지는 것은 셋까지 갔다.」 — 큰 것부터 차례로 포개졌다');
+        this.cameras.main.shake(250, 0.006);
+        await this.wait(1100);
+        return;
+      case 'rivalBlock': {
+        const faction = GAME_DATA.enemies[this.battle.byId(e.who).defId]?.faction ?? '';
+        this.popup(e.who, '막았다', COLORS.accent, 'small');
+        this.say(`${RIVAL_LINES[faction] ?? '「산 채로다!」'} — ${josa(this.name(e.who), '이')} ${this.name(e.from)}의 공격을 막았다(세 손)`);
+        await this.wait(1000);
+        return;
+      }
+      case 'kneel':
+        this.popup(e.who, '무릎', COLORS.accent, 'small');
+        this.say(`「…또 무릎이면요. 먼저 꿇을게요.」 — ${josa(this.name(e.who), '이')} 스스로 무릎을 꿇었다`);
+        await this.wait(1200);
+        return;
+      case 'intercept':
+        this.popup(e.who, '대신!', COLORS.accent, 'small');
+        this.say(`반응 — ${josa(this.name(e.who), '이')} ${josa(this.name(e.from), '을')} 밀고 쇠실 그물에 대신 걸렸다. 「잡았다! 짐 칸에 실어라!」 — 장대 갈고리에 매달린다`);
+        this.shake(e.who, 3);
         await this.wait(1300);
         return;
       case 'release':
@@ -1891,7 +1959,11 @@ export class BattleScene extends Phaser.Scene {
     if (enc.surrender) parts.push(`${josa(GAME_DATA.enemies[enc.surrender]?.name ?? '', '을')} 쓰러뜨리거나 묶으면 이긴다`);
     if (enc.hire) parts.push(this.battle.allies.some((a) => a.defId === enc.hire!.id) ? `${josa(enc.hire.guest.name, '이')} 함께 지킨다` : '일행끼리 지킨다');
     if (enc.spare) parts.push(`적은 ${GAME_DATA.characters[enc.spare]?.name ?? ''}${enc.spare === 'kelly' ? '를' : '을'} 노리지 않는다`);
-    if (enc.lock) parts.push('강화 없음(기름통 옆)');
+    if (enc.lock) parts.push(`강화 없음(${enc.lock.reason.split(' — ')[0]})`);
+    if (enc.solo) parts.push(`${GAME_DATA.characters[enc.solo]?.name ?? ''} 혼자 — 증인은 끼어들 수 없다`);
+    if (enc.rivals) parts.push('세 손 — 켈리를 노린 공격을 다른 무리가 막는다');
+    if (enc.intercept) parts.push(`쇠실 그물 — ${GAME_DATA.characters[enc.intercept.by]?.name ?? ''}가 ${GAME_DATA.characters[enc.intercept.from]?.name ?? ''} 대신`);
+    if (enc.enemyStatus && round <= 1) parts.push('제 종이 — 적이 첫 차례를 망설인다');
     else if (this.battle.locked('kelly_blast')) parts.push('제2조 — 폭발 · 폭파를 쓸 수 없다');
     if (enc.narrow) {
       const back = this.battle.living('enemy').filter((e) => this.battle.waiting(e)).length;

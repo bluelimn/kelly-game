@@ -255,5 +255,232 @@
       },
       "note": "배 없는 말뚝 밑 — 배를 맸던 밧줄 토막에 묶인 조가비 꾸러미"
     }
+  },
+  "grain_gate": {
+    "name": "곡물청 관문",
+    "desc": "협곡 끝 관문. 문간에 곡물청 수레 저울판, 기둥마다 「연료를 망친 술사 집단」 수배문. 문은 밤새 열려 있었다 — 닫을 사람들은 산에서 내려오지 않았다.",
+    "bg": "town.roen",
+    "street": {
+      "bg": "street.grain_gate",
+      "width": 640,
+      "gate": 34,
+      "doors": {
+        "shop": 200,
+        "inn": 400
+      }
+    },
+    "node": "grain_gate",
+    "innPrice": 10,
+    "innClinic": 6,
+    "bgm": "village",
+    "facilities": [
+      "shop",
+      "inn",
+      "square"
+    ],
+    "shop": [
+      "food",
+      "potion",
+      "reagent",
+      "offering",
+      "paper",
+      "contract"
+    ],
+    "names": {
+      "shop": "곡물청 저울",
+      "inn": "곡물청 헛간"
+    },
+    "folk": [
+      {
+        "id": "carter",
+        "name": "수레꾼",
+        "line": "열흘 만에 바퀴가 굴렀소. 타르실 밀값이 한 칸 내리겠지.",
+        "items": {
+          "potion": 2
+        },
+        "price": 26,
+        "odds": 0.5,
+        "strength": 22,
+        "hint": "로엔 들은 다 익었소. 메뚜기가 먼저 거둬 가지 않으면."
+      },
+      {
+        "id": "well_wife",
+        "name": "우물가 아낙",
+        "line": "…헛간 지붕은 아무도 안 가리켰어요. 나는.",
+        "items": {
+          "offering": 2,
+          "herb": 2
+        },
+        "price": 30,
+        "odds": 0.45,
+        "strength": 22,
+        "hint": "밀밭 사잇길엔 냄새 없는 벽이 선대요. 새들이 그 앞에서 돌아간대요."
+      }
+    ],
+    "hidden": {
+      "items": {
+        "paper": 2,
+        "potion": 1
+      },
+      "note": "수배문을 떼어 낸 기둥 뒤 — 뒷면이 빈 종이 두 장과 약병 하나"
+    }
+  },
+  "customs": {
+    "name": "타르실 세관 마을",
+    "desc": "여울 돌다리 머리의 이층 돌집에 푸른 테 저울 깃발. 벽에는 값표와 자플랜 수배문이 나란히 붙었다. 사내들은 곡물선에 팔려 갔다 — 선주 장부에는 「분실」.",
+    "bg": "town.tarsil",
+    "street": {
+      "bg": "street.customs",
+      "width": 1000,
+      "gate": 34,
+      "doors": {
+        "shop": 150,
+        "smith": 280,
+        "clinic": 410,
+        "inn": 540,
+        "board": 670,
+        "craft": 800
+      }
+    },
+    "node": "customs",
+    "innPrice": 25,
+    "bgm": "village",
+    "facilities": [
+      "shop",
+      "smith",
+      "clinic",
+      "inn",
+      "board",
+      "craft",
+      "square"
+    ],
+    "shop": [
+      "food",
+      "potion",
+      "delayPill",
+      "reagent",
+      "offering",
+      "paper",
+      "contract"
+    ],
+    "smith": [
+      "customsBeam",
+      "clerkStylus",
+      "netBoots",
+      "flagKnot"
+    ],
+    "names": {
+      "shop": "세관 잡화",
+      "smith": "세관 무구간",
+      "inn": "그물 창고",
+      "board": "세관 게시판"
+    },
+    "folk": [
+      {
+        "id": "mourner",
+        "name": "상주 여자",
+        "line": "빈 관은 빈 관대로 묻소. 무게가 있어야 발이 맞소.",
+        "items": {
+          "offering": 3
+        },
+        "price": 30,
+        "odds": 0.5,
+        "strength": 24,
+        "hint": "세관 마당은 증인을 서 주오. 칼은 마당 안에서만."
+      },
+      {
+        "id": "shipowner",
+        "name": "곡물선 선주",
+        "line": "사람은 머릿수 칸이오. 장부에선 다 짐 칸이지만.",
+        "items": {
+          "flagKnot": 1
+        },
+        "price": 120,
+        "odds": 0.35,
+        "strength": 26,
+        "hint": "통과로 둑 아래 바닷가 마을은 곡식이 다 저울에 올라갔소."
+      }
+    ],
+    "hidden": {
+      "items": {
+        "contract": 2,
+        "reagent": 2
+      },
+      "note": "그물 창고 판자 틈 — 젖지 않게 기름천에 싼 빈 계약지"
+    }
+  },
+  "shore_village": {
+    "name": "둑 아래 바닷가 마을",
+    "desc": "통과로 둑 아래 바닷가 마을. 곡식은 「자진 납부」로 다 저울에 올라갔다 — 사람들 엄지 끝이 검다. 남은 것을 지고 아르베인으로 가는 줄이 있다.",
+    "bg": "town.roen",
+    "street": {
+      "bg": "street.shore_village",
+      "width": 640,
+      "gate": 34,
+      "doors": {
+        "shop": 180,
+        "inn": 330,
+        "board": 480
+      }
+    },
+    "node": "shore_village",
+    "innPrice": 15,
+    "innClinic": 6,
+    "bgm": "village",
+    "facilities": [
+      "shop",
+      "inn",
+      "board",
+      "square"
+    ],
+    "shop": [
+      "food",
+      "potion",
+      "reagent",
+      "offering",
+      "paper",
+      "contract"
+    ],
+    "scarce": {
+      "food": 2
+    },
+    "names": {
+      "shop": "바닷가 광주리",
+      "inn": "바닷가 움막",
+      "board": "그물 말뚝"
+    },
+    "folk": [
+      {
+        "id": "shore_granny",
+        "name": "바닷가 할머니",
+        "line": "잡술패 맞소? 저 기둥 종이에도 막대기가 있고.",
+        "items": {
+          "herb": 3
+        },
+        "price": 24,
+        "odds": 0.5,
+        "strength": 25,
+        "hint": "고원 길엔 갈매기가 말린 생선을 채 가오. 사람 머리 위로."
+      },
+      {
+        "id": "thumb_man",
+        "name": "엄지가 검은 사내",
+        "line": "길을 건너는 값이래요. 제 자루를 제 손으로 저울에 올리는 게.",
+        "items": {
+          "potion": 2
+        },
+        "price": 28,
+        "odds": 0.45,
+        "strength": 26,
+        "hint": "안장 고개엔 깃발 없는 깃대가 서 있어요. 닫을 사람도 없대요."
+      }
+    ],
+    "hidden": {
+      "items": {
+        "food": 3,
+        "offering": 2
+      },
+      "note": "말리는 생선 발 밑 — 거적에 싼 마른 생선과 조가비"
+    }
   }
 }

@@ -74,6 +74,12 @@ export interface StatusDef {
   noCleanse?: boolean;
   /** skipTurn 인데 줄지 않는다 — 전투 내내 차례를 쓰지 못한다(물을 잡고 있는 린) */
   pinned?: boolean;
+  /** 이 상태가 있는 동안 받지 않는 상태(앓아누움 — 넘어짐) */
+  resists?: string[];
+  /** 결계(노엘): 받는 피해의 절반을 이 상태를 건 적이 대신 받는다 */
+  ward?: boolean;
+  /** 기둥(빗속 여울): 지키는 것(호위)을 노린 공격을 대신 받는다 */
+  coverEscort?: boolean;
   bad?: boolean;
 }
 
@@ -106,8 +112,10 @@ export interface SkillEffect {
   /** unwrap = 천에 감긴 지팡이를 푼다(흔한 막대기 전투에서만 생기는 「천 풀기」) · flee = 확정으로 도망친다(유안의 바람의 길잡이) ·
    * barricade = 지키는 수레에 상태(status)를 걸고 적 전체 버팀을 깎는다(짐수레 뒤집기) · release = 동료 하나의 상태(status)를 풀어 준다(그물 풀기) ·
    * sweep = 우두머리 말고 모두 물로 돌려보낸다(판자 깨기) · tally = 셈(tally)을 amount 만큼 올리고 only 의 적에게 상태를 건다(2그램) ·
-   * bowl = 굶은 적 하나를 먹여 돌려보낸다(보리 한 바가지) */
-  type: 'damage' | 'status' | 'heal' | 'barrier' | 'resupply' | 'pacify' | 'scheduled' | 'field' | 'ironEat' | 'unwrap' | 'call' | 'bank' | 'flee' | 'barricade' | 'release' | 'sweep' | 'tally' | 'bowl';
+   * bowl = 굶은 적 하나를 먹여 돌려보낸다(보리 한 바가지) · finish = 아무것도 하지 않는다 — 끝내는 술법으로만 듣는다(접촉 폭발 · 짐칸 뒤집기 · 문 닫기) */
+  type: 'damage' | 'status' | 'heal' | 'barrier' | 'resupply' | 'pacify' | 'scheduled' | 'field' | 'ironEat' | 'unwrap' | 'call' | 'bank' | 'flee' | 'barricade' | 'release' | 'sweep' | 'tally' | 'bowl' | 'finish';
+  /** damage: 쓰러뜨리지 않는다(HP 1에서 멈춘다 — 겨눈 손 「…빗나갔습니다」) */
+  nonLethal?: boolean;
   /** tally: 올리는 수 */
   amount?: number;
   /** tally: 상태를 거는 적(적 id) */
@@ -230,6 +238,12 @@ export interface SkillDef {
   cheaperWith?: { member: string; cost: SkillCost };
   /** 한 번에 둘(좁은 길)에서는 우리 편도 하나씩 이 확률로 같은 상태를 받는다(넘어져라 — 길이 좁아서) */
   narrowSplash?: number;
+  /** 이 동료가 출전해 서 있어야 쓸 수 있다(여섯 번째 · 겨눈 손 — 문을 여는 유안) */
+  needsFront?: string[];
+  /** 한 전투에 한 번 */
+  once?: boolean;
+  /** 나눠 낸 값(여섯 번째): 서 있는 다른 동료가 저마다 값을 하나씩 낸다 — 전투가 끝나면 피로 +1 */
+  share?: boolean;
 }
 
 export interface CharacterDef {
@@ -351,7 +365,9 @@ export interface EnemyAction {
    * attack 기본 / buffAllies 적 전체 강화 / selfBuff 자기 강화 / debuff 동료 약화 / guard 방어 / charge 다음 차례의 큰 기술 준비 /
    * steal 훔치기(도구·식량·돈·계약서) / escape 훔친 것을 들고 달아나기
    */
-  type?: 'attack' | 'buffAllies' | 'selfBuff' | 'debuff' | 'guard' | 'charge' | 'steal' | 'escape';
+  type?: 'attack' | 'buffAllies' | 'selfBuff' | 'debuff' | 'guard' | 'charge' | 'steal' | 'escape' | 'ward';
+  /** ward: 결계를 세워 줄 자기 편(적 정의 id — 노엘이 위그에게) */
+  ally?: string;
   power?: number;
   /** weakest = HP 비율이 가장 낮은 동료 */
   target?: 'one' | 'all' | 'weakest';
@@ -437,6 +453,12 @@ export interface EnemyDef {
   starving?: boolean;
   /** 「전부다.」 — 이 적이 서 있는 동안은 아무도 한 바가지를 받지 않는다 */
   greedy?: boolean;
+  /** 줄(노마 삼형제): 같은 줄의 하나가 넘어지면 줄 전체가 넘어진다(큰 것부터 차례로 포개진다) */
+  chain?: string;
+  /** 무리(세 손 — 노마 · 회수조 · 학원): 켈리를 노린 공격을 다른 무리가 막는다 */
+  faction?: string;
+  /** HP 비율이 이 값보다 낮아지면 스스로 무릎을 꿇고 물러난다(학원 쇠틀 — 「먼저 꿇을게요」) */
+  kneelBelow?: number;
   actions: EnemyAction[];
 }
 
@@ -543,8 +565,21 @@ export interface EncounterDef {
   narrow?: number;
   /** 이 전투에서 쓸 수 없는 술법과 그 까닭(좁은 길 — 기름통 옆에서는 열을 걸지 않는다) */
   lock?: { skills: string[]; reason: string };
-  /** 끝내는 술법: from 라운드부터 쓸 수 있고, 쓴(굴림은 떨어진) 라운드가 끝나면 남은 적이 모두 물러간다(이긴다) */
-  finisher?: { skill: string; from: number; note: string };
+  /**
+   * 끝내는 술법: from 라운드부터 쓸 수 있고, 쓴(굴림은 떨어진) 라운드가 끝나면 남은 적이 모두 물러간다(이긴다).
+   * allyBelow: 출전 동료가 HP 이 비율 아래면 from 전이라도(겨눈 손). withStatus: 쓰는 동료에게 이 상태가 있으면 from 전이라도(그물 속의 짐칸 뒤집기).
+   */
+  finisher?: { skill: string; from: number; note: string; allyBelow?: number; withStatus?: string };
+  /** 이 동료 혼자 싸운다(결투 — 나머지는 대기석에서 지켜보고 교대할 수 없다) */
+  solo?: string;
+  /** 이 전투는 늘 이 날씨(빗속 여울) */
+  weather?: Weather;
+  /** 대신 받기(쇠실 그물): from 동료에게 status 를 거는 행동을 by 동료가 앞줄에 서 있으면 대신 받는다 — 받는 상태는 as */
+  intercept?: { status: string; from: string; by: string; as: string };
+  /** 세 손: 켈리를 노린 공격을 다른 무리(faction)의 적이 이 확률로 막는다 */
+  rivals?: number;
+  /** 적 전체가 이 상태로 시작한다(제 종이 — 첫 차례를 망설인다) */
+  enemyStatus?: string;
   /** 셈(2그램): by 가 대기석에 있으면 라운드마다 bench 만큼, 출전하면 skill 을 쓸 때만 오른다. goal 이 차면 이긴다 */
   tally?: { name: string; goal: number; by: string; bench: number; skill: string };
   /** 이 동료가 쓰러지면 진다(물길이 닫힌다 — 다시 싸운다) */
@@ -780,6 +815,18 @@ export type BattleEvent =
   | { t: 'bowl'; who: string; target: string }
   /** 판자 깨기: 판자 위의 적이 모두 물로 */
   | { t: 'sweep'; who: string; enemies: string[] }
+  /** 여섯 번째: 서 있는 동료가 값을 하나씩 나눠 냈다(what — 종이 1 · 시약 1 · 예물 1 · 침식 · 빗나감 · 입 막음 · HP) */
+  | { t: 'sixthShare'; who: string; paid: Array<{ who: string; what: string }> }
+  /** 노엘의 결계: 감싼 쪽(for)이 받은 피해의 절반을 결계를 세운 쪽(who)이 받았다 */
+  | { t: 'ward'; who: string; for: string; amount: number; hp: number }
+  /** 줄(노마): 하나가 넘어지자 줄 전체가 포개졌다 */
+  | { t: 'chain'; who: string; enemies: string[] }
+  /** 세 손: 다른 무리의 적(who)이 켈리를 노린 공격(from)을 막았다 */
+  | { t: 'rivalBlock'; who: string; from: string; target: string }
+  /** 학원 쇠틀이 스스로 무릎을 꿇었다 */
+  | { t: 'kneel'; who: string }
+  /** 쇠실 그물: by 가 from 을 밀고 대신 걸렸다 */
+  | { t: 'intercept'; who: string; from: string; status: string }
   /** 그물 풀기 등 — 동료의 상태를 풀어 주었다 */
   | { t: 'release'; who: string; from: string; status: string }
   /** 고슈가 출전해 있어 개가 꼬리를 말고 물러났다 */
@@ -842,4 +889,6 @@ export interface SettlementLine {
   resources: Record<string, number>;
   maxResources: Record<string, number>;
   cracked: boolean;
+  /** 여섯 번째의 값을 나눠 냈다(전투가 끝나면 피로 +1) */
+  shared?: boolean;
 }

@@ -1,5 +1,5 @@
 import { GAME_DATA } from '../battle/data';
-import { BODY, canTame, enemyLevelFor, EROSION, PACIFY, TALISMAN, type FoughtEnemy } from '../battle/engine';
+import { BODY, canTame, enemyLevelFor, EROSION, PACIFY, SIXTH, TALISMAN, type FoughtEnemy } from '../battle/engine';
 import type { Outcome, SettlementLine } from '../battle/types';
 import {
   expShares,
@@ -107,6 +107,27 @@ export const CONVOY = { perTenth: 1 } as const;
 export const REFUGEES = { steps: 2, campHeal: 0.4, campHealPartial: 0.2, fatigue: 1, beastCut: 0.5 } as const;
 /** 닭 금고: 야영 · 노숙한 새벽마다 닭이 있으면 달걀 egg(식량). 닭 하나를 잡으면 식량 eat */
 export const HENS = { egg: 1, eat: 3 } as const;
+/** 아르베인 관문 통행세(23.7 — 「세 내」 → 「그럼 닭 모이나 주고 가」): 닭이 없으면 식량 food, 그것도 없으면 돈 money */
+export const TOLL = { food: 3, money: 30 } as const;
+/**
+ * 곡식 자루(23.7 — 통과로 짐칸에 실려 온 자플랜 징발 곡식): 이기면 pending 이 생기고 지도에서 고른다.
+ * 돌려주면(returned) 바닷가 마을이 숨겨 준다 — 상점 discount 싸게 · 귀한 값(식량 2배) 없음 · chapter 장 수배 습격 returnedCut 배.
+ * 싣고 가면(kept) 식량 food · 돈 money, chapter 장 수배 습격 +keptRate.
+ */
+export const SACKS = {
+  town: 'shore_village',
+  chapter: 19,
+  discount: 0.2,
+  returnedCut: 0.5,
+  keptRate: 0.1,
+  food: 10,
+  money: 60,
+  pending: 'sacksChoice',
+  returned: 'sacksReturned',
+  kept: 'sacksKept',
+} as const;
+/** 수배 길(17~19장 — 「연료를 망친 술사 집단」): 습격 +rate, 그 습격의 share 는 칸의 wanted 조우(자플랜 수색조) */
+export const WANTED = { rate: 0.1, share: 0.5 } as const;
 /** 물길잡이 좌판(타르실 값): 사는 값 · 파는 값 모두 rate 배 */
 export const GUIDE = { rate: 1.5 } as const;
 
@@ -205,7 +226,11 @@ export function priceOf(save: SaveData, itemId: string, townId: string, guide = 
   if (townId === ECONOMY.favorShop && favorStage(save.journey.favor) >= 4) discount *= 1 - ECONOMY.favorDiscount;
   // 물길잡이(타르실 값): 「먼저 지나가시는 값이 있습니다」
   if (guide) discount *= GUIDE.rate;
-  return Math.max(1, Math.round(base * discount));
+  // 바닷가 마을: 곡식을 거둬 가서 귀하다(식량 2배) — 곡식 자루를 돌려주면 제값에 2할 싸게(숨겨 주는 마을)
+  const returned = townId === SACKS.town && save.journey.unlocks.includes(SACKS.returned);
+  const scarce = returned ? 1 : (WORLD.towns[townId]?.scarce?.[itemId] ?? 1);
+  if (returned) discount *= 1 - SACKS.discount;
+  return Math.max(1, Math.round(base * scarce * discount));
 }
 
 export function buy(save: SaveData, itemId: string, townId: string, guide = false): Result {
@@ -1312,7 +1337,8 @@ export function refreshForecast(save: SaveData, rng: Rng): void {
     if (!wild?.length || !nodeOpen(save, id)) continue;
     const patrol = chase && !!n.pursuit;
     const hunted = !!n.bounty && bountyActive(save);
-    const calm = rate + (patrol ? pursuitBonus(save) : 0) + (hunted ? BOUNTY.rate : 0);
+    const wanted = wantedRate(save, n);
+    const calm = rate + (patrol ? pursuitBonus(save) : 0) + (hunted ? BOUNTY.rate : 0) + wanted;
     const roll = rng();
     if (roll >= calm + wrath) {
       j.forecast[id] = null;
@@ -1327,6 +1353,10 @@ export function refreshForecast(save: SaveData, rng: Rng): void {
       j.forecast[id] = BOUNTY.encounter;
       continue;
     }
+    if (wanted > 0 && rng() < wantedShare(save, n)) {
+      j.forecast[id] = n.wanted!;
+      continue;
+    }
     j.forecast[id] = patrol && rng() < PURSUIT.share ? PURSUIT.encounter : wild[Math.floor(rng() * wild.length)];
   }
   // 피란 행렬: 사람이 많아 짐승은 덜 다가온다
@@ -1338,6 +1368,69 @@ export function refreshForecast(save: SaveData, rng: Rng): void {
 /** 현상금이 붙었는가(「두 방」 뒤 — 막간 값표) */
 export function bountyActive(save: SaveData): boolean {
   return save.journey.unlocks.includes('bounty');
+}
+
+/** 수배 길이 더하는 습격 몫: 수배 칸이면 WANTED.rate, 19장 길은 곡식 자루를 싣고 갔으면 +SACKS.keptRate */
+export function wantedRate(save: SaveData, n: MapNode): number {
+  if (!n.wanted) return 0;
+  const kept = n.chapter === SACKS.chapter && save.journey.unlocks.includes(SACKS.kept);
+  return WANTED.rate + (kept ? SACKS.keptRate : 0);
+}
+
+/** 수배 길 습격 가운데 자플랜 수색조 몫: 19장 길은 곡식 자루를 돌려줬으면 절반(바닷가 마을이 숨겨 준다) */
+export function wantedShare(save: SaveData, n: MapNode): number {
+  const returned = n.chapter === SACKS.chapter && save.journey.unlocks.includes(SACKS.returned);
+  return WANTED.share * (returned ? SACKS.returnedCut : 1);
+}
+
+/** 곡식 자루를 아직 고르지 않았다(통과로 짐칸을 이긴 뒤 — 지도가 묻는다) */
+export function sacksPending(save: SaveData): boolean {
+  const u = save.journey.unlocks;
+  return u.includes(SACKS.pending) && !u.includes(SACKS.returned) && !u.includes(SACKS.kept);
+}
+
+/** 곡식 자루를 돌려주거나(give) 싣고 간다. 한 번만 고른다. */
+export function chooseSacks(save: SaveData, give: boolean): Result {
+  if (!sacksPending(save)) return fail('고를 자루가 없다');
+  const j = save.journey;
+  j.unlocks = j.unlocks.filter((k) => k !== SACKS.pending);
+  if (give) {
+    j.unlocks.push(SACKS.returned);
+    log(save, '징발 곡식 자루를 주인들에게 돌려주었다');
+    return {
+      ok: true,
+      note: `「이건 내 자루요. 기운 데가 내 손이오.」 — 바닷가 마을이 일행을 숨겨 준다: 상점 ${Math.round(SACKS.discount * 10)}할 싸고 식량 값이 제값, 19장 길의 수배 습격 절반`,
+    };
+  }
+  j.unlocks.push(SACKS.kept);
+  j.food += SACKS.food;
+  earn(save, SACKS.money, '징발 곡식을 팔았다');
+  return {
+    ok: true,
+    note: `식량 +${SACKS.food} · ${formatMoney(SACKS.money)} — 「쏘지 마라! 군량이다! 장부에서 빠진다!」 경비대가 쫓는다: 19장 길의 수배 습격 +${Math.round(SACKS.keptRate * 10)}할`,
+  };
+}
+
+/** 아르베인 관문 통행세: 닭을 모두 낸다. 닭이 없으면 식량, 그것도 없으면 돈, 그것도 없으면 그냥 간다. 알릴 글을 돌려준다. */
+export function payToll(save: SaveData): string {
+  const j = save.journey;
+  const hens = j.hens ?? 0;
+  if (hens > 0) {
+    j.hens = 0;
+    log(save, `아르베인 관문 통행세 — 닭 ${hens}`);
+    return `통행세 — 「그럼 닭 모이나 주고 가」: 니카가 닭 ${hens}마리를 할머니의 닭 무리에 넣었다(닭 금고의 끝 — 「…이자는 그동안 솥에 다 들어갔어요」)`;
+  }
+  if (j.food >= TOLL.food) {
+    j.food -= TOLL.food;
+    log(save, `아르베인 관문 통행세 — 식량 ${TOLL.food}`);
+    return `통행세 — 「세 내」: 닭이 없어 식량 ${TOLL.food}을 냈다`;
+  }
+  if (j.money >= TOLL.money) {
+    j.money -= TOLL.money;
+    log(save, '아르베인 관문 통행세', -TOLL.money);
+    return `통행세 — 「세 내」: 닭도 식량도 없어 ${josa(formatMoney(TOLL.money), '을')} 냈다`;
+  }
+  return '통행세 — 주머니엔 주사위뿐이다. 「됐어. 그냥 가」';
 }
 
 /** 짐승만 나오는 싸움인가 */
@@ -1788,6 +1881,12 @@ export function applyBattle(save: SaveData, s: BattleSummary, ctx: BattleContext
   if (s.sleepless) {
     for (const l of s.lines) if (!l.bench) save.members[l.id].fatigue = Math.min(BODY.maxFatigue, save.members[l.id].fatigue + 1);
     report.notes.push('잠들지 않는 눈 — 밤새 아무도 못 잤다(출전 동료 피로 +1)');
+  }
+  // 여섯 번째 — 나눠 낸 값: 그 하루가 값을 낸 사람 수만큼 나뉘어 바닥에 깔린다.
+  const shared = s.lines.filter((l) => l.shared);
+  if (shared.length) {
+    for (const l of shared) save.members[l.id].fatigue = Math.min(BODY.maxFatigue, save.members[l.id].fatigue + SIXTH.fatigue);
+    report.notes.push(`나눠 낸 값 — ${shared.map((l) => GAME_DATA.characters[l.id]?.name ?? l.id).join(' · ')} 피로 +${SIXTH.fatigue}`);
   }
   // 마을 안 전투: 켈리가 부순 만큼 배상금(이기든 지든). 자릿값을 받는 마을(장터)은 다 못 내면 감고가 내보낸다.
   const here = ctx.node ? node(ctx.node) : undefined;

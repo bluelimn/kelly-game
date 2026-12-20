@@ -71,10 +71,17 @@ import {
   GUIDE,
   HENS,
   REFUGEES,
+  SACKS,
+  TOLL,
+  WANTED,
+  chooseSacks,
+  sacksPending,
+  wantedRate,
+  wantedShare,
   type BattleSummary,
 } from './journey';
 import { battleSetup, FAVOR_FLOOR, gearBonus, hpOf, isAway, isJoined, isStarving, itemStatsFor, knownSkills, maxHpOf, newSave, newVeteranSave, normalize, resourceMax, resourceOf, toggleEquip, toggleFormation, woundBonus } from './progress';
-import { enemyExp } from '../battle/engine';
+import { enemyExp, SIXTH } from '../battle/engine';
 import { applyEffect, arriveEffects, chapterCardKey, chapterName, doneKey, lockReason, nextGoal, nodeOpen, winEffects } from './chapter';
 import { endChapter, WORLD } from './world';
 import manifest from '../../../img/manifest.json';
@@ -407,19 +414,19 @@ describe('지도와 의뢰', () => {
     trial.journey.node = 'sylvain';
     expect(neighbors(normalize(JSON.parse(JSON.stringify(trial))))).toContain('ferry');
 
-    // 지금 이야기의 끝(하류 길 갈림목)에 닿은 저장본도 뒤에 덧붙인 장에서 그대로 이어진다.
+    // 지금 이야기의 끝(아르베인 관문)을 이긴 저장본도 뒤에 덧붙인 장에서 그대로 이어진다.
     const save = newVeteranSave();
-    save.journey.chapter = 16;
-    save.journey.node = 'arbein_fork';
-    arriveEffects(save, 'arbein_fork');
+    save.journey.chapter = 19;
+    save.journey.node = 'arbein_gate';
+    applyBattle(save, summary(save, { encounter: 'c19_gate' }), { mode: 'journey', story: 'arbein_gate', node: 'arbein_gate' });
     const end = endChapter();
     expect(save.journey.chapter).toBe(end);
     expect(chapterCardKey(end)).toBe(`end.${end}`);
     const stored = JSON.parse(JSON.stringify(save));
 
     WORLD.chapters.chapters.push({ name: '시험 장' });
-    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 1400, y: 980, chapter: end, links: ['arbein_fork'] };
-    WORLD.map.nodes.arbein_fork.links.push('test_next');
+    WORLD.map.nodes.test_next = { name: '시험 칸', type: 'road', x: 40, y: 1290, chapter: end, links: ['arbein_gate'] };
+    WORLD.map.nodes.arbein_gate.links.push('test_next');
     try {
       const loaded = normalize(stored);
       expect(loaded.journey.chapter).toBe(end);
@@ -430,7 +437,7 @@ describe('지도와 의뢰', () => {
     } finally {
       WORLD.chapters.chapters.pop();
       delete WORLD.map.nodes.test_next;
-      WORLD.map.nodes.arbein_fork.links.pop();
+      WORLD.map.nodes.arbein_gate.links.pop();
     }
   });
 
@@ -491,7 +498,7 @@ describe('지도와 의뢰', () => {
 
   it('지팡이 수리(가득): 타르실·로엔 대장간 20돈, 소아레 공방 30돈. 대장간이 고치지 않는 마을(실베인 숲 공방 · 윗늪 등)은 상점의 땜장이 30돈 — 어느 마을에서든 고친다', () => {
     expect(['tarsil', 'roen', 'soare', 'sylvain', 'upper'].map(staffRepairPrice)).toEqual([20, 20, 30, 30, 30]);
-    expect(Object.keys(WORLD.towns).filter(staffRepairInShop)).toEqual(['sylvain', 'upper', 'roen_edge', 'market', 'haren_ferry']);
+    expect(Object.keys(WORLD.towns).filter(staffRepairInShop)).toEqual(['sylvain', 'upper', 'roen_edge', 'market', 'haren_ferry', 'grain_gate', 'shore_village']);
     const save = newVeteranSave();
     save.journey.money = 100;
     save.members.kelly.resources.staff = 0;
@@ -1423,6 +1430,109 @@ describe('15·16장 — 하렌 하류', () => {
   });
 });
 
+describe('17·18·19장 — 길이 좁아진다', () => {
+  const westSave = () => {
+    const save = newVeteranSave();
+    save.journey.chapter = 17;
+    save.journey.joined = Object.keys(GAME_DATA.characters);
+    save.journey.node = 'carter_camp';
+    save.journey.money = 500;
+    save.formation = ['kelly', 'yuan', 'bart', 'nika'];
+    return save;
+  };
+  const nodes = WORLD.map.nodes;
+
+  it('산사태 관문을 이기면 켈리가 「여섯 번째」를 계속 안다', () => {
+    const save = westSave();
+    expect(knownSkills(save, 'kelly')).not.toContain('kelly_sixth');
+    applyBattle(save, summary(save, { encounter: 'c17_slide' }), { mode: 'journey', story: 'slide_gate', node: 'slide_gate' });
+    expect(save.journey.unlocks).toContain('sixth');
+    expect(knownSkills(save, 'kelly')).toContain('kelly_sixth');
+  });
+
+  it('나눠 낸 값: 여섯 번째에 값을 낸 동료는 전투 뒤 피로가 더 쌓인다', () => {
+    const save = westSave();
+    for (const id of save.formation) save.members[id].fatigue = 0;
+    const s = summary(save, { encounter: 'w_boar' });
+    s.lines[0].shared = true;
+    s.lines[1].shared = true;
+    const r = applyBattle(save, s, { mode: 'journey', node: 'west_road' });
+    expect([save.members.kelly.fatigue, save.members.yuan.fatigue, save.members.bart.fatigue]).toEqual([SIXTH.fatigue, SIXTH.fatigue, 0]);
+    expect(r.notes.join(' ')).toContain('나눠 낸 값');
+  });
+
+  it('수배 길: 습격이 늘고 그 몫의 절반은 자플랜 수색조. 19장 길은 곡식 자루에 따라 달라진다', () => {
+    const save = westSave();
+    save.journey.seen.push(doneKey('carter_camp'));
+    refreshForecast(save, fixed(0));
+    expect(save.journey.forecast.west_road).toBe('w_wanted');
+    expect(wantedRate(save, nodes.west_road)).toBe(WANTED.rate);
+    expect(wantedRate(save, nodes.carter_camp)).toBe(0);
+    save.journey.unlocks.push(SACKS.kept);
+    expect(wantedRate(save, nodes.west_road)).toBe(WANTED.rate);
+    expect(wantedRate(save, nodes.plateau_road)).toBeCloseTo(WANTED.rate + SACKS.keptRate);
+    save.journey.unlocks = save.journey.unlocks.filter((k) => k !== SACKS.kept).concat(SACKS.returned);
+    expect(wantedShare(save, nodes.west_road)).toBe(WANTED.share);
+    expect(wantedShare(save, nodes.plateau_road)).toBe(WANTED.share * SACKS.returnedCut);
+  });
+
+  it('곡식 자루: 통과로 짐칸을 이기면 고를 차례가 온다 — 돌려주면 바닷가 마을이 제값에 2할 싸게, 싣고 가면 식량 · 돈. 한 번만 고른다', () => {
+    const save = westSave();
+    save.journey.chapter = 19;
+    save.formation = ['kelly', 'obel', 'bart', 'nika'];
+    const scarceFood = priceOf(save, 'food', 'shore_village');
+    expect(scarceFood).toBe(GAME_DATA.items.food.price * 2);
+    applyBattle(save, summary(save, { encounter: 'c19_cart' }), { mode: 'journey', story: 'pass_cart', node: 'pass_cart' });
+    expect(sacksPending(save)).toBe(true);
+    const give = structuredClone(save);
+    expect(chooseSacks(give, true).ok).toBe(true);
+    expect(sacksPending(give)).toBe(false);
+    expect(priceOf(give, 'food', 'shore_village')).toBe(Math.round(GAME_DATA.items.food.price * (1 - SACKS.discount)));
+    expect(chooseSacks(give, false).ok).toBe(false);
+
+    const food = save.journey.food;
+    const money = save.journey.money;
+    expect(chooseSacks(save, false).ok).toBe(true);
+    expect(save.journey.food).toBe(food + SACKS.food);
+    expect(save.journey.money).toBe(money + SACKS.money);
+    expect(priceOf(save, 'food', 'shore_village')).toBe(scarceFood);
+  });
+
+  it('통행세: 아르베인 관문에 닿으면 닭을 모두 낸다 — 닭이 없으면 식량, 그것도 없으면 돈, 그것도 없으면 그냥 간다', () => {
+    const base = westSave();
+    base.journey.chapter = 19;
+    const at = (hens: number, food: number, money: number) => {
+      const save = structuredClone(base);
+      Object.assign(save.journey, { hens, food, money });
+      const eff = arriveEffects(save, 'arbein_gate');
+      return { save, note: eff?.notes.join(' ') ?? '' };
+    };
+    const a = at(3, 10, 100);
+    expect([a.save.journey.hens, a.save.journey.food, a.save.journey.money]).toEqual([0, 10, 100]);
+    expect(a.note).toContain('닭 3마리');
+    const b = at(0, 10, 100);
+    expect([b.save.journey.food, b.save.journey.money]).toEqual([10 - TOLL.food, 100]);
+    const c = at(0, 1, 100);
+    expect([c.save.journey.food, c.save.journey.money]).toEqual([1, 100 - TOLL.money]);
+    const d = at(0, 0, 5);
+    expect(d.save.journey.money).toBe(5);
+    expect(d.note).toContain('그냥 가');
+  });
+
+  it('밀밭 · 세관 마당을 이기면 켈리에게 상처(갈비 · 굳은 손), 유안의 상복. 갈대 오두막에는 놋 추', () => {
+    const save = westSave();
+    save.journey.chapter = 18;
+    applyBattle(save, summary(save, { encounter: 'c18_wheat' }), { mode: 'journey', story: 'wheat_lane', node: 'wheat_lane' });
+    expect(save.members.kelly.wound?.name).toBe('왼쪽 갈비');
+    save.formation = ['kelly'];
+    applyBattle(save, summary(save, { encounter: 'c18_duel' }), { mode: 'journey', story: 'customs_yard', node: 'customs_yard' });
+    expect(save.members.kelly.wound?.name).toBe('굳은 손');
+    expect(save.journey.items.mourningRobe).toBe(1);
+    arriveEffects(save, 'reed_hut');
+    expect(save.journey.items.brassWeight).toBe(1);
+  });
+});
+
 describe('서쪽 길 다시 잇기(설계서 20.13)', () => {
   it('14장 · 16장에는 의뢰를 주는 모든 마을과 의뢰 칸에 다시 갈 수 있다 — 둔덕 남쪽 길 · 윗늪(조사대가 물러갔다) · 모래벌을 되건넌다', () => {
     const save = newVeteranSave();
@@ -1448,6 +1558,7 @@ describe('서쪽 길 다시 잇기(설계서 20.13)', () => {
       return r;
     };
     everyQuest(16, 'far_willows');
+    everyQuest(19, 'saddle_pass');
     const late = everyQuest(14, 'depot');
     expect(late.has('upper_swamp')).toBe(true);
     // 이야기 전투 칸(구덩이 · 뿌리 밑)은 계속 닫혀 있고, 12장에는 윗늪도 아직 닫혀 있다

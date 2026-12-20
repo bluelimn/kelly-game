@@ -163,6 +163,9 @@ const STORY_SKILL_WHERE: Record<string, string> = { blast: '6장', gate: '12장 
  * 바르트를 만나면 폭파는 버리고, 레벨로 익힌 강화 술법(실제 술법)을 쓴다.
  */
 export const PROLOGUE_SKILL = 'kelly_breach';
+/** 여섯 번째(17장 산사태 관문 — 전술의 완성): 이 배움(unlock)이 있으면 켈리가 계속 쓴다 */
+export const SIXTH_UNLOCK = 'sixth';
+export const SIXTH_SKILL = 'kelly_sixth';
 const PROLOGUE_TEACHER = 'bart';
 
 export function prologueKelly(save: SaveData): boolean {
@@ -400,6 +403,8 @@ export function knownSkills(save: SaveData, id: string, data: GameData = GAME_DA
     if (data.skills[skill]?.owner === id && !learned.includes(skill) && skillAllowed(save, skill) && ok(save)) learned.push(skill);
   }
   if (id === 'kelly' && save.journey.unlocks.includes('blast') && !learned.includes('kelly_blast')) learned.push('kelly_blast');
+  // 여섯 번째(산사태 관문 — 전술의 완성): 한 번 익히면 계속 쓴다
+  if (id === 'kelly' && save.journey.unlocks.includes(SIXTH_UNLOCK) && !learned.includes(SIXTH_SKILL)) learned.push(SIXTH_SKILL);
   const extra = save.journey.captured.filter((s) => data.skills[s]?.owner === id && !learned.includes(s));
   return [...learned, ...extra];
 }
@@ -814,6 +819,9 @@ export function battleSetup(
   const formation = opts.formation ?? save.formation;
   const front = formation.filter((id) => id in save.members && isJoined(save, id) && !isAway(save, id)).slice(0, MAX_FRONT);
   if (!front.length) front.push('kelly');
+  // 결투(세관 마당): 그 동료 혼자 — 나머지는 대기석에서 지켜본다
+  const solo = opts.encounter ? GAME_DATA.encounters[opts.encounter]?.solo : undefined;
+  if (solo && isJoined(save, solo)) front.splice(0, front.length, solo);
   // 반드시 나가야 하는 동료(쇠 테의 켈리): 출전에 없으면 마지막 자리를 내주고 들어간다.
   for (const id of (opts.encounter && GAME_DATA.encounters[opts.encounter]?.forceFront) || []) {
     if (front.includes(id) || !isJoined(save, id) || isAway(save, id)) continue;

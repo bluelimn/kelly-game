@@ -1,7 +1,7 @@
 import { GAME_DATA } from '../battle/data';
 import { EROSION } from '../battle/engine';
 import { josa } from '../ui/josa';
-import { formatMoney, newDay } from './journey';
+import { formatMoney, newDay, payToll } from './journey';
 import { hpOf, isJoined, joinedIds, joinMember, maxHpOf, MAX_FRONT, RING_CRACKED_STAFF, type SaveData } from './progress';
 import { WORLD, endChapter, type MapNode, type StoryEffect } from './world';
 
@@ -123,9 +123,11 @@ const UNLOCK_NAMES: Record<string, string> = {
   expelled: '장터 감고가 내보냈다 — 장터 마을에는 다시 들어갈 수 없다',
   refugees: '피란 의뢰 — 모래벌까지 호위. 화덕의 걸음: 하루 두 칸, 강행군 없음 · 화덕의 온기: 야영하면 HP +40%, 피로 -1 · 짐승 습격 절반. 계약 제2조: 그동안 이야기 전투에서 폭발 · 폭파를 쓸 수 없다',
   refugeesDone: '8월 19일. 이행. — 피란 의뢰가 끝났다(화덕의 걸음 · 제2조 끝)',
+  sixth: '켈리의 「여섯 번째」 — 여섯이 값을 나눠 낸다(유안이 서 있어야 한다 · 한 전투에 한 번). 동료·술법에서 장착',
+  sacksChoice: '짐칸에 자플랜 징발 곡식 자루가 실려 왔다 — 어떻게 할지 고른다',
 };
 /** 배움이 아닌 소식(그대로 알린다) */
-const NEWS = new Set(['ringCracked', 'pursuit', 'broker', 'passage', 'convoy', 'convoyDone', 'bounty', 'expelled', 'refugees', 'refugeesDone']);
+const NEWS = new Set(['ringCracked', 'pursuit', 'broker', 'passage', 'convoy', 'convoyDone', 'bounty', 'expelled', 'refugees', 'refugeesDone', 'sacksChoice']);
 /** 지우는 배움의 소식(은실 테) */
 const DROP_NAMES: Record<string, string> = {
   ringCracked: '은실 테 두 줄 — 쇠 테 갈라짐이 풀렸다. 켈리의 지팡이가 다시 100까지 찬다',
@@ -257,6 +259,7 @@ export function applyEffect(save: SaveData, eff: StoryEffect | undefined, rng: (
     j.hens = eff.hens;
     out.notes.push(`보수 칸 「닭 ${eff.hens}.」 — 닭 금고(니카의 잔액): 야영한 새벽마다 달걀 하나(식량 +1)`);
   }
+  if (eff.toll) out.notes.push(payToll(save));
   return out;
 }
 

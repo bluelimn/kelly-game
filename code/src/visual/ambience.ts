@@ -151,6 +151,23 @@ export const BG_AMBIENCE: Record<string, Ambience> = {
   'bg.sunken_road': { mood: 'dusk', particles: ['dust'], fg: 'rocks', lights: [{ x: 240, y: 60, r: 70, color: 0xffd8a0 }, { x: 240, y: 168, r: 22, color: LAMP, flicker: true }] },
   'bg.sand_flat': { mood: 'day', particles: ['mist'], fg: 'reeds', lights: [{ x: 380, y: 40, r: 80, color: 0xfff0c8 }] },
   'bg.far_willows': { mood: 'dusk', particles: ['embers'], fg: 'grass', lights: [{ x: 360, y: 70, r: 90, color: SUN }, { x: 150, y: 170, r: 30, color: LAMP, flicker: true }] },
+  // 17 · 18 · 19장(관문 넷): 해 질 녘 산사태 · 등불 헛간 · 한낮 밀밭 · 세관 마당 · 빗속 여울 · 횃불 통과로 · 아침 고개 · 해 질 녘 관문
+  'bg.slide_gate': { mood: 'dusk', particles: ['dust'], fg: 'rocks', lights: [{ x: 380, y: 60, r: 80, color: SUN }, { x: 430, y: 110, r: 16, color: LAMP, flicker: true }] },
+  'bg.grain_barn': { mood: 'night', particles: ['dust'], lights: [{ x: 240, y: 150, r: 36, color: LAMP, flicker: true }, { x: 120, y: 40, r: 26, color: 0xfff0c8 }] },
+  'bg.wheat_lane': { mood: 'day', particles: ['pollen'], fg: 'wheat', clouds: true, lights: [{ x: 400, y: 30, r: 70, color: 0xfff0c8 }] },
+  'bg.customs_yard': { mood: 'day', particles: ['dust'], clouds: true },
+  'bg.rain_ford': { mood: 'fog', particles: ['rain'], fg: 'reeds' },
+  'bg.pass_cart': {
+    mood: 'night',
+    particles: ['embers'],
+    lights: [
+      { x: 90, y: 90, r: 26, color: LAMP, flicker: true },
+      { x: 250, y: 84, r: 26, color: LAMP, flicker: true },
+      { x: 410, y: 92, r: 26, color: LAMP, flicker: true },
+    ],
+  },
+  'bg.saddle_pass': { mood: 'day', particles: ['leaves'], fg: 'grass', clouds: true },
+  'bg.arbein_gate': { mood: 'dusk', particles: ['dust'], fg: 'grass', lights: [{ x: 380, y: 70, r: 90, color: SUN }] },
 };
 
 /** 마을 거리(towns.json 마을 id) — 비는 날씨로 따로 더한다 */
@@ -165,6 +182,9 @@ export const STREET_AMBIENCE: Record<string, Ambience> = {
   market: { mood: 'day', particles: ['dust'] },
   depot: { mood: 'day', particles: ['dust'] },
   haren_ferry: { mood: 'swamp', particles: ['mist'] },
+  grain_gate: { mood: 'dusk', particles: ['dust'] },
+  customs: { mood: 'day', particles: ['dust'] },
+  shore_village: { mood: 'fog', particles: ['mist'] },
 };
 
 const FALLBACK: Ambience = { mood: 'day', particles: [] };

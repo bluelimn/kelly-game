@@ -63,6 +63,19 @@ const NPC_PORTRAITS: Record<string, string> = {
   아르노: 'arno',
   사호: 'saho',
   수송대장: 'convoy_chief',
+  '한 노마': 'han_noma',
+  '이 노마': 'i_noma',
+  '요 노마': 'yo_noma',
+  노엘: 'noel',
+  파스칼: 'pascal',
+  '곡물청 관문지기': 'grain_keeper',
+  수레꾼: 'carter',
+  '밀밭 노인': 'wheat_elder',
+  '상주 여자': 'mourner',
+  세관장: 'customs_chief',
+  '바닷가 할머니': 'shore_granny',
+  '관문 할머니': 'gate_granny',
+  회계원: 'accountant',
 };
 
 /** "kelly:smile" → 말하는 사람 id 와 표정 칸 */

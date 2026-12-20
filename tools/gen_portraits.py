@@ -2370,6 +2370,416 @@ for _name, _fn in (('ferry_wife', ferry_wife), ('hearth_elder', hearth_elder), (
     PEOPLE[_name] = _fn
 
 
+# ───────── M12(17~19장 — 로엔 서쪽에서 아르베인 관문까지) ─────────
+
+M12_FACE = [5, 7, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 8, 8, 7, 7, 6, 5, 4]
+M12_THIN = [5, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 7, 7, 6, 6, 5, 4, 3]
+
+
+def m12_head(cv, expr, p, rows=M12_FACE, top=12, wrinkles=False, lip=LIP, mouth_expr=None, brow=None):
+    """얼굴 · 눈 · 눈썹 · 코 · 입(눈 21줄 기준). wrinkles 면 이마 · 눈꼬리 · 팔자 주름."""
+    face(cv, p['skin'], rows, top=top)
+    if wrinkles:
+        line = shade(p['skin'], 0.74)
+        cv.sym(15, 19, 22, line), cv.sym(17, 20, 22, line)
+        cv.sdot(16, 22, line), cv.sdot(18, 26, line), cv.sdot(19, 27, line), cv.sdot(20, 29, line)
+    eyes(cv, expr, p['eye'], y=21, x=17)
+    brows(cv, expr, brow or p['hair'], y=19, x=17, w=4)
+    nose(cv, p['skin'], y=25)
+    mouth(cv, mouth_expr or expr, y=28, lip=lip, w=2)
+
+
+def m12_short_hair(cv, color, hi=None, top=9, side=20):
+    """짧게 친 머리: 위가 평평하고 옆머리가 귀 위까지."""
+    for y in range(top, 15):
+        cv.sym(y, 15 + (1 if y == top else 0), 23, color)
+    for y in range(15, side):
+        cv.sym(y, 15, 15, color)
+    if hi:
+        for x in range(18, 31, 3):
+            cv.dot(x, top + 1, hi)
+
+
+# 노마 삼형제(자플랜 무가 노마 가문): 각지게 재단한 강철 회색 상의(가운데 여밈선), 진홍 깃, 왼 가슴의 놋쇠 단추 — 순번대로 하나 · 둘 · 셋.
+NOMA = dict(coat=(126, 132, 142), coat_dk=(86, 92, 104), coat_hi=(164, 170, 180), crimson=(150, 36, 44), brass=(206, 168, 76),
+            skin=(220, 184, 150), hair=(46, 40, 38), hair_hi=(80, 72, 66), eye=(70, 66, 60), scar=(200, 140, 128))
+
+
+def noma_body(cv, p, buttons, top=37, neck_top=30):
+    torso(cv, p['coat'], top=top)
+    for y in range(top + 1, 48):
+        cv.sym(y, 8, 10, p['coat_dk'])
+        cv.dot(23, y, p['coat_dk'])
+    cv.sym(top + 1, 12, 15, p['coat_hi'])
+    for k in range(buttons):
+        cv.dot(30, top + 3 + k * 3, p['brass']), cv.dot(31, top + 3 + k * 3, shade(p['brass'], 0.75))
+    neck(cv, p['skin'], x0=21, y0=neck_top, y1=top - 3)
+    for y in range(top - 4, top):
+        cv.sym(y, 18, 23, p['crimson'])
+    cv.sym(top - 4, 18, 23, shade(p['crimson'], 1.3))
+
+
+def han_noma(expr):
+    """한 노마(장남): 짧게 친 평평한 머리, 각진 턱, 왼쪽 눈썹 끝을 가로지른 흉, 굳게 다문 입. 단추 하나."""
+    p = NOMA
+    cv = Canvas()
+    noma_body(cv, p, 1)
+    m12_head(cv, 'angry' if expr == 'normal' else expr, p, rows=[6, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 8, 8, 7, 6],
+             mouth_expr='normal' if expr in ('normal', 'smile') else expr, lip=(150, 100, 90))
+    cv.dot(30, 18, p['scar']), cv.dot(31, 19, p['scar']), cv.dot(29, 20, p['scar']), cv.dot(32, 18, p['scar'])
+    m12_short_hair(cv, p['hair'], p['hair_hi'])
+    cv.outline()
+    return cv.img
+
+
+def i_noma(expr):
+    """이 노마(차남): 형과 엇비슷한 얼굴(흉 없음), 더 마르고 목이 길다, 셈하느라 살짝 벌린 입. 단추 둘."""
+    p = NOMA
+    cv = Canvas()
+    noma_body(cv, p, 2, top=39)
+    m12_head(cv, expr, p, rows=M12_THIN, lip=(150, 100, 90), mouth_expr='surprised' if expr == 'normal' else expr)
+    m12_short_hair(cv, p['hair'], p['hair_hi'])
+    cv.outline()
+    return cv.img
+
+
+def yo_noma(expr):
+    """요 노마(막내, 열여덟쯤): 정수리에 뻗친 짧은 머리, 볼의 주근깨, 아직 각이 없는 둥근 턱. 단추 셋."""
+    p = dict(NOMA, skin=(228, 192, 160))
+    cv = Canvas()
+    noma_body(cv, p, 3)
+    m12_head(cv, expr, p, rows=[6, 7, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 8, 8, 7, 6, 5, 4, 3], lip=(170, 104, 96))
+    for x, y in ((18, 24), (19, 25), (20, 24), (17, 25)):
+        cv.sdot(x, y, (186, 126, 96))
+    m12_short_hair(cv, p['hair'], p['hair_hi'], top=10)
+    for x, y in ((18, 8), (19, 9), (22, 7), (23, 8), (26, 8), (27, 9), (30, 9)):
+        cv.dot(x, y, p['hair'])
+    cv.outline()
+    return cv.img
+
+
+# 노엘(벨류엔 회수과 결계형 술사, 스물여덟): 어깨에 닿는 바랜 갈색 머리, 창백하고 마른 얼굴, 눈 밑 그늘, 얕은 숨에 벌어진 입.
+# 회색 여행 외투(목 뒤로 젖힌 두건).
+NOEL = dict(skin=(232, 212, 196), hair=(132, 104, 82), hair_hi=(162, 134, 108), eye=(96, 104, 92), coat=(118, 120, 122), coat_dk=(86, 88, 92),
+            hood=(98, 100, 104))
+
+
+def noel(expr):
+    p = NOEL
+    cv = Canvas()
+    for y in range(33, 40):
+        cv.sym(y, 11, 18, p['hood'])
+    torso(cv, p['coat'], top=37)
+    for y in range(38, 48):
+        cv.sym(y, 8, 10, p['coat_dk'])
+        cv.dot(23, y, p['coat_dk'])
+    neck(cv, p['skin'], x0=21, y0=30, y1=37)
+    m12_head(cv, expr, p, rows=M12_THIN, lip=(168, 120, 116), mouth_expr='surprised' if expr == 'normal' else expr)
+    cv.sym(23, 17, 20, shade(p['skin'], 0.84))
+    for y in range(8, 15):
+        cv.sym(y, 15 + max(0, 10 - y), 23, p['hair'])
+    for y in range(15, 35):
+        cv.sym(y, 13, 15 if y < 30 else 16, p['hair'])
+    for x in (17, 21, 26, 30):
+        cv.dot(x, 10, p['hair_hi'])
+    cv.outline()
+    return cv.img
+
+
+# 파스칼(회수과 서기, 스물 남짓): 헝클어진 밤색 머리, 놀라 벌린 입이 잦다, 회색 외투, 손에 쥔 소문 카드 한 장.
+PASCAL = dict(skin=(230, 198, 170), hair=(120, 78, 50), hair_hi=(156, 106, 70), eye=(92, 80, 64), coat=(112, 114, 118), coat_dk=(80, 82, 88),
+              card=(236, 230, 210), ink=(80, 70, 60))
+
+
+def pascal(expr):
+    p = PASCAL
+    cv = Canvas()
+    torso(cv, p['coat'], top=37)
+    for y in range(38, 48):
+        cv.sym(y, 8, 10, p['coat_dk'])
+        cv.dot(23, y, p['coat_dk'])
+    neck(cv, p['skin'], x0=21, y0=30, y1=36)
+    m12_head(cv, expr, p, lip=(170, 112, 100))
+    for y in range(7, 15):
+        cv.sym(y, 14 + max(0, 10 - y), 23, p['hair'])
+    for y in range(15, 21):
+        cv.sym(y, 14, 15, p['hair'])
+    for x, y in ((16, 6), (20, 5), (25, 6), (29, 5), (33, 7), (13, 11), (34, 12), (19, 15), (27, 15)):
+        cv.dot(x, y, p['hair'])
+    for x in (18, 23, 28):
+        cv.dot(x, 9, p['hair_hi'])
+    for y in range(34, 44):
+        cv.span(y, 33, 40, p['card'])
+    for y in (36, 38, 40):
+        cv.span(y, 35, 38, p['ink'])
+    fist(cv, 32, 42, p['skin'], w=7)
+    cv.outline()
+    return cv.img
+
+
+# 곡물청 관문지기(예순 남짓): 성긴 흰 머리, 흰 수염 그루터기, 깊은 주름, 밀짚 빛 조끼에 갈색 웃옷, 허리에 열쇠 꾸러미(칼은 없다).
+KEEPER12 = dict(skin=(196, 150, 116), hair=(218, 214, 204), eye=(66, 56, 46), stubble=(196, 190, 180), vest=(206, 176, 110),
+                vest_dk=(166, 136, 80), shirt=(120, 92, 70), key=(176, 166, 140), key_dk=(120, 110, 92))
+
+
+def grain_keeper(expr):
+    p = KEEPER12
+    cv = Canvas()
+    torso(cv, p['shirt'], top=37)
+    for y in range(38, 48):
+        cv.sym(y, 7, 17, p['vest'])
+        cv.sym(y, 7, 8, p['vest_dk'])
+    for x, y in ((34, 43), (36, 44), (35, 46), (37, 46), (34, 47)):
+        cv.dot(x, y, p['key']), cv.dot(x + 1, y, p['key_dk'])
+    neck(cv, p['skin'], x0=21, y0=30, y1=36)
+    m12_head(cv, expr, p, wrinkles=True, lip=(140, 92, 80))
+    for y in range(26, 33):
+        for x in range(17, 31):
+            if (x + y) % 2 and cv.get(x, y)[3] and not (y in (28, 29) and 21 <= x <= 26):
+                cv.dot(x, y, p['stubble'])
+    for y in range(10, 13):
+        cv.sym(y, 17 + max(0, 11 - y), 23, p['hair'])
+    for y in range(13, 22):
+        cv.sym(y, 15, 15, p['hair'])
+    cv.outline()
+    return cv.img
+
+
+# 수레꾼(곡물청): 볕에 검게 탄 얼굴, 이마에 맨 땀수건, 헝클어진 갈색 머리, 단추 하나 없는 밀짚 빛 조끼.
+CARTER = dict(skin=(176, 124, 88), hair=(92, 66, 46), eye=(60, 48, 40), band=(176, 160, 128), vest=(204, 172, 104), vest_dk=(160, 130, 76),
+              shirt=(140, 120, 96))
+
+
+def carter(expr):
+    p = CARTER
+    cv = Canvas()
+    torso(cv, p['shirt'], top=37)
+    for y in range(38, 48):
+        cv.sym(y, 7, 18, p['vest'])
+        cv.sym(y, 7, 8, p['vest_dk'])
+    cv.dot(30, 41, (120, 96, 60)), cv.dot(30, 47, (120, 96, 60))
+    neck(cv, p['skin'], x0=21, y0=30, y1=36)
+    m12_head(cv, expr, p, lip=(130, 80, 66))
+    for y in range(8, 15):
+        cv.sym(y, 15 + max(0, 10 - y), 23, p['hair'])
+    for y in range(15, 20):
+        cv.sym(y, 15, 15, p['hair'])
+    cv.span(14, 15, 32, p['band']), cv.span(15, 15, 32, shade(p['band'], 0.8))
+    cv.dot(14, 15, p['band']), cv.dot(13, 16, p['band']), cv.dot(13, 17, shade(p['band'], 0.8))
+    cv.outline()
+    return cv.img
+
+
+# 밀밭 노인(로엔 들): 챙 넓은 밀짚모자, 볕에 탄 주름진 얼굴, 흰 수염, 밀색 웃옷, 어깨에 걸친 낫.
+WHEAT_ELDER = dict(skin=(190, 140, 100), hair=(220, 216, 206), eye=(64, 54, 44), hat=(226, 196, 120), hat_dk=(180, 150, 84), shirt=(196, 170, 120),
+                   shirt_dk=(150, 126, 86), blade=(190, 194, 198), handle=(120, 90, 60))
+
+
+def wheat_elder(expr):
+    p = WHEAT_ELDER
+    cv = Canvas()
+    torso(cv, p['shirt'], top=37)
+    for y in range(38, 48):
+        cv.sym(y, 8, 10, p['shirt_dk'])
+    neck(cv, p['skin'], x0=21, y0=30, y1=36)
+    m12_head(cv, expr, p, wrinkles=True, lip=(130, 84, 70))
+    for y in range(27, 35):
+        hw = 8 if y < 31 else 8 - (y - 30) * 2
+        for x in range(24 - hw, 24 + hw):
+            if y < 29 and abs(x - 23.5) < 4:
+                continue
+            cv.dot(x, y, p['hair'] if (x + y) % 3 else shade(p['hair'], 0.85))
+    mouth(cv, expr, y=28, lip=(130, 84, 70), w=2)
+    for y in range(3, 12):
+        cv.sym(y, 15 + max(0, 6 - y), 23, p['hat'])
+    cv.sym(10, 15, 23, p['hat_dk']), cv.sym(11, 15, 23, p['hat_dk'])
+    cv.span(12, 5, 42, p['hat']), cv.span(13, 6, 41, p['hat_dk'])
+    for x in range(8, 40, 3):
+        cv.dot(x, 12, shade(p['hat'], 1.08))
+    for k in range(12):
+        cv.dot(38 - k // 3, 47 - k, p['handle'])
+    for x, y in ((35, 35), (36, 34), (38, 33), (40, 33), (42, 34), (43, 36), (44, 38)):
+        cv.dot(x, y, p['blade'])
+    cv.outline()
+    return cv.img
+
+
+# 상주 여자(세관 마을): 흰 삼베 상복 머릿수건(이마까지 덮어 턱 아래로), 흰 삼베 저고리, 울어서 붉은 눈가.
+MOURNER = dict(skin=(226, 196, 172), hair=(50, 42, 40), eye=(80, 66, 56), hemp=(230, 224, 206), hemp_dk=(190, 182, 160), hemp_hi=(246, 242, 230))
+
+
+def mourner(expr):
+    p = MOURNER
+    cv = Canvas()
+    torso(cv, p['hemp'], top=37)
+    for y in range(38, 48):
+        cv.sym(y, 8, 10, p['hemp_dk'])
+    for k in range(6):
+        cv.sdot(21 - k // 2, 37 + k, p['hemp_dk'])
+    neck(cv, p['skin'], x0=21, y0=30, y1=36)
+    if expr == 'normal':
+        face(cv, p['skin'], M12_FACE, top=12)
+        cv.sym(21, 17, 20, shade(p['skin'], 0.62)), cv.sym(22, 17, 20, OUT), cv.sdot(18, 22, p['eye'])
+        cv.sym(23, 17, 20, (210, 150, 140))
+        brows(cv, 'normal', p['hair'], y=19, x=17, w=4)
+        nose(cv, p['skin'], y=25)
+        mouth(cv, 'normal', y=28, lip=(170, 120, 112), w=2)
+    else:
+        m12_head(cv, expr, p, lip=(170, 120, 112))
+    for y in range(5, 17):
+        cv.sym(y, 13 + max(0, 10 - y), 23, p['hemp'])
+    for y in range(17, 33):
+        cv.sym(y, 13, 15, p['hemp'])
+    cv.span(16, 15, 32, p['hemp_dk'])
+    for x in range(16, 32, 4):
+        cv.dot(x, 9, p['hemp_hi'])
+    cv.dot(18, 17, p['hair']), cv.dot(29, 17, p['hair'])
+    cv.span(33, 20, 27, p['hemp']), cv.span(34, 22, 25, p['hemp_dk'])
+    cv.outline()
+    return cv.img
+
+
+# 세관장(타르실 세관): 마흔 남짓. 여러 빛깔 천을 이은 다채색 옷(타르실), 가슴에 놋쇠 저울 문장, 다듬은 콧수염, 납작한 모자(푸른 테).
+CUSTOMS = dict(skin=(214, 172, 136), hair=(70, 54, 44), eye=(70, 60, 50), stripes=((170, 60, 52), (70, 120, 96), (200, 160, 70), (64, 96, 150)),
+               brass=(206, 168, 76), cap=(56, 70, 100), rim=(90, 140, 200))
+
+
+def customs_chief(expr):
+    p = CUSTOMS
+    cv = Canvas()
+    torso(cv, p['stripes'][0], top=37)
+    for y in range(37, 48):
+        for x in range(4, 44):
+            if cv.get(x, y)[3]:
+                cv.dot(x, y, p['stripes'][(x // 4) % 4])
+    for x, y in ((21, 41), (22, 40), (23, 39), (24, 39), (25, 40), (26, 41), (23, 42), (24, 42), (23, 43), (24, 43)):
+        cv.dot(x, y, p['brass'])
+    cv.dot(20, 42, p['brass']), cv.dot(27, 42, p['brass'])
+    neck(cv, p['skin'], x0=21, y0=30, y1=36)
+    m12_head(cv, expr, p, lip=(150, 96, 84))
+    cv.sym(27, 19, 23, p['hair']), cv.sdot(18, 28, p['hair'])
+    for y in range(13, 21):
+        cv.sym(y, 15, 15, p['hair'])
+    for y in range(6, 12):
+        cv.sym(y, 16 + max(0, 8 - y), 23, p['cap'])
+    cv.span(12, 14, 33, p['rim']), cv.span(13, 14, 33, shade(p['rim'], 0.7))
+    cv.outline()
+    return cv.img
+
+
+# 바닷가 할머니(둑 아래): 바람에 검게 그은 얼굴과 깊은 주름, 갈색 머릿수건, 등에 진 곡식 자루 둘(어깨 너머로 보인다),
+# 앞에 든 손 — 엄지 끝이 검다(곡식 자루를 꿰매던 손).
+SHORE = dict(skin=(158, 110, 80), hair=(220, 216, 206), eye=(60, 48, 40), scarf=(120, 92, 66), scarf_dk=(88, 66, 48), coat=(96, 100, 98),
+             coat_dk=(70, 74, 72), sack=(186, 160, 112), sack_dk=(140, 116, 76))
+
+
+def shore_granny(expr):
+    p = SHORE
+    cv = Canvas()
+    for y in range(26, 42):
+        cv.sym(y, 3, 11, p['sack'])
+        cv.sym(y, 3, 4, p['sack_dk'])
+    cv.sym(25, 5, 9, p['sack_dk']), cv.sym(24, 6, 8, p['sack'])
+    torso(cv, p['coat'], top=37)
+    for y in range(38, 48):
+        cv.sym(y, 8, 10, p['coat_dk'])
+    for y in range(36, 48):
+        cv.sym(y, 13, 14, p['scarf_dk'])
+    neck(cv, p['skin'], x0=22, y0=30, y1=37)
+    m12_head(cv, expr, p, wrinkles=True, lip=(118, 72, 60))
+    for y in range(6, 17):
+        cv.sym(y, 14 + max(0, 10 - y), 23, p['scarf'])
+    for y in range(17, 30):
+        cv.sym(y, 14, 15, p['scarf'])
+    cv.span(16, 16, 31, p['scarf_dk'])
+    for x in (17, 21, 27, 30):
+        cv.dot(x, 17, p['hair'])
+    fist(cv, 30, 41, p['skin'], w=7)
+    cv.dot(30, 41, (30, 26, 28)), cv.dot(31, 41, (30, 26, 28)), cv.dot(30, 42, (40, 34, 34))
+    cv.outline()
+    return cv.img
+
+
+# 관문 할머니(아르베인 국경): 작고 꼿꼿하다. 틀어 올린 흰 머리, 깊은 주름, 바랜 청색 숄, 손에 날 없는 창 자루(키보다 길다).
+GATE_GRANNY = dict(skin=(188, 140, 108), hair=(232, 228, 220), hair_dk=(190, 186, 178), eye=(60, 50, 44), shawl=(112, 138, 168),
+                   shawl_dk=(78, 98, 128), shawl_hi=(156, 178, 200), coat=(110, 92, 74), pole=(140, 104, 66), pole_dk=(96, 70, 44))
+
+
+def gate_granny(expr):
+    p = GATE_GRANNY
+    cv = Canvas()
+    for y in range(2, 48):
+        cv.span(y, 38, 39, p['pole'])
+        cv.dot(39, y, p['pole_dk'])
+    torso(cv, p['coat'], top=38)
+    for y in range(36, 48):
+        cv.sym(y, 8, 18 if y < 42 else 14, p['shawl'])
+    for y in range(37, 48, 3):
+        for x in range(9, 18, 3):
+            cv.sdot(x, y, p['shawl_hi'])
+    cv.sym(36, 14, 23, p['shawl_dk'])
+    neck(cv, p['skin'], x0=22, y0=30, y1=36)
+    m12_head(cv, expr, p, wrinkles=True, lip=(130, 84, 72), mouth_expr='normal' if expr == 'smile' else expr)
+    if expr == 'smile':
+        cv.sdot(21, 27, (130, 84, 72))
+    for y in range(9, 15):
+        cv.sym(y, 15 + max(0, 11 - y), 23, p['hair'])
+    for y in range(15, 21):
+        cv.sym(y, 15, 15, p['hair_dk'])
+    for y in range(4, 9):
+        cv.sym(y, 20 + (1 if y in (4, 8) else 0), 23, p['hair'])
+    cv.sym(6, 21, 23, p['hair_dk'])
+    fist(cv, 35, 38, p['skin'], w=6)
+    cv.outline()
+    return cv.img
+
+
+# 회계원(타르실 세관): 서른 남짓. 단정한 옆 가르마, 동그란 철테 안경, 귀에 꽂은 깃펜, 짙은 녹색 웃옷, 잉크 묻은 손가락에 장부.
+CLERK12 = dict(skin=(224, 192, 164), hair=(84, 66, 52), hair_hi=(116, 94, 76), eye=(70, 76, 70), coat=(58, 84, 72), coat_dk=(40, 60, 52),
+               wire=(150, 150, 156), ledger=(140, 70, 54), page=(232, 224, 200), ink=(40, 50, 80), quill=(240, 236, 226))
+
+
+def accountant(expr):
+    p = CLERK12
+    cv = Canvas()
+    torso(cv, p['coat'], top=37)
+    for y in range(38, 48):
+        cv.sym(y, 8, 10, p['coat_dk'])
+        cv.dot(23, y, p['coat_dk'])
+    neck(cv, p['skin'], x0=21, y0=30, y1=36)
+    for y in range(33, 37):
+        cv.sym(y, 19, 23, p['page'])
+    m12_head(cv, expr, p, lip=(160, 106, 96))
+    for x in range(16, 22):
+        cv.sdot(x, 19 if expr != 'surprised' else 18, p['wire'])
+        cv.sdot(x, 24, p['wire'])
+    for y in range(19, 25):
+        cv.sdot(16, y, p['wire']), cv.sdot(21, y, p['wire'])
+    cv.span(21, 22, 25, p['wire'])
+    for y in range(8, 15):
+        cv.sym(y, 15 + max(0, 10 - y), 23, p['hair'])
+    for y in range(15, 21):
+        cv.sym(y, 15, 15, p['hair'])
+    cv.span(9, 19, 19, p['skin'])
+    for x in range(20, 31, 2):
+        cv.dot(x, 10, p['hair_hi'])
+    for k in range(7):
+        cv.dot(33 + k // 2, 12 + k, p['quill'])
+    for y in range(38, 46):
+        cv.span(y, 30, 40, p['ledger'])
+    cv.span(38, 31, 39, p['page'])
+    fist(cv, 29, 43, p['skin'], w=6)
+    cv.dot(30, 43, p['ink']), cv.dot(31, 44, p['ink'])
+    cv.outline()
+    return cv.img
+
+
+for _name, _fn in (('han_noma', han_noma), ('i_noma', i_noma), ('yo_noma', yo_noma), ('noel', noel), ('pascal', pascal),
+                   ('grain_keeper', grain_keeper), ('carter', carter), ('wheat_elder', wheat_elder), ('mourner', mourner),
+                   ('customs_chief', customs_chief), ('shore_granny', shore_granny), ('gate_granny', gate_granny), ('accountant', accountant)):
+    PEOPLE[_name] = _fn
+
+
 def sheet(fn):
     return strip([fn(e) for e in EXPRS])
 

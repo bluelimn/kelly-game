@@ -36,6 +36,9 @@ import {
   shareTasks,
   stepsLeft,
   storyTravel,
+  chooseSacks,
+  sacksPending,
+  SACKS,
   talk,
   talkAt,
   type Arrival,
@@ -196,6 +199,8 @@ export class MapScene extends Phaser.Scene {
     if (here.story && j.cleared.includes(j.node)) await this.play(interludeKey(here.onWin));
     const newChapter = !seenScene(this.save, chapterCardKey(j.chapter));
     await this.play(chapterCardKey(j.chapter));
+    // 곡식 자루(통과로 짐칸을 이긴 뒤): 돌려줄지 싣고 갈지 고른다
+    if (sacksPending(this.save)) notes.push(...(await this.askSacks()));
     // 이야기가 일행을 옮긴다(여울 건너편 → 실베인 마을): 새 장이 시작되는 곳으로
     const moved = storyTravel(this.save, Math.random);
     if (moved) {
@@ -280,6 +285,27 @@ export class MapScene extends Phaser.Scene {
     await this.play(interludeKey(node(id).onArrive));
     if (eff?.chapter !== undefined) await this.play(chapterCardKey(this.save.journey.chapter));
     return this.effectNotes(eff);
+  }
+
+  /** 곡식 자루: 둑 아래 사람들이 「자진 납부」로 저울에 올린 자플랜 징발 곡식 — 돌려준다 / 싣고 간다(한 번만 묻는다) */
+  private async askSacks(): Promise<string[]> {
+    this.stopBubbles?.();
+    const pick = await openDialog({
+      title: '곡식 자루',
+      message:
+        '짐칸에 자플랜 징발 곡식 자루가 실려 왔다 — 둑 아래 사람들이 「자진 납부」로 제 손으로 저울에 올린 자루다. 귀퉁이를 기운 것, 매듭이 다른 것.\n\n' +
+        `돌려준다: 바닷가 마을이 일행을 숨겨 준다 — 상점 ${Math.round(SACKS.discount * 10)}할 싸고 식량 값이 제값, 19장 길의 수배 습격 절반.\n` +
+        `싣고 간다: 식량 +${SACKS.food} · ${SACKS.money}돈. 경비대가 쫓는다 — 19장 길의 수배 습격 +${Math.round(SACKS.keptRate * 10)}할.`,
+      ok: '돌려준다',
+      cancel: '싣고 간다',
+    });
+    const give = pick !== null;
+    const r = chooseSacks(this.save, give);
+    if (!r.ok) return [];
+    storeSave(this.save);
+    playSfx(give ? 'levelup' : 'ui.coin');
+    await this.play(give ? 'sacks.return' : 'sacks.keep');
+    return r.note ? [r.note] : [];
   }
 
   /** 접경의 몫: 몫 화면 → (켈리가 「때리는 거요?」라고 물었으면 그 대화) → 마친다 → 대신 진 동료의 대사 → 걸쭉해진 죽. */
@@ -562,6 +588,18 @@ export class MapScene extends Phaser.Scene {
             }
           }
           break;
+        case 'sea':
+          // 서쪽 바다: 짙은 물빛에 물결 줄(아르베인 관문 아래 — 길이 끝나는 데)
+          g.fillStyle(0x4f7fae, 0.55).fillPoints(poly(r.points), true);
+          for (let y = y0 + 3; y < y1; y += 5) {
+            for (let x = x0 + 2; x < x1 - 6; x += 11) {
+              const jx = x + (rnd() - 0.5) * 4;
+              if (!inside(r.points, jx, y) || !inside(r.points, jx + 6, y)) continue;
+              g.lineStyle(1, 0xcfe0f0, 0.5).lineBetween(jx, y, jx + 3, y - 1);
+              g.lineBetween(jx + 3, y - 1, jx + 6, y);
+            }
+          }
+          break;
         case 'sand':
           // 모래벌: 강 한가운데 물 밑 모래 등 — 강물 위에 엷은 모래빛과 비스듬한 줄무늬
           g.fillStyle(0xe2cf9a, 0.55).fillPoints(poly(r.points), true);
@@ -599,7 +637,9 @@ export class MapScene extends Phaser.Scene {
                 ? '#3d3526'
                 : r.kind === 'wheat'
                   ? '#5a4618'
-                  : '#2f2a24';
+                  : r.kind === 'sea'
+                    ? '#e8f0f8'
+                    : '#2f2a24';
       const originX = r.kind === 'belluen' ? 1 : 0.5;
       const forest = r.kind === 'forest';
       this.decorLabels.add(addLabel(this, r.labelAt[0], r.labelAt[1], r.label, { size: 'tiny', color, bold: true, originX, ...(forest ? { align: 'center', lineSpacing: -1 } : {}) }));

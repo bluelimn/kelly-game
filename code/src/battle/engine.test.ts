@@ -1587,3 +1587,220 @@ describe('완주', () => {
     }
   });
 });
+
+describe('17·18·19장의 전투 규칙', () => {
+  const tough = (b: Battle) => {
+    for (const p of b.members) p.maxHp = p.hp = 99999;
+  };
+  const hardFoes = (b: Battle) => {
+    for (const e of b.enemies) e.maxHp = e.hp = 99999;
+  };
+  const runOut = (b: Battle, until = 50): BattleEvent[] => {
+    const ev: BattleEvent[] = [];
+    while (!b.outcome && b.round < until) {
+      const s = b.step();
+      if (s.kind === 'events') ev.push(...s.events);
+      if (s.kind === 'playerTurn') ev.push(...b.submit({ type: 'guard' }));
+    }
+    return ev;
+  };
+  const turnAt = (b: Battle, id: string, round: number) => {
+    turnOf(b, id);
+    while (b.round < round) {
+      b.submit({ type: 'guard' });
+      turnOf(b, id);
+    }
+  };
+
+  it('여섯 번째: 유안이 서 있어야 — 서 있는 동료가 저마다 값을 하나씩(종이 · 시약 · 빗나감), 동료에게 튀지 않고 한 전투에 한 번. 낸 동료는 정산에 남는다', () => {
+    const alone = new Battle(encounter(['wild_dog'], ['kelly']), fixed(0.5), GAME_DATA, [lv('kelly', 23, ['kelly_sixth'])], { areaLevel: 23 });
+    turnOf(alone, 'kelly');
+    expect(alone.skillCheck(alone.byId('kelly'), 'kelly_sixth').reason).toContain('유안');
+
+    const b = new Battle(encounter(['wild_dog', 'wild_dog'], ['kelly']), fixed(0.5), GAME_DATA, [lv('kelly', 23, ['kelly_sixth']), lv('yuan', 23, []), lv('bart', 23, []), lv('nika', 23, [])], { areaLevel: 23 });
+    tough(b);
+    hardFoes(b);
+    const kelly = b.byId('kelly');
+    const yuan = b.byId('yuan');
+    const bart = b.byId('bart');
+    turnOf(b, 'kelly');
+    const paper = yuan.resources.paper;
+    const reagent = bart.resources.reagent;
+    const ev = b.submit({ type: 'skill', skill: 'kelly_sixth' });
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'sixthShare', who: 'kelly' }));
+    expect([yuan.resources.paper, bart.resources.reagent]).toEqual([paper - 1, reagent - 1]);
+    expect(b.findStatus(b.byId('nika'), 'takesMiss')).toBeTruthy();
+    expect(b.enemies.every((e) => ev.some((x) => x.t === 'damage' && x.who === e.id))).toBe(true);
+    expect(ev.some((x) => x.t === 'damage' && b.members.some((m) => m.id === x.who))).toBe(false);
+    expect(b.skillCheck(kelly, 'kelly_sixth')).toEqual({ ok: false, reason: '한 전투에 한 번 — 이미 썼다' });
+    expect(b.settle().filter((l) => l.shared).map((l) => l.id).sort()).toEqual(['bart', 'kelly', 'nika', 'yuan']);
+  });
+
+  it('여섯 번째(산사태 관문): 3라운드부터 끝내는 술법 — 쓴 라운드가 끝나면 수비대가 문을 비운다', () => {
+    const b = new Battle(GAME_DATA.encounters.c17_slide, fixed(0.5), GAME_DATA, [lv('kelly', 23, []), lv('yuan', 23, [])], { areaLevel: 23 });
+    tough(b);
+    hardFoes(b);
+    const kelly = b.byId('kelly');
+    expect(kelly.skills).toContain('kelly_sixth');
+    turnOf(b, 'kelly');
+    expect(b.skillCheck(kelly, 'kelly_sixth')).toEqual({ ok: false, reason: '3라운드부터 쓸 수 있다' });
+    b.submit({ type: 'guard' });
+    turnAt(b, 'kelly', 3);
+    b.submit({ type: 'skill', skill: 'kelly_sixth' });
+    expect(runOut(b).some((e) => e.t === 'finish')).toBe(true);
+    expect(b.outcome).toBe('win');
+  });
+
+  it('나눠 낸 값(곡물청 헛간): 일곱이 앓아누웠다 — 대기석도. 노마 하나가 넘어지면 셋이 다 포개지고 수비대는 그대로, 5라운드를 버티면 물러간다', () => {
+    const b = new Battle(GAME_DATA.encounters.c17_barn, fixed(0.5), GAME_DATA, [lv('nika', 24, ['nika_stumble']), lv('kelly', 24, [])], { areaLevel: 24, bench: [lv('bart', 24, [])] });
+    tough(b);
+    hardFoes(b);
+    expect(b.members.every((m) => b.findStatus(m, 'bedridden'))).toBe(true);
+    turnOf(b, 'nika');
+    const han = b.enemies.find((e) => e.defId === 'han_noma')!;
+    const ev = b.submit({ type: 'skill', skill: 'nika_stumble', target: han.id });
+    const nomas = b.enemies.filter((e) => GAME_DATA.enemies[e.defId].chain === 'noma');
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'chain', who: han.id }));
+    expect(nomas.every((e) => b.findStatus(e, 'tripped'))).toBe(true);
+    expect(b.findStatus(b.enemies.find((e) => e.defId === 'gate_guard')!, 'tripped')).toBeUndefined();
+    const end = runOut(b);
+    expect(end).toContainEqual({ t: 'withdraw', by: 'noma' });
+    expect(b.outcome).toBe('win');
+    expect(b.round).toBe(5);
+  });
+
+  it('앓아누움: 누워 있으니 넘어지지 않는다(좁은 길에서 넘어져라가 우리 편에게 튀어도)', () => {
+    const b = new Battle({ ...GAME_DATA.encounters.c17_barn, narrow: 4 }, fixed(0.1), GAME_DATA, [lv('nika', 24, ['nika_trip']), lv('kelly', 24, [])], { areaLevel: 24 });
+    tough(b);
+    turnOf(b, 'nika');
+    const ev = b.submit({ type: 'skill', skill: 'nika_trip' });
+    expect(ev).toContainEqual({ t: 'resist', who: 'kelly', status: 'tripped' });
+    expect(b.findStatus(b.byId('kelly'), 'tripped')).toBeUndefined();
+  });
+
+  it('겨눈 손(밀밭): 노엘의 결계가 위그를 감싸면 위그가 받는 피해의 절반을 노엘이 받는다. 동료가 3할 아래면 1라운드에도 — 쓰러뜨리지 않고 물러간다', () => {
+    const b = new Battle(GAME_DATA.encounters.c18_wheat, fixed(0.5), GAME_DATA, [lv('kelly', 24, []), lv('yuan', 24, []), lv('rin', 24, [])], { areaLevel: 24 });
+    tough(b);
+    const wieg = b.enemies.find((e) => e.defId === 'wieg_field')!;
+    const noel = b.enemies.find((e) => e.defId === 'noel')!;
+    expect(b.findStatus(b.byId('rin'), 'halfBreath')).toBeTruthy();
+    turnOf(b, 'kelly');
+    while (!b.findStatus(wieg, 'warded')) {
+      b.submit({ type: 'guard' });
+      turnOf(b, 'kelly');
+    }
+    const noelHp = noel.hp;
+    const hit = b.submit({ type: 'attack', target: wieg.id });
+    const ward = hit.find((e) => e.t === 'ward');
+    expect(ward).toMatchObject({ who: noel.id, for: wieg.id });
+    expect(noel.hp).toBeLessThan(noelHp);
+
+    const c = new Battle(GAME_DATA.encounters.c18_wheat, fixed(0.5), GAME_DATA, [lv('kelly', 24, []), lv('yuan', 24, []), lv('rin', 24, [])], { areaLevel: 24 });
+    for (const e of c.enemies) e.hp = 3;
+    const kelly = c.byId('kelly');
+    turnOf(c, 'kelly');
+    expect(c.skillCheck(kelly, 'kelly_aim').reason).toContain('4라운드부터');
+    c.byId('rin').hp = 1;
+    expect(c.skillCheck(kelly, 'kelly_aim').ok).toBe(true);
+    c.submit({ type: 'skill', skill: 'kelly_aim' });
+    expect(c.enemies.every((e) => e.hp >= 1)).toBe(true);
+    c.byId('rin').maxHp = c.byId('rin').hp = 99999;
+    kelly.maxHp = kelly.hp = 99999;
+    c.byId('yuan').maxHp = c.byId('yuan').hp = 99999;
+    expect(runOut(c).some((e) => e.t === 'finish')).toBe(true);
+    expect(c.outcome).toBe('win');
+  });
+
+  it('두 줄(세관 마당): 켈리 혼자 — 증인과 교대할 수 없다. 접촉 폭발은 3라운드부터, 쓰면 이긴다', () => {
+    const b = new Battle(GAME_DATA.encounters.c18_duel, fixed(0.5), GAME_DATA, [lv('kelly', 25, [])], { areaLevel: 25, bench: [lv('bart', 25, [])] });
+    tough(b);
+    const kelly = b.byId('kelly');
+    turnOf(b, 'kelly');
+    expect(b.swapCheck(kelly)).toEqual({ ok: false, reason: '결투다 — 증인은 끼어들 수 없다' });
+    expect(b.skillCheck(kelly, 'kelly_contact').reason).toContain('3라운드부터');
+    b.submit({ type: 'guard' });
+    turnAt(b, 'kelly', 3);
+    b.submit({ type: 'skill', skill: 'kelly_contact' });
+    expect(runOut(b).some((e) => e.t === 'finish')).toBe(true);
+    expect(b.outcome).toBe('win');
+  });
+
+  it('열일곱째 줄(빗속 여울): 늘 비. 기둥이면 문서 뭉치를 노린 공격을 켈리가 대신 받는다. 6라운드가 끝나면 위그가 돌아선다', () => {
+    const b = new Battle(GAME_DATA.encounters.c18_ford, fixed(0.1), GAME_DATA, [lv('kelly', 25, []), lv('rin', 25, [])], { areaLevel: 25 });
+    tough(b);
+    expect(b.weather).toBe('rain');
+    turnOf(b, 'kelly');
+    b.submit({ type: 'skill', skill: 'kelly_pillar' });
+    const escort = b.escort!;
+    const before = escort.hp;
+    const ev: BattleEvent[] = [];
+    while (b.round < 3 && !b.outcome) {
+      const s = b.step();
+      if (s.kind === 'events') ev.push(...s.events);
+      if (s.kind === 'playerTurn') ev.push(...b.submit({ type: 'guard' }));
+    }
+    expect(escort.hp).toBe(before);
+    expect(ev.some((e) => e.t === 'damage' && e.who === 'kelly')).toBe(true);
+    escort.maxHp = escort.hp = 99999;
+    const end = runOut(b);
+    expect(end).toContainEqual({ t: 'withdraw', by: 'wieg' });
+    expect(b.outcome).toBe('win');
+  });
+
+  it('붙잡는 서식(통과로): 오벨에게 던진 쇠실 그물을 켈리가 대신 받는다 — 그물 속에서도 짐칸 뒤집기(그물에 걸렸으면 3라운드 전이라도)', () => {
+    const b = new Battle(GAME_DATA.encounters.c19_cart, fixed(0.5), GAME_DATA, [lv('kelly', 25, []), lv('obel', 25, [])], { areaLevel: 25 });
+    tough(b);
+    hardFoes(b);
+    const kelly = b.byId('kelly');
+    const ev: BattleEvent[] = [];
+    while (!b.findStatus(kelly, 'netHang') && b.round < 3) {
+      const s = b.step();
+      if (s.kind === 'events') ev.push(...s.events);
+      if (s.kind === 'playerTurn') ev.push(...b.submit({ type: 'guard' }));
+    }
+    expect(ev).toContainEqual(expect.objectContaining({ t: 'intercept', who: 'kelly', from: 'obel' }));
+    expect(b.findStatus(b.byId('obel'), 'netted')).toBeUndefined();
+    expect(b.round).toBeLessThan(3);
+    turnOf(b, 'kelly');
+    expect(b.skillCheck(kelly, 'kelly_strength').ok).toBe(false);
+    expect(b.skillCheck(kelly, 'kelly_tip').ok).toBe(true);
+    b.submit({ type: 'skill', skill: 'kelly_tip' });
+    expect(runOut(b).some((e) => e.t === 'finish')).toBe(true);
+    expect(b.outcome).toBe('win');
+  });
+
+  it('세 손(안장 고개): 켈리를 노린 공격은 다른 무리의 적이 막는다. 켈리 강화 잠금. 학원 쇠틀은 절반 아래면 스스로 무릎을 꿇는다', () => {
+    const b = new Battle(GAME_DATA.encounters.c19_hands, fixed(0.1), GAME_DATA, [lv('kelly', 26, ['kelly_strength']), lv('obel', 26, [])], { areaLevel: 26 });
+    tough(b);
+    hardFoes(b);
+    const kelly = b.byId('kelly');
+    const ev = runOut(b, 2);
+    expect(ev.some((e) => e.t === 'rivalBlock' && e.target === 'kelly')).toBe(true);
+    expect(ev.some((e) => e.t === 'damage' && e.who === 'kelly')).toBe(false);
+    turnOf(b, 'kelly');
+    expect(b.skillCheck(kelly, 'kelly_strength')).toEqual({ ok: false, reason: '손이 둘째 마디에서 멈춘다 — 쥐어지지 않는다' });
+    const exo = b.enemies.find((e) => e.defId === 'kneel_exo')!;
+    exo.hp = Math.floor(exo.maxHp * 0.4);
+    const hit = b.submit({ type: 'attack', target: b.enemies.find((e) => e.defId === 'han_noma')!.id });
+    expect(hit).toContainEqual({ t: 'kneel', who: exo.id });
+    expect(exo.away).toBe('sent');
+  });
+
+  it('마지막 관문: 적은 첫 차례를 망설인다(제 종이). 켈리는 강화 없이 3라운드부터 문을 닫는다 — 이긴다', () => {
+    const b = new Battle(GAME_DATA.encounters.c19_gate, fixed(0.5), GAME_DATA, [lv('kelly', 26, ['kelly_strength']), lv('rin', 26, [])], { areaLevel: 26 });
+    tough(b);
+    hardFoes(b);
+    b.escort!.maxHp = b.escort!.hp = 99999;
+    const first = runOut(b, 2);
+    expect(b.enemies.every((e) => first.some((x) => x.t === 'skip' && x.who === e.id && x.status === 'hesitant'))).toBe(true);
+    const kelly = b.byId('kelly');
+    turnOf(b, 'kelly');
+    expect(b.skillCheck(kelly, 'kelly_strength').ok).toBe(false);
+    turnAt(b, 'kelly', 3);
+    const staff = kelly.resources.staff;
+    b.submit({ type: 'skill', skill: 'kelly_close' });
+    expect(kelly.resources.staff).toBe(staff);
+    expect(runOut(b).some((e) => e.t === 'finish')).toBe(true);
+    expect(b.outcome).toBe('win');
+  });
+});

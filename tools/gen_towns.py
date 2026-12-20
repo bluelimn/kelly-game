@@ -1,4 +1,5 @@
-"""마을 거리: 옆에서 보는 걷는 마을(타르실·로엔·실베인·소아레·윗늪·할름·들머리 마을·장터 마을·남쪽 큰 창고 마을·하렌 나루 마을).
+"""마을 거리: 옆에서 보는 걷는 마을(타르실·로엔·실베인·소아레·윗늪·할름·들머리 마을·장터 마을·남쪽 큰 창고 마을·하렌 나루 마을·
+곡물청 관문·타르실 세관 마을·둑 아래 바닷가 마을).
 
 data/towns.json 의 street(폭·대문 자리·시설마다 문 자리)를 읽어 건물을 문 자리에 맞춰 그린다 — 게임(TownScene)도 같은 자리를
 쓰므로 자리를 바꾸면 이 스크립트를 다시 돌린다. 간판은 판자만 그리고 글씨는 게임이 그 위에 쓴다(STREET.signY = SIGN_Y).
@@ -2036,6 +2037,244 @@ def ferry_props(img, d, s, width, doors, rnd):
     d.line([(gx - 1, BASE - 14), (gx + 12, BASE - 14)], fill=CUT_ROPE)
 
 
+# ───────── M12: 곡물청 관문 · 타르실 세관 마을 · 둑 아래 바닷가 마을 ─────────
+#  곡물청 관문(작다): 로엔 서쪽 협곡 어귀 — 양옆으로 좁아지는 바위 벽, 밀짚 빛, 수레 저울판, 수배문 붙은 기둥.
+#       shop 곡물청 저울(잡화 + 저울대 · 곡물청 표) · inn 곡물청 헛간(판자벽 헛간).
+#  타르실 세관 마을(크다): 여울 돌다리 머리 — 뒤로 아치 돌다리와 강, 이층 돌집, 푸른 테 저울 깃발, 말리는 그물.
+#       inn 그물 창고(판자 창고 벽에 그물을 걸었다) · 나머지는 타르실 건물.
+#  둑 아래 바닷가 마을(작다): 둑 너머 바다, 가난한 초가, 빈 곡식 자루, 말리는 생선. inn 바닷가 움막.
+
+TARSIL_RIM = (64, 110, 176)
+
+
+def scale_flag(d, x, top, h=40):
+    """푸른 테 저울 깃발: 장대 끝의 흰 천에 푸른 테, 가운데 놋쇠 저울."""
+    d.line([(x, top), (x, top + h)], fill=(80, 60, 44), width=2)
+    d.rectangle([x + 1, top + 2, x + 22, top + 18], fill=(234, 230, 216), outline=TARSIL_RIM)
+    d.rectangle([x + 3, top + 4, x + 20, top + 16], outline=shade(TARSIL_RIM, 1.2))
+    d.line([(x + 7, top + 8), (x + 17, top + 8)], fill=(150, 116, 50))
+    d.line([(x + 12, top + 6), (x + 12, top + 14)], fill=(150, 116, 50))
+    d.arc([x + 5, top + 8, x + 10, top + 13], 0, 180, fill=(150, 116, 50))
+    d.arc([x + 14, top + 8, x + 19, top + 13], 0, 180, fill=(150, 116, 50))
+
+
+def wanted_post(d, x, s):
+    """수배문 붙은 기둥: 굵은 나무 기둥에 겹겹이 붙인 종이(빨간 도장), 맨 위 한 장은 새것."""
+    d.rectangle([x, 120, x + 7, BASE], fill=s.wood, outline=shade(s.wood, 0.6))
+    d.polygon([(x - 2, 120), (x + 9, 120), (x + 4, 114)], fill=shade(s.wood, 0.8))
+    for k, (dx, y) in enumerate(((-4, 132), (2, 146), (-3, 160), (1, 174))):
+        c = (240, 234, 216) if k == 0 else (214, 204, 176)
+        d.rectangle([x + dx, y, x + dx + 12, y + 14], fill=c, outline=shade(c, 0.7))
+        for j in range(3):
+            d.line([(x + dx + 2, y + 3 + j * 3), (x + dx + 9, y + 3 + j * 3)], fill=(110, 100, 90))
+        d.ellipse([x + dx + 7, y + 9, x + dx + 11, y + 13], outline=(170, 50, 44))
+
+
+def cart_scale(d, x, base):
+    """수레 저울판: 땅에 박은 판 위로 놋쇠 바늘 달린 둥근 저울 머리."""
+    d.rectangle([x, base - 4, x + 54, base], fill=(98, 90, 82), outline=(60, 54, 50))
+    for k in range(1, 6):
+        d.line([(x + k * 9, base - 4), (x + k * 9, base)], fill=(70, 64, 58))
+    d.rectangle([x + 46, base - 30, x + 52, base - 4], fill=(110, 84, 60), outline=(60, 46, 36))
+    d.ellipse([x + 40, base - 44, x + 58, base - 26], fill=(232, 222, 196), outline=(150, 120, 60))
+    d.line([(x + 49, base - 35), (x + 54, base - 41)], fill=(196, 150, 60))
+    d.point((x + 49, base - 35), fill=(80, 60, 40))
+
+
+def grain_shop(img, d, cx, s, rnd):
+    """곡물청 저울(잡화): 잡화 가게 처마에 곡물청 표, 문 옆에 매단 큰 저울대(놋쇠 접시 둘)."""
+    shop(img, d, cx, s, rnd)
+    sheaf_emblem(d, cx - 36, BASE - 70)
+    pole_scale(d, cx + 30, BASE - 66, half=16)
+
+
+def grain_barn_inn(img, d, cx, s, rnd):
+    """곡물청 헛간(여관): 판자벽 큰 헛간 — 「헛간은 곡물을 세는 데요. 사람은 세지 않소」."""
+    granary(img, d, cx, s, rnd, w=108, wall_h=86)
+
+
+def gorge_bg(img, d, width, rnd):
+    """곡물청 관문 뒤: 늦은 오후 밀짚 빛 하늘, 양옆으로 좁아지는 협곡 바위 벽, 가운데 멀리 관문 목책과 초소."""
+    gradient(d, 0, BASE, (150, 170, 200), (240, 214, 160), steps=10, x1=width)
+    for side in (0, 1):
+        pts = [(0 if side == 0 else width, 20)]
+        for k in range(0, 9):
+            t = k / 8
+            x = (width * 0.34 * t) if side == 0 else (width - width * 0.34 * t)
+            pts.append((x, 20 + t * 140 + rnd.randint(-6, 6)))
+        pts += [(width * 0.34 if side == 0 else width * 0.66, BASE), (0 if side == 0 else width, BASE)]
+        d.polygon(pts, fill=(150, 118, 88))
+        for _ in range(width // 4):
+            x = rnd.randrange(width)
+            if (side == 0 and x > width * 0.34) or (side == 1 and x < width * 0.66):
+                continue
+            y = rnd.randint(30, BASE - 4)
+            d.line([(x, y), (x + rnd.randint(3, 12), y + rnd.randint(-1, 2))], fill=rnd.choice(((126, 98, 72), (176, 142, 104))))
+    gx = width // 2
+    d.rectangle([gx - 70, 150, gx + 70, BASE], fill=(96, 74, 56))
+    for x in range(gx - 70, gx + 72, 6):
+        d.polygon([(x, 150), (x + 5, 150), (x + 2, 143)], fill=(110, 84, 62))
+        d.line([(x, 150), (x, BASE)], fill=(74, 56, 44))
+    d.rectangle([gx - 16, 124, gx + 16, 152], fill=(110, 86, 64), outline=(70, 54, 42))
+    d.polygon([(gx - 22, 126), (gx + 22, 126), (gx, 114)], fill=(150, 120, 74))
+
+
+def gorge_ground(img, d, width, rnd):
+    d.rectangle([0, BASE, width, H], fill=(170, 140, 102))
+    for _ in range(width * 2):
+        x, y = rnd.randrange(width), rnd.randrange(BASE, H)
+        d.point((x, y), fill=rnd.choice(((150, 122, 88), (190, 160, 118), (160, 130, 96))))
+    for ry in (222, 246):
+        x = 0
+        while x < width:
+            w = rnd.randint(30, 90)
+            d.rectangle([x, ry, x + w, ry + 1], fill=(140, 112, 80))
+            x += w + rnd.randint(6, 30)
+    for _ in range(width // 4):
+        x, y = rnd.randrange(width), rnd.randrange(BASE + 4, H - 2)
+        d.line([(x, y), (x + rnd.randint(3, 7), y + rnd.choice((-1, 0, 1)))], fill=rnd.choice((SHEAF, shade(SHEAF, 0.8))))
+
+
+def gorge_props(img, d, s, width, doors, rnd):
+    xs = sorted(doors.values())
+    wanted_post(d, (xs[0] + xs[1]) // 2 - 4, s)
+    cart_scale(d, xs[0] - 120, BASE)
+    cart_side(d, xs[-1] + 76, BASE, s)
+    sack_pile(d, xs[-1] + 150, BASE, 3)
+
+
+def net_store(img, d, cx, s, rnd):
+    """그물 창고(여관): 높은 판자 창고 — 앞벽에 길게 걸어 말리는 그물, 문 옆 부표 더미, 위층 창 하나에 불."""
+    x0, x1, top = house(img, d, cx, s, rnd, w=108, wall_h=96, kind='plank', wall_color=(128, 108, 84), windows=2, lit=True, roof_h=26)
+    for k in range(7):
+        x = x0 + 6 + k * 14
+        d.line([(x, top + 6), (x + 2, top + 40)], fill=(82, 78, 66))
+    for y in range(top + 8, top + 42, 5):
+        d.line([(x0 + 6, y), (x1 - 8, y + 1)], fill=(82, 78, 66))
+    d.line([(x0 + 2, top + 6), (x1 - 2, top + 6)], fill=(150, 126, 90), width=2)
+    for k in range(3):
+        d.ellipse([x1 - 2 + k * 5, BASE - 10 - (k % 2) * 6, x1 + 8 + k * 5, BASE - (k % 2) * 6], fill=(206, 84, 62), outline=(130, 52, 40))
+    lantern(img, d, cx - 18, BASE - 34, glow=12)
+
+
+def customs_bg(img, d, width, rnd):
+    """세관 마을 뒤: 맑은 하늘, 여울을 건너는 아치 돌다리(다리 머리가 마을), 강 건너 낮은 언덕과 이층 돌집 지붕선."""
+    gradient(d, 0, BASE, (110, 156, 210), (220, 226, 226), steps=10, x1=width)
+    for _ in range(width // 80):
+        cx, cy = rnd.randrange(-20, width), rnd.randint(10, 60)
+        for k in range(4):
+            r = rnd.randint(6, 11)
+            d.ellipse([cx + k * 9 - r, cy - r * 0.6, cx + k * 9 + r, cy + r * 0.5], fill=(244, 246, 246))
+    x = -10
+    while x < width + 20:
+        r = rnd.randint(14, 30)
+        d.ellipse([x - r, 128 - r // 2, x + r, 150], fill=(140, 156, 120))
+        x += r + rnd.randint(4, r)
+    gradient(d, 148, 176, (120, 150, 170), (96, 122, 140), steps=4, x1=width)
+    for _ in range(width // 3):
+        x, y = rnd.randrange(width), rnd.randrange(149, 175)
+        d.line([(x, y), (x + rnd.randint(3, 12), y)], fill=rnd.choice(((176, 196, 210), (90, 114, 132))))
+    stone = (168, 160, 146)
+    d.rectangle([0, 132, width, 140], fill=stone)
+    d.line([(0, 132), (width, 132)], fill=shade(stone, 1.2))
+    for ax in range(20, width, 90):
+        d.rectangle([ax, 140, ax + 14, 172], fill=shade(stone, 0.92))
+        d.chord([ax + 14, 138, ax + 90, 178], 180, 360, fill=stone)
+    d.rectangle([0, 176, width, BASE], fill=(140, 132, 120))
+    for x in range(0, width, 13):
+        d.line([(x, 176), (x, BASE)], fill=(120, 112, 102))
+
+
+def customs_props(img, d, s, width, doors, rnd):
+    xs = sorted(doors.values())
+    for a, b in zip(xs, xs[1:]):
+        mid = (a + b) // 2
+        if rnd.random() < 0.55:
+            scale_flag(d, mid - 2, 112)
+        else:
+            barrel(d, mid - 6, BASE - 15)
+    nx = xs[-1] + 80
+    for px in (nx - 14, nx + 14):
+        d.rectangle([px, BASE - 50, px + 2, BASE], fill=shade(s.wood, 0.8))
+    d.line([(nx - 14, BASE - 48), (nx + 16, BASE - 48)], fill=shade(s.wood, 0.8), width=2)
+    for k in range(7):
+        d.line([(nx - 13 + k * 4, BASE - 47), (nx - 12 + k * 4, BASE - 16)], fill=(90, 86, 72))
+    for k in range(6):
+        d.line([(nx - 13, BASE - 43 + k * 5), (nx + 15, BASE - 43 + k * 5)], fill=(90, 86, 72))
+
+
+def shore_hut(img, d, cx, s, rnd):
+    """바닷가 움막(여관): 둑에 기댄 낮은 초가 움막 — 불 켜진 작은 창, 문 앞 모닥불 자리, 처마에 건 그물 조각."""
+    x0, x1, top = house(img, d, cx, s, rnd, w=96, wall_h=64, windows=1, lit=True, roof_h=30)
+    for k in range(5):
+        d.line([(x0 + 8 + k * 6, top + 2), (x0 + 9 + k * 6, top + 18)], fill=(96, 90, 76))
+    for y in range(top + 4, top + 18, 4):
+        d.line([(x0 + 8, y), (x0 + 32, y)], fill=(96, 90, 76))
+    glow(img, x1 + 10, BASE - 4, 14, (250, 150, 60), 60)
+    d.ellipse([x1 + 2, BASE - 4, x1 + 18, BASE + 1], fill=(70, 62, 58))
+    d.polygon([(x1 + 6, BASE - 3), (x1 + 14, BASE - 3), (x1 + 10, BASE - 12)], fill=(250, 150, 60))
+
+
+def shore_bg(img, d, width, rnd):
+    """바닷가 마을 뒤: 흐린 바닷바람 하늘, 수평선의 회청색 바다, 그 앞을 가로지르는 풀 덮인 둑(마을은 둑 아래)."""
+    gradient(d, 0, BASE, (150, 170, 190), (224, 226, 220), steps=10, x1=width)
+    for _ in range(width // 60):
+        x, y = rnd.randrange(-40, width), rnd.randrange(14, 80)
+        d.line([(x, y), (x + rnd.randint(40, 110), y)], fill=(236, 238, 236))
+    d.rectangle([0, 112, width, 150], fill=(96, 130, 150))
+    for _ in range(width // 2):
+        x, y = rnd.randrange(width), rnd.randrange(113, 149)
+        d.line([(x, y), (x + rnd.randint(3, 14), y)], fill=rnd.choice(((150, 180, 196), (78, 108, 128), (210, 224, 228))))
+    for x in range(0, width):
+        y = 146 + 3 * math.sin(x / 40)
+        d.line([(x, y), (x, BASE)], fill=(120, 132, 86))
+    for _ in range(width // 2):
+        x = rnd.randrange(width)
+        y = 150 + rnd.randint(0, 48)
+        d.line([(x, y), (x + 1, y - rnd.randint(2, 6))], fill=rnd.choice(((104, 118, 72), (150, 156, 104))))
+    for k in range(3):
+        bx = rnd.randrange(40, width - 40)
+        d.polygon([(bx, 120), (bx + 4, 108), (bx + 5, 120)], fill=(236, 232, 220))
+
+
+def shore_ground(img, d, width, rnd):
+    d.rectangle([0, BASE, width, H], fill=(184, 168, 132))
+    for _ in range(width * 2):
+        x, y = rnd.randrange(width), rnd.randrange(BASE, H)
+        d.point((x, y), fill=rnd.choice(((166, 150, 116), (204, 190, 156), (176, 160, 124))))
+    for _ in range(width // 20):
+        x, y = rnd.randrange(width), rnd.randrange(BASE + 6, H - 4)
+        d.ellipse([x, y, x + 3, y + 2], fill=(236, 226, 210))
+    for _ in range(width // 30):
+        x, y = rnd.randrange(width), rnd.randrange(BASE + 6, H - 4)
+        d.line([(x, y), (x + rnd.randint(6, 14), y + rnd.randint(-2, 2))], fill=(96, 110, 70))
+
+
+def flat_sack(d, x, y):
+    """빈 곡식 자루: 납작하게 접혀 쌓였다(징발로 비었다)."""
+    d.polygon([(x, y), (x + 18, y - 1), (x + 20, y + 4), (x + 1, y + 5)], fill=(196, 178, 134), outline=(140, 122, 86))
+    d.line([(x + 4, y + 2), (x + 14, y + 1)], fill=(160, 140, 100))
+
+
+def shore_props(img, d, s, width, doors, rnd):
+    xs = sorted(doors.values())
+    for a, b in zip(xs, xs[1:]):
+        mid = (a + b) // 2
+        for px in (mid - 16, mid + 14):
+            d.rectangle([px, BASE - 40, px + 2, BASE], fill=shade(s.wood, 0.8))
+        d.line([(mid - 16, BASE - 38), (mid + 16, BASE - 38)], fill=shade(s.wood, 0.8), width=2)
+        dried_fish(d, mid - 15, mid + 15, BASE - 37, rnd)
+    for k in range(3):
+        flat_sack(d, xs[-1] + 60 + k * 3, BASE - 4 - k * 5)
+    for k in range(2):
+        flat_sack(d, xs[0] - 90 + k * 4, BASE - 4 - k * 5)
+    bx = xs[-1] + 100
+    d.chord([bx, BASE - 16, bx + 52, BASE + 6], 180, 360, fill=(110, 84, 60), outline=(70, 52, 38))
+    for k in range(1, 5):
+        d.line([(bx + k * 10, BASE - 14 + abs(k - 2.5) * 2), (bx + k * 10, BASE - 5)], fill=(84, 64, 46))
+
+
+
 def harlm_gate(img, d, x, s, rnd):
     """할름 어귀: 대문 뒤에 솟은 돌 망루(꼭대기 망대·판석 지붕·산과 창 깃발), 앞에 마른 돌 기둥 둘과 가로보."""
     m9.watchtower(d, x + 6, BASE, 36, 150, rnd, stone_c=s.stone, roof_c=s.roof, wood=s.wood)
@@ -2154,6 +2393,30 @@ STYLES = {
         awning=((150, 122, 86), (214, 202, 170)), produce=((200, 190, 160), (150, 160, 170), (176, 146, 92), (120, 140, 80)),
         bg=ferry_bg, ground=ferry_ground, props=ferry_props, board_building=False, gate='roen',
         draw={'shop': ferry_shop, 'inn': ferry_inn, 'board': mooring_board, 'guide': guide_stall},
+    ),
+    'grain_gate': Style(
+        walls=[(222, 206, 172), (212, 196, 162)], wall_kind='timber', stone=(150, 140, 124),
+        roof=(184, 152, 96), roof_style='thatch', wood=(104, 72, 48), frame=(88, 62, 42), door=(108, 76, 48),
+        shutters=(70, 96, 72), foundation=(140, 130, 116), raised=False, barn=(150, 116, 80),
+        awning=((70, 96, 72), (232, 216, 180)), produce=((220, 190, 110), (200, 170, 90), (176, 96, 66), (150, 160, 90)),
+        bg=gorge_bg, ground=gorge_ground, props=gorge_props, board_building=False, gate='roen',
+        draw={'shop': grain_shop, 'inn': grain_barn_inn},
+    ),
+    'customs': Style(
+        walls=[(206, 194, 172), (192, 178, 156), (212, 204, 186)], wall_kind='plaster', stone=(156, 148, 134),
+        roof=(150, 86, 64), roof_style='tile', wood=(104, 72, 48), frame=(84, 66, 52), door=(96, 64, 42),
+        shutters=TARSIL_RIM, foundation=(130, 122, 112), raised=False,
+        awning=(TARSIL_RIM, (232, 226, 206)), produce=((196, 80, 60), (220, 170, 70), (120, 150, 70), (200, 190, 160)),
+        bg=customs_bg, ground=tarsil_ground, props=customs_props, board_building=True, gate='tarsil',
+        draw={'inn': net_store}, colors=88,
+    ),
+    'shore_village': Style(
+        walls=[(146, 126, 98), (134, 116, 90)], wall_kind='plank', stone=(140, 132, 118),
+        roof=(164, 146, 104), roof_style='thatch', wood=(96, 76, 56), frame=(72, 58, 44), door=(86, 66, 46),
+        shutters=None, foundation=(118, 104, 86), raised=False,
+        awning=((120, 110, 90), (206, 196, 168)), produce=((168, 170, 166), (200, 190, 160), (150, 160, 170)),
+        bg=shore_bg, ground=shore_ground, props=shore_props, board_building=False, gate='roen',
+        draw={'shop': ferry_shop, 'inn': shore_hut},
     ),
 }
 

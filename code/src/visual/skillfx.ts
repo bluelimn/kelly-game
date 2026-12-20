@@ -150,6 +150,13 @@ export const SKILL_FX: Record<string, MoveFx> = {
   kelly_planks: { motion: 'melee', impact: 'slam', color: EARTH, at: 'foes' },
   bart_2gram: { motion: 'stand', impact: 'dust', color: 0xd8c890, at: 'foes' },
   obel_feast: { motion: 'cast', impact: 'burst', color: SILVER, circle: INK, at: 'foes' },
+  // 17 · 18 · 19장: 여섯 번째(문이 열린 쪽으로만) · 겨눈 손(하늘로 꺾인 폭발) · 접촉 폭발 · 기둥 · 짐칸 뒤집기 · 문 닫기
+  kelly_sixth: { motion: 'stand', impact: 'explosion', color: 0xffc070, circle: 0xffe28a, at: 'foes' },
+  kelly_aim: { motion: 'stand', impact: 'pillar', color: ORANGE, at: 'foes' },
+  kelly_contact: { motion: 'melee', impact: 'xflash', color: ORANGE, at: 'foes' },
+  kelly_pillar: { motion: 'self', impact: 'shield', color: BLUE, at: 'self' },
+  kelly_tip: { motion: 'stand', impact: 'slam', color: EARTH, at: 'foes' },
+  kelly_close: { motion: 'stand', impact: 'dust', color: SILVER, at: 'foes' },
   free_bowl: { motion: 'throw', travel: 'meat', impact: 'buff', color: 0xe8d8a0 },
 };
 

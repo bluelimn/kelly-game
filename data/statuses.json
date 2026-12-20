@@ -98,5 +98,14 @@
   "kneeAnkle": {"name": "무릎 · 발목", "short": "무릎", "desc": "무게를 풀 때 관성이 무릎과 발목으로 왔다 — 속도가 절반이 된다.", "mods": {"spd": 0.5}, "bad": true},
   "disarmed": {"name": "빈손", "short": "빈손", "desc": "쇠먹이가 쇠붙이를 먹었다 — 공격이 크게 줄고 「기술」을 쓸 수 없다.", "mods": {"atk": 0.4}, "silence": true, "silenceReason": "쇠붙이를 먹혀서", "bad": true, "noCleanse": true},
   "sahoWall": {"name": "사호의 결계", "short": "결계", "desc": "결계형 아이가 앞에 벽을 세웠다 — 받는 피해 -30%.", "damageTaken": 0.7},
-  "hurried": {"name": "재촉", "short": "재촉", "desc": "「늦었다!」 — 회중시계가 등을 떠민다. 속도 +30%.", "mods": {"spd": 1.3}}
+  "hurried": {"name": "재촉", "short": "재촉", "desc": "「늦었다!」 — 회중시계가 등을 떠민다. 속도 +30%.", "mods": {"spd": 1.3}},
+  "bedridden": {"name": "앓아누움", "short": "앓음", "desc": "나눠 낸 값 — 그 하루가 일곱 군데로 나뉘어 바닥에 깔려 있다. 공격·술력 -20%, 속도 -30%. 누워 있으니 더 넘어질 데가 없다(넘어짐을 받지 않는다).", "mods": {"atk": 0.8, "mag": 0.8, "spd": 0.7}, "resists": ["tripped"], "noCleanse": true, "bad": true},
+  "halfBreath": {"name": "숨 반", "short": "숨 반", "desc": "숨을 반만 쉰다 — 속도 -20%, 받는 피해 +20%.", "mods": {"spd": 0.8}, "damageTaken": 1.2, "noCleanse": true, "bad": true},
+  "warded": {"name": "노엘의 결계", "short": "결계", "desc": "냄새 없는 벽 — 받는 피해의 절반을 결계를 세운 사람이 대신 받는다(둘이 같이 기침한다).", "ward": true},
+  "cornered": {"name": "담", "short": "담", "desc": "담으로 밀렸다 — 쌓일 때마다 방어 -10%(최대 3).", "mods": {"def": 0.9}, "stackable": 3, "bad": true},
+  "pillar": {"name": "기둥", "short": "기둥", "desc": "여울 한가운데 지팡이를 박고 기둥이 됐다 — 문서 뭉치를 노린 공격을 대신 받고 받는 피해 -40%. 그동안 움직이지 않는다.", "damageTaken": 0.6, "skipTurn": true, "pinned": true, "coverEscort": true},
+  "netHang": {"name": "장대 갈고리", "short": "갈고리", "desc": "오벨을 밀고 대신 쇠실 그물에 걸려 장대 갈고리에 매달렸다 — 지팡이 술법은 못 쓰지만 장대를 쥐고 「짐칸 뒤집기」는 할 수 있다.", "sealStaff": true, "sealReason": "그물 속 — 장대를 쥐고 짐칸을 뒤집을 수만 있다", "bad": true},
+  "hesitant": {"name": "제 종이", "short": "망설임", "desc": "「세 내」 — 제 종이(수배서 · 쪽지 · 명령서)를 꺼냈다 넣었다 한다. 차례 하나를 건너뛴다.", "skipTurn": true, "bad": true},
+  "takesMiss": {"name": "빗나가는 것은 저한테", "short": "떠안음", "desc": "여섯 번째의 빗나감을 니카가 떠안았다 — 공격이 3할 빗나간다.", "missChance": 0.3, "bad": true},
+  "handOnMouth": {"name": "입을 막는다", "short": "입 막음", "desc": "여섯 번째 — 오벨이 수첩으로 제 입을 막았다. 차례 하나를 건너뛴다.", "skipTurn": true, "bad": true}
 }

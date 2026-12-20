@@ -125,6 +125,8 @@ describe('여정 이야기', () => {
       if (n.beam) keys.add(`story.${id}.saved`).add(`story.${id}.helped`).add(`story.${id}.surround`);
       // 용병 고르기(굽이의 밤): 산다고 하면 나오는 대화
       if (n.hire) keys.add(`story.${id}.hire`);
+      // 곡식 자루(통과로 짐칸): 돌려줄 때 · 싣고 갈 때
+      if (n.onWin?.unlock?.includes('sacksChoice')) keys.add('sacks.return').add('sacks.keep');
       // 접경의 몫: 켈리의 「때리는 거요?」, 니카의 몫을 진 동료마다 한 마디, 걸쭉해진 죽
       if (n.task === 'share') {
         keys.add('share.kelly.hit').add('share.done');

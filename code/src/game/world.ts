@@ -56,6 +56,8 @@ export interface TownDef {
   currency?: 'barley';
   /** 의원이 없는 마을: 여관에서 의원을 불러 바르트의 혹을 뗀다 — 혹 하나 값(이 마을 값, 할름은 보리 되) */
   innClinic?: number;
+  /** 귀한 물건: 값이 이만큼 곱절(바닷가 마을 — 곡식을 거둬 가서 식량 2배). 곡식 자루를 돌려주면 없어진다(23.7) */
+  scarce?: Record<string, number>;
   /** 마을 곡(없으면 town) — 작은 마을은 village */
   bgm?: string;
   /** 광장의 마을 사람(설계서 20.7) */
@@ -140,6 +142,8 @@ export interface MapNode {
   hire?: string;
   /** 현상금 길: 현상금이 붙은 뒤(unlock bounty) 습격이 잦아지고 절반은 현상금 사냥꾼이다 */
   bounty?: boolean;
+  /** 수배 길(17~19장 — 「연료를 망친 술사 집단」): 습격이 잦아지고 절반은 이 조우(자플랜 수색조)다 */
+  wanted?: string;
   /** 이 배움(unlocks)이 생기면 이 칸은 닫힌다(장터 — 쫓겨났다). closedNote = 까닭 */
   closedBy?: string;
   closedNote?: string;
@@ -193,6 +197,8 @@ export interface StoryEffect {
   convoyEnd?: number;
   /** 피란 의뢰의 보수: 닭 금고를 이만큼으로 센다(니카의 잔액 「닭 2」) */
   hens?: number;
+  /** 통행세(아르베인 관문 — 「세 내」): 닭을 모두 낸다. 닭이 없으면 식량, 그것도 없으면 돈(23.7) */
+  toll?: boolean;
 }
 
 /** 오래 가는 상처: 능력치 비율(-0.3 = 30% 깎임)과 속도(칸). 하루가 지날 때마다 하루씩 아문다. */
@@ -211,7 +217,7 @@ export interface Wound {
 export interface MapDecor {
   regions: Array<{
     /** mist = 산안개(드란 — 흰 안개 무늬, 이름 없음) · wheat = 로엔 북부 들(밀밭 줄무늬) */
-    kind: 'zaflan' | 'corridor' | 'forest' | 'wetland' | 'belluen' | 'mountain' | 'dran' | 'mist' | 'wheat' | 'sand';
+    kind: 'zaflan' | 'corridor' | 'forest' | 'wetland' | 'belluen' | 'mountain' | 'dran' | 'mist' | 'wheat' | 'sand' | 'sea';
     label?: string;
     labelAt?: [number, number];
     points: Array<[number, number]>;
