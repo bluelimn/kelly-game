@@ -1523,6 +1523,38 @@ describe('완주', () => {
     ].filter((k): k is string => !!k);
     expect(need.filter((k) => !keys.has(k))).toEqual([]);
   });
+  it('2배 그림(설계서 24): 인물(동료 · 적 · 요괴 · 지킬 것) 시트는 모두 밀도 2 — 그림 높이가 칸의 2배이고 너비는 칸의 배수다', () => {
+    const images = manifest.images as Record<string, { file: string; frameWidth?: number; frameHeight?: number; density?: number }>;
+    const pngs = import.meta.glob<string>(['../../../img/party/*.png', '../../../img/enemy/*.png', '../../../img/summon/*.png', '../../../img/escort/*.png'], {
+      eager: true,
+      query: '?inline',
+      import: 'default',
+    });
+    const u32 = (bin: string, at: number) => ((bin.charCodeAt(at) << 24) | (bin.charCodeAt(at + 1) << 16) | (bin.charCodeAt(at + 2) << 8) | bin.charCodeAt(at + 3)) >>> 0;
+    const wrong: string[] = [];
+    for (const [key, e] of Object.entries(images)) {
+      const kind = key.split('.')[0];
+      if (!e.frameWidth || !['party', 'enemy', 'summon', 'escort'].includes(kind) || key.endsWith('.stand')) continue;
+      const bin = atob(pngs[`../../../img/${e.file}`].split(',')[1]);
+      const [w, h] = [u32(bin, 16), u32(bin, 20)];
+      if (e.density !== 2 || h !== e.frameHeight! * 2 || w % (e.frameWidth * 2) !== 0) wrong.push(`${key} ${w}x${h}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+  it('2배 배경 · 컷(설계서 24.5): 밀도 2 면 960×540, 아니면 480×270 — 컷은 모두 2배', () => {
+    const images = manifest.images as Record<string, { file: string; density?: number }>;
+    const pngs = import.meta.glob<string>(['../../../img/bg/*.png', '../../../img/cut/*.png'], { eager: true, query: '?inline', import: 'default' });
+    const u32 = (bin: string, at: number) => ((bin.charCodeAt(at) << 24) | (bin.charCodeAt(at + 1) << 16) | (bin.charCodeAt(at + 2) << 8) | bin.charCodeAt(at + 3)) >>> 0;
+    const wrong: string[] = [];
+    for (const [key, e] of Object.entries(images)) {
+      const kind = key.split('.')[0];
+      if (kind !== 'bg' && kind !== 'cut') continue;
+      const bin = atob(pngs[`../../../img/${e.file}`].split(',')[1]);
+      const d = e.density ?? 1;
+      if (u32(bin, 16) !== 480 * d || u32(bin, 20) !== 270 * d || (kind === 'cut' && d !== 2)) wrong.push(`${key} ×${d}`);
+    }
+    expect(wrong).toEqual([]);
+  });
   it('모든 전투가 무작위 편성·명령(교대·나눠 지기 포함)으로 끝까지 진행되고 멈추지 않는다', () => {
     const roster = Object.keys(GAME_DATA.characters);
     for (const [id, enc] of Object.entries(GAME_DATA.encounters)) {

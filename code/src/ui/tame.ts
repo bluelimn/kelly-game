@@ -1,3 +1,4 @@
+import { fitScale } from '../assets';
 import * as Phaser from 'phaser';
 import { playSfx } from '../audio';
 import { PACIFY } from '../battle/engine';
@@ -84,7 +85,7 @@ export function askTame(scene: Phaser.Scene, opts: TameOptions): Promise<boolean
     const game = scene.add.container(0, 0).setVisible(false);
     root.add(game);
     const beast =
-      opts.texture && scene.textures.exists(opts.texture) ? scene.add.sprite(cx, cy, opts.texture, opts.frame ?? 0).setScale(1.5).setAlpha(0.85) : null;
+      opts.texture && scene.textures.exists(opts.texture) ? fitScale(scene.add.sprite(cx, cy, opts.texture, opts.frame ?? 0), 1.5).setAlpha(0.85) : null;
     if (beast) game.add(beast);
     const g = scene.add.graphics();
     game.add(g);

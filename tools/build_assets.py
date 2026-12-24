@@ -25,10 +25,12 @@ import gen_m9  # noqa: E402
 import gen_m10  # noqa: E402
 import gen_m11  # noqa: E402
 import gen_m12  # noqa: E402
+import gen_hd  # noqa: E402
 import gen_party  # noqa: E402
 import gen_portraits  # noqa: E402
 import gen_towns  # noqa: E402
 import gen_v14  # noqa: E402
+import hd  # noqa: E402
 
 STEPS = [
     ('동료 스프라이트', gen_party.build),
@@ -41,6 +43,8 @@ STEPS = [
     ('M10 전투 그림(곡물청 인부·징발 기병·징발관·위그·추적조·노름꾼 셋·그물잡이·부두 칼잡이)', gen_m10.build_sprites),
     ('M11 전투 그림(패잔병 우두머리·젊은 집검관·벨류엔 보병·군마·수송대장·베린·수달·왜가리·화덕·케이와 사호)', gen_m11.build_sprites),
     ('M12 전투 그림(노마 삼형제·노엘·비앙카·파스칼·메뚜기 떼·갈매기 떼·문서 뭉치·아르베인 관문)', gen_m12.build_sprites),
+    ('2배로 새로 그린 인물(설계서 24 — 켈리)', gen_hd.build),
+    ('2배 그림(설계서 24 — 아직 새로 그리지 않은 인물은 Scale2x 로 키운다)', hd.upscale),
     ('전투 동작 프레임(공격·술법·피격·쓰러짐·걷기)', gen_anims.build),
     ('v0.14 백로가 된 고슈(쓰러짐 칸은 주저앉기)', gen_v14.build),
     ('전투 배경(코드)', gen_bg.build),

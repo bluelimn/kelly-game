@@ -5,6 +5,7 @@
 import * as Phaser from 'phaser';
 import { MOODS, type Ambience, type Foreground, type Light, type Particle } from './ambience';
 import { filtersOn, fxOn } from './settings';
+import { densityOf } from '../assets';
 
 export interface Region {
   x: number;
@@ -98,7 +99,8 @@ function bakeCanvas(scene: Phaser.Scene, key: string, canvas: HTMLCanvasElement)
 function tiltTexture(scene: Phaser.Scene, key: string, src: Source): string {
   const out = `${key}.fx.tilt`;
   if (scene.textures.exists(out)) return out;
-  const c = shrinkCanvas(src, 3);
+  // 2배 배경(설계서 24)은 두 배로 줄여야 흐림이 설계 크기에서 같다
+  const c = shrinkCanvas(src, 3 * densityOf(key));
   const ctx = c.getContext('2d')!;
   ctx.globalCompositeOperation = 'destination-in';
   const g = ctx.createLinearGradient(0, 0, 0, c.height);
@@ -116,7 +118,7 @@ function tiltTexture(scene: Phaser.Scene, key: string, src: Source): string {
 function bloomTexture(scene: Phaser.Scene, key: string, src: Source): string {
   const out = `${key}.fx.bloom`;
   if (scene.textures.exists(out)) return out;
-  const c = shrinkCanvas(src, 2);
+  const c = shrinkCanvas(src, 2 * densityOf(key));
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   const img = ctx.getImageData(0, 0, c.width, c.height);
   const d = img.data;

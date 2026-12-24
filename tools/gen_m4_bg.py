@@ -9,6 +9,7 @@ import random
 
 from PIL import Image, ImageDraw
 
+import hd_draw
 from pixel import IMG, save
 
 W, H = 480, 270
@@ -24,15 +25,18 @@ def shade(c, k):
 
 
 def gradient(d, y0, y1, top, bottom, steps=8, x0=0, x1=W):
-    """띠 모양으로 끊어지는 세로 그라데이션(도트 느낌)."""
-    for y in range(y0, y1):
-        t = math.floor((y - y0) / max(1, y1 - y0) * steps) / max(1, steps - 1)
-        d.line([(x0, y), (x1, y)], fill=lerp(top, bottom, t))
+    """띠 모양으로 끊어지는 세로 그라데이션(도트 느낌). 2배 배경에서도 줄 사이가 비지 않게 늘 굵은 줄로 칠한다."""
+    with hd_draw.fine(False):
+        for y in range(y0, y1):
+            t = math.floor((y - y0) / max(1, y1 - y0) * steps) / max(1, steps - 1)
+            d.line([(x0, y), (x1, y)], fill=lerp(top, bottom, t))
 
 
 def speckle(img, box, base, tones, n, rnd):
-    x0, y0, x1, y1 = box
-    for _ in range(n):
+    """흩뿌린 점. 2배 배경이면 반 칸 크기 점을 네 배 촘촘하게(결이 고와진다)."""
+    s = hd_draw.current()
+    x0, y0, x1, y1 = (v * s for v in box)
+    for _ in range(n * s * s):
         x, y = rnd.randrange(x0, x1), rnd.randrange(y0, y1)
         img.putpixel((x, y), tuple(max(0, min(255, c + rnd.choice(tones))) for c in base))
 

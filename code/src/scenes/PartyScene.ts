@@ -1,3 +1,4 @@
+import { fitScale } from '../assets';
 import * as Phaser from 'phaser';
 import { GAME_DATA } from '../battle/data';
 import { ELEMENT_NAMES, lumpPenalty } from '../battle/engine';
@@ -132,11 +133,11 @@ export class PartyScene extends Phaser.Scene {
     if (portrait && this.textures.exists(portrait)) {
       L.add(this.add.rectangle(64, 46, 52, 52, 0x1f2a4a, 1).setOrigin(0).setStrokeStyle(1, COLORS.border));
       L.add(this.add.image(90, 96, portrait, 0).setOrigin(0.5, 1));
-      const small = this.add.sprite(140, 96, look).setOrigin(0.5, 1).setScale(1.25);
+      const small = fitScale(this.add.sprite(140, 96, look), 1.25).setOrigin(0.5, 1);
       if (this.anims.exists(`${look}.idle`)) small.play(`${look}.idle`);
       L.add(small);
     } else {
-      const sprite = this.add.sprite(88, 92, look).setOrigin(0.5, 1).setScale(2);
+      const sprite = fitScale(this.add.sprite(88, 92, look), 2).setOrigin(0.5, 1);
       if (this.anims.exists(`${look}.idle`)) sprite.play(`${look}.idle`);
       L.add(sprite);
     }

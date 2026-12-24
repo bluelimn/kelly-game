@@ -1,3 +1,4 @@
+import { fitScale, queueLazy } from '../../assets';
 import * as Phaser from 'phaser';
 import { GAME_DATA } from '../../battle/data';
 import { Battle, ELEMENT_NAMES, GAUGE_LEVELS, LUMP, MEASURE, NET_RELEASE, scaleValue } from '../../battle/engine';
@@ -302,6 +303,11 @@ export class BattleScene extends Phaser.Scene {
     this.dashing = new Set();
   }
 
+  /** 이 전투의 배경만 불러온다(앞 장면의 배경류 그림은 버린다 — 설계서 24.4) */
+  preload(): void {
+    queueLazy(this, [GAME_DATA.encounters[this.encounterId]?.bg]);
+  }
+
   create(): void {
     fitCamera(this);
     const enc = GAME_DATA.encounters[this.encounterId];
@@ -313,7 +319,7 @@ export class BattleScene extends Phaser.Scene {
 
     // 배경: 원근 흐림 · 빛 번짐(배경에만) → 불빛 · 구름 그림자 · 가장자리 어둡게 → 인물(시간대 색) → 입자 · 앞쪽 테(설계서 20.2 · 20.5)
     const amb = bgAmbience(enc.bg);
-    const bg = this.add.image(0, 0, enc.bg).setOrigin(0);
+    const bg = fitScale(this.add.image(0, 0, enc.bg)).setOrigin(0);
     const dropFilters = applyBackdrop(this, bg, amb);
     const field = { x: 0, y: MSG_Y + MSG_H, w: GAME_WIDTH, h: PANEL_Y - MSG_Y - MSG_H };
     addLights(this, amb.lights, 1);
@@ -379,7 +385,7 @@ export class BattleScene extends Phaser.Scene {
     this.refreshHud();
     this.say(`${actor.name}의 차례`);
     const v = this.views.get(actor.id);
-    if (v) this.turnCursor.setPosition(v.home.x, v.home.y - v.sprite.height - 2).setVisible(true);
+    if (v) this.turnCursor.setPosition(v.home.x, v.home.y - v.sprite.displayHeight - 2).setVisible(true);
     this.menuStack = [{ kind: 'commands' }];
     this.drawMenu();
   }
@@ -700,7 +706,7 @@ export class BattleScene extends Phaser.Scene {
         // 손맛(설계서 20.3): 큰 한 방은 잠깐 멈추고, 맞은 자리에서 불꽃이 튄다. 마지막 적을 쓰러뜨린 한 방은 더 길게 · 화면을 당긴다.
         const big = e.amount >= v.c.maxHp * 0.15 || e.aff === 'strong' || !!e.lucky || !!e.explosion;
         const spark = e.explosion ? 0xff8a40 : e.aff === 'strong' || e.lucky ? 0xffd060 : e.aff === 'weak' ? 0x9098a8 : 0xffffff;
-        burst(this.sparks, v.home.x, v.home.y - v.sprite.height / 2, big ? 14 : 6, spark);
+        burst(this.sparks, v.home.x, v.home.y - v.sprite.displayHeight / 2, big ? 14 : 6, spark);
         this.popNumber(e.who, e.aff === 'weak' ? `▼${e.amount}` : `${e.amount}`, color, big);
         if (this.isFinalBlow(e.who, e.hp)) {
           this.punch(0.06, 140);
@@ -729,7 +735,7 @@ export class BattleScene extends Phaser.Scene {
         this.shake(e.who, 3);
         if (fxOn()) {
           this.slam(v, '무너짐!');
-          burst(this.shards, v.home.x, v.home.y - v.sprite.height / 2, 16, 0xe8d8a0);
+          burst(this.shards, v.home.x, v.home.y - v.sprite.displayHeight / 2, 16, 0xe8d8a0);
           this.cameras.main.shake(180, 0.005);
           this.punch(0.04, 120);
           await this.hitStop(100);
@@ -804,7 +810,7 @@ export class BattleScene extends Phaser.Scene {
           `${FIELD_NAMES[e.field] ?? e.field}가 내려앉았다 — 모두 입을 다문다. 술법을 쓰면 쪼인다(켈리${this.battle.members.some((c) => c.id === 'gosh') ? '·늑대 고슈' : ''}만 무사)`,
         );
         this.fieldSprite?.destroy();
-        this.fieldSprite = this.add.sprite(240, 78, `summon.${e.field}`).setOrigin(0.5, 1).setDepth(25).setAlpha(0);
+        this.fieldSprite = fitScale(this.add.sprite(240, 78, `summon.${e.field}`)).setOrigin(0.5, 1).setDepth(25).setAlpha(0);
         if (this.anims.exists(`summon.${e.field}.idle`)) this.fieldSprite.play(`summon.${e.field}.idle`);
         this.tweens.add({ targets: this.fieldSprite, alpha: 1, duration: 300 });
         await this.wait(1100);
@@ -1506,12 +1512,12 @@ export class BattleScene extends Phaser.Scene {
       const c = this.battle.byId(id);
       const v = this.views.get(c.id);
       if (!v) continue;
-      const top = v.home.y - v.sprite.height;
+      const top = v.home.y - v.sprite.displayHeight;
       const cursor = this.add.image(v.home.x, top - 2, 'ui.cursor').setOrigin(0.5, 1);
       this.tweens.add({ targets: cursor, y: '-=3', duration: 350, yoyo: true, repeat: -1 });
       this.targetLayer.add(cursor);
       // 성공률·상성 표시는 머리 위 상태 글자와 겹치지 않게 그림 오른쪽 옆에 붙인다.
-      const sideX = v.home.x + Math.ceil(v.sprite.width / 2) + 2;
+      const sideX = v.home.x + Math.ceil(v.sprite.displayWidth / 2) + 2;
       if (capture) {
         const p = this.battle.captureChance(c);
         const label = this.battle.oddsVisible ? tenths(p) : roughOdds(p);
@@ -1530,7 +1536,7 @@ export class BattleScene extends Phaser.Scene {
         }
       }
       const zone = this.add
-        .zone(v.home.x, top + v.sprite.height / 2, Math.max(32, v.sprite.width + 8), v.sprite.height + 16)
+        .zone(v.home.x, top + v.sprite.displayHeight / 2, Math.max(32, v.sprite.displayWidth + 8), v.sprite.displayHeight + 16)
         .setInteractive({ useHandCursor: true });
       zone.on('pointerup', () => this.pickTarget(c.id));
       this.targetLayer.add(zone);
@@ -1750,7 +1756,7 @@ export class BattleScene extends Phaser.Scene {
     this.battle.enemies.forEach((c, i) => {
       const v = this.place(c, slots[i % slots.length]);
       v.label = this.add.container(v.home.x, v.home.y + 2).setDepth(20);
-      v.statusText = addText(this, v.home.x, v.home.y - v.sprite.height - 1, '', {
+      v.statusText = addText(this, v.home.x, v.home.y - v.sprite.displayHeight - 1, '', {
         size: 'small',
         color: COLORS.bad,
         originX: 0.5,
@@ -1786,7 +1792,7 @@ export class BattleScene extends Phaser.Scene {
 
   private place(c: Combatant, slot: { x: number; y: number }): UnitView {
     const shadow = this.add.ellipse(slot.x, slot.y, 24, 5, 0x000000, 0.35).setDepth(slot.y / 10);
-    const sprite = this.add.sprite(slot.x, slot.y, c.sprite).setOrigin(0.5, 1).setDepth(slot.y / 10 + 0.5);
+    const sprite = fitScale(this.add.sprite(slot.x, slot.y, c.sprite)).setOrigin(0.5, 1).setDepth(slot.y / 10 + 0.5);
     if (this.unitTint !== 0xffffff) sprite.setTint(this.unitTint);
     if (this.anims.exists(`${c.sprite}.idle`)) sprite.play(`${c.sprite}.idle`);
     const view: UnitView = { c, sprite, shadow, home: { ...slot }, shown: { hp: c.hp, breakPts: c.breakPts, broken: false } };
@@ -1814,7 +1820,7 @@ export class BattleScene extends Phaser.Scene {
     if (!v) return;
     const key = form && this.textures.exists(form) ? form : v.c.sprite;
     if (v.sprite.texture.key === key) return;
-    v.sprite.setTexture(key, 0);
+    fitScale(v.sprite.setTexture(key, 0));
     if (this.anims.exists(`${key}.idle`)) v.sprite.play(`${key}.idle`);
     else v.sprite.stop();
   }
@@ -1834,7 +1840,7 @@ export class BattleScene extends Phaser.Scene {
       .rectangle(0, 0, Math.ceil(t.width) + 14, 17, 0x0d0f1a, 0.92)
       .setStrokeStyle(1, skill ? COLORS.accentHex : COLORS.border);
     const x = Math.min(GAME_WIDTH - 60, Math.max(60, v.home.x));
-    const y = Math.max(50, v.home.y - v.sprite.height - 20);
+    const y = Math.max(50, v.home.y - v.sprite.displayHeight - 20);
     const banner = this.add.container(x, y, [bg, t]).setDepth(45).setAlpha(0);
     this.tweens.add({
       targets: banner,
@@ -1850,7 +1856,7 @@ export class BattleScene extends Phaser.Scene {
   private showSummon(id: string): Promise<void> {
     const key = `summon.${id}`;
     if (!this.textures.exists(key)) return this.wait(500);
-    const s = this.add.sprite(240, 150, key).setOrigin(0.5, 1).setScale(1.5).setDepth(26).setAlpha(0);
+    const s = fitScale(this.add.sprite(240, 150, key), 1.5).setOrigin(0.5, 1).setDepth(26).setAlpha(0);
     if (this.anims.exists(`${key}.idle`)) s.play(`${key}.idle`);
     this.tweens.add({ targets: s, alpha: 1, y: 146, duration: 250, yoyo: true, hold: 600, onComplete: () => s.destroy() });
     return this.wait(900);
@@ -2028,7 +2034,7 @@ export class BattleScene extends Phaser.Scene {
     const offset = this.popupOffsets.get(id) ?? 0;
     this.popupOffsets.set(id, offset + 1);
     this.time.delayedCall(700, () => this.popupOffsets.set(id, Math.max(0, (this.popupOffsets.get(id) ?? 1) - 1)));
-    const y = v.home.y - v.sprite.height - 4 - offset * 11;
+    const y = v.home.y - v.sprite.displayHeight - 4 - offset * 11;
     const t = addText(this, v.home.x, y, text, { size, color, originX: 0.5, originY: 1 }).setDepth(50);
     this.tweens.add({ targets: t, y: y - 10, alpha: 0, delay: 650, duration: 450, onComplete: () => t.destroy() });
   }
@@ -2345,7 +2351,7 @@ export class BattleScene extends Phaser.Scene {
     const offset = this.popupOffsets.get(id) ?? 0;
     this.popupOffsets.set(id, offset + 1);
     this.time.delayedCall(700, () => this.popupOffsets.set(id, Math.max(0, (this.popupOffsets.get(id) ?? 1) - 1)));
-    const y = v.home.y - v.sprite.height - 4 - offset * 11;
+    const y = v.home.y - v.sprite.displayHeight - 4 - offset * 11;
     const end = big ? 1.35 : 1;
     const t = addText(this, v.home.x, y, text, { size: 'body', color, originX: 0.5, originY: 1, bold: big }).setDepth(50).setScale(end * 1.9);
     this.tweens.add({ targets: t, scale: end, duration: 200, ease: 'Back.easeOut' });
@@ -2388,7 +2394,7 @@ export class BattleScene extends Phaser.Scene {
   /** 「무너짐!」 같은 큰 글자가 쾅 내려앉는다. */
   private slam(v: UnitView, text: string): void {
     const x = Math.min(GAME_WIDTH - 50, Math.max(50, v.home.x));
-    const y = Math.max(50, v.home.y - v.sprite.height - 8);
+    const y = Math.max(50, v.home.y - v.sprite.displayHeight - 8);
     const t = addText(this, x, y, text, { size: 'title', color: COLORS.accent, originX: 0.5, originY: 0.5 }).setDepth(55).setScale(2.2).setAlpha(0);
     this.tweens.add({ targets: t, scale: 0.9, alpha: 1, duration: 180, ease: 'Quad.easeIn' });
     this.tweens.add({ targets: t, alpha: 0, y: y - 8, delay: 760, duration: 300, onComplete: () => t.destroy() });

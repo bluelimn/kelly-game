@@ -207,8 +207,6 @@ def kelly(expr):
         cv.dot(x, y, p['silver'])
     neck(cv, p['skin'])
     face(cv, p['skin'], [5, 7, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 8, 8, 7, 6, 5, 4, 3])
-    # 눈 밑 그늘(만성)
-    cv.sym(24, 17, 19, shade(p['skin'], 0.86))
     eyes(cv, expr, p['eye'])
     brows(cv, expr, p['hair'], y=19)
     nose(cv, p['skin'])

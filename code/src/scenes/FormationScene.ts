@@ -1,3 +1,4 @@
+import { fitScale } from '../assets';
 import * as Phaser from 'phaser';
 import { GAME_DATA } from '../battle/data';
 import { ELEMENT_NAMES, lumpPenalty } from '../battle/engine';
@@ -143,7 +144,7 @@ export class FormationScene extends Phaser.Scene {
         }),
       );
       const look = memberSprite(this.save, id);
-      const sprite = this.add.sprite(cx, y + 66, look).setOrigin(0.5, 1).setScale(narrow ? 1.25 : 1.5);
+      const sprite = fitScale(this.add.sprite(cx, y + 66, look), narrow ? 1.25 : 1.5).setOrigin(0.5, 1);
       if (this.anims.exists(`${look}.idle`)) sprite.play(`${look}.idle`);
       if (slot < 0) sprite.setAlpha(away ? 0.25 : 0.55);
       L.add(sprite);

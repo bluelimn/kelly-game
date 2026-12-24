@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw
 
 from gen_m4 import M4_COLORS, breathing
 from gen_m4_bg import finish, gradient, shade, speckle
+import hd_draw
 from pixel import IMG, PALETTE, grid_to_image, recolor, save, strip
 
 M7_COLORS = {
@@ -573,7 +574,7 @@ def make_sheets():
 
 def preview(sheets, scale=4, frame=0):
     """새 스프라이트의 한 프레임씩을 어두운 바탕에 늘어놓은 확인용 그림(맨 앞은 견줄 탈영병)."""
-    ref = Image.open(IMG / 'enemy' / 'marauder.png').convert('RGBA').crop((0, 0, 32, 32))
+    ref = Image.open(IMG / 'enemy' / 'marauder.png').convert('RGBA').crop((0, 0, 64, 64)).resize((32, 32), Image.NEAREST)
     cells = [ref] + [sheets[key].crop((frame * w, 0, frame * w + w, h)) for key, _, w, h in SPRITES]
     row_w = 240
     x, y, line_h = 4, 4, 0
@@ -609,7 +610,7 @@ W, H = 480, 270
 def overlay(img, draw_fn):
     """반투명 칠(안개·빛)을 한 겹 얹는다."""
     over = Image.new('RGBA', img.size, (0, 0, 0, 0))
-    draw_fn(ImageDraw.Draw(over))
+    draw_fn(hd_draw.draw(over))
     img.paste(Image.alpha_composite(img.convert('RGBA'), over).convert('RGB'))
 
 

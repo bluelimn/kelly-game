@@ -727,9 +727,9 @@ def make_sheets():
 
 def preview(sheets, scale=4, frame=0):
     """새 스프라이트의 한 프레임씩을 어두운 바탕에 늘어놓은 확인용 그림(맨 앞은 견줄 켈리·벨류엔 징발병·자플랜 보병)."""
-    refs = [Image.open(IMG / 'party' / 'kelly_battle.png').convert('RGBA').crop((0, 0, 32, 32)),
-            Image.open(IMG / 'enemy' / 'levy_soldier.png').convert('RGBA').crop((0, 0, 32, 32)),
-            Image.open(IMG / 'enemy' / 'zaflan_infantry.png').convert('RGBA').crop((0, 0, 32, 32))]
+    refs = [Image.open(IMG / 'party' / 'kelly_battle.png').convert('RGBA').crop((0, 0, 64, 64)).resize((32, 32), Image.NEAREST),
+            Image.open(IMG / 'enemy' / 'levy_soldier.png').convert('RGBA').crop((0, 0, 64, 64)).resize((32, 32), Image.NEAREST),
+            Image.open(IMG / 'enemy' / 'zaflan_infantry.png').convert('RGBA').crop((0, 0, 64, 64)).resize((32, 32), Image.NEAREST)]
     cells = refs + [sheets[key].crop((frame * w, 0, frame * w + w, h)) for key, _, w, h in SPRITES]
     row_w = 260
     x, y, line_h = 4, 4, 0

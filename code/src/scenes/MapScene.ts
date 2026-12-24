@@ -1,3 +1,4 @@
+import { fitScale, releaseLazy } from '../assets';
 import * as Phaser from 'phaser';
 import { playBgm, playSfx } from '../audio';
 import { averageLevel, canTame } from '../battle/engine';
@@ -43,7 +44,7 @@ import {
   talkAt,
   type Arrival,
 } from '../game/journey';
-import { inFront, isJoined, isStarving, loadSave, storeSave, wrathStage, type SaveData } from '../game/progress';
+import { inFront, isJoined, isStarving, loadSave, memberSprite, storeSave, wrathStage, type SaveData } from '../game/progress';
 import { campfireLabel, campfireReady, seenScene, takeBanter, takeCampfire, takeScene } from '../game/story';
 import { WORLD, type MapDecor, type MapNode } from '../game/world';
 import { addButton } from '../ui/button';
@@ -119,6 +120,11 @@ export class MapScene extends Phaser.Scene {
     super('Map');
   }
 
+  /** 지도에는 배경류 그림이 없다 — 앞 장면(마을 거리 · 전투 배경)의 그림을 버린다(설계서 24.4) */
+  preload(): void {
+    releaseLazy(this);
+  }
+
   init(data: { note?: string }): void {
     this.note = data?.note ?? '';
     this.pending = null;
@@ -149,7 +155,7 @@ export class MapScene extends Phaser.Scene {
     this.drawBase();
     this.layer = this.add.container(0, 0);
     this.trail = this.add.graphics();
-    this.marker = this.add.sprite(0, 0, 'party.kelly.battle', 0).setOrigin(0.5, 1).setScale(0.75);
+    this.marker = fitScale(this.add.sprite(0, 0, memberSprite(this.save, 'kelly'), 0), 0.75).setOrigin(0.5, 1);
     this.world.add([this.layer, this.trail, this.marker]);
     // 지도 위: 구름 그림자 · 비 · 가장자리 어둡게(설계서 20.2 — 효과가 꺼져 있으면 없다)
     addCloudShadows(this, true, VIEW, -8);

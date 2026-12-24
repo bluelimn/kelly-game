@@ -1,8 +1,9 @@
+import { fitScale, loadLazy } from '../assets';
 import * as Phaser from 'phaser';
 import { currentBgm, playBgm, type BgmKey } from '../audio';
 import { GAME_DATA } from '../battle/data';
 import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { BGM, CUT_NONE, isDirective, parseSpeaker, portraitKey, speakerName, type Line } from '../game/story';
+import { BGM, CUT, CUT_NONE, isDirective, parseSpeaker, portraitKey, speakerName, type Line } from '../game/story';
 import type { SaveData } from '../game/progress';
 import { addButton } from './button';
 import { addText } from './text';
@@ -18,6 +19,12 @@ const TYPE_MS = 22;
  */
 export function playLines(scene: Phaser.Scene, lines: Line[], save?: SaveData): Promise<void> {
   if (!lines.some(([who]) => !isDirective(who))) return Promise.resolve();
+  // 컷(원작 삽화)은 쓸 때 불러오고 장면이 끝나면 버린다(설계서 24.4)
+  const cuts = [...new Set(lines.filter(([who, v]) => who === CUT && v !== CUT_NONE).map(([, v]) => v))];
+  return loadLazy(scene, cuts).then(() => playScene(scene, lines, cuts, save));
+}
+
+function playScene(scene: Phaser.Scene, lines: Line[], cuts: string[], save?: SaveData): Promise<void> {
   return new Promise((resolve) => {
     const root = scene.add.container(0, 0).setDepth(1000);
     const blocker = scene.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.25).setOrigin(0).setInteractive();
@@ -69,9 +76,9 @@ export function playLines(scene: Phaser.Scene, lines: Line[], save?: SaveData): 
       face.setVisible(hasFace);
       face.anims.stop();
       if (hasPortrait) {
-        face.setTexture(portrait!, expr).setScale(1).setPosition(BOX.x + 34, BOX.y + 60);
+        fitScale(face.setTexture(portrait!, expr)).setPosition(BOX.x + 34, BOX.y + 60);
       } else if (def) {
-        face.setTexture(def.sprite, 0).setScale(1.5).setPosition(BOX.x + 34, BOX.y + 62);
+        fitScale(face.setTexture(def.sprite, 0), 1.5).setPosition(BOX.x + 34, BOX.y + 62);
         if (scene.anims.exists(`${def.sprite}.idle`)) face.play(`${def.sprite}.idle`);
       }
       const left = hasFace ? BOX.x + 70 : BOX.x + 10;
@@ -125,6 +132,7 @@ export function playLines(scene: Phaser.Scene, lines: Line[], save?: SaveData): 
       typing?.remove();
       scene.input.keyboard?.off('keydown', onKey);
       root.destroy();
+      for (const key of cuts) if (scene.textures.exists(key)) scene.textures.remove(key);
       if (musicBefore !== undefined) playBgm(musicBefore);
       resolve();
     }

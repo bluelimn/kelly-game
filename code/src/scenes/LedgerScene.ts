@@ -1,3 +1,4 @@
+import { fitScale } from '../assets';
 import * as Phaser from 'phaser';
 import { GAME_DATA } from '../battle/data';
 import { COLORS, GAME_WIDTH } from '../config';
@@ -179,7 +180,7 @@ export class LedgerScene extends Phaser.Scene {
     const d = GAME_DATA.enemies[selected];
     const b = book[selected];
     const kind = GAME_DATA.kinds[d.kind];
-    if (this.textures.exists(d.sprite)) root.add(this.add.sprite(214, 120, d.sprite, 0).setOrigin(0.5, 1));
+    if (this.textures.exists(d.sprite)) root.add(fitScale(this.add.sprite(214, 120, d.sprite, 0)).setOrigin(0.5, 1));
     root.add(addText(this, 270, 48, `${d.boss ? '★ ' : ''}${d.name}`, { color: COLORS.accent, bold: true }));
     root.add(addText(this, 270, 64, `${kind?.name ?? d.kind} — ${kind?.desc ?? ''} · 만남 ${b.seen} · 쓰러뜨림 ${b.defeated}`, { size: 'small', color: COLORS.silver }).setWordWrapWidth(196, true));
     const lines: Array<[string, string]> = [];

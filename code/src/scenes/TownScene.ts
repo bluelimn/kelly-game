@@ -1,3 +1,4 @@
+import { fitScale, queueLazy } from '../assets';
 import * as Phaser from 'phaser';
 import { GAME_DATA } from '../battle/data';
 import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '../config';
@@ -194,6 +195,11 @@ export class TownScene extends Phaser.Scene {
     this.facing = 1;
   }
 
+  /** 이 마을의 거리 그림만 불러온다(앞 장면의 배경류 그림은 버린다 — 설계서 24.4) */
+  preload(): void {
+    queueLazy(this, [WORLD.towns[this.townId]?.street?.bg]);
+  }
+
   create(): void {
     fitCamera(this);
     this.save = loadSave();
@@ -293,7 +299,7 @@ export class TownScene extends Phaser.Scene {
     const st = town.street;
     this.streetRoot = this.add.container(0, 0);
     const R = this.streetRoot;
-    R.add(this.add.image(0, 0, st.bg).setOrigin(0));
+    R.add(fitScale(this.add.image(0, 0, st.bg)).setOrigin(0));
     // 빈 땅을 누르면 그 자리로 걷는다(가게·대문 근처면 들어간다)
     const ground = this.add.zone(0, STREET.top, st.width, STREET.bottom - STREET.top).setOrigin(0).setInteractive();
     ground.on('pointerup', (p: Phaser.Input.Pointer) => this.tapStreet(p.worldX + this.scroll));
@@ -315,7 +321,7 @@ export class TownScene extends Phaser.Scene {
   private buildWalkers(): void {
     for (const w of this.walkers) w.sprite.destroy();
     this.walkers = townWalkers(this.save).map((id) => {
-      const sprite = this.add.sprite(this.leaderX, STREET.feetY, walkSprite(this.save, id), 0).setOrigin(0.5, 1);
+      const sprite = fitScale(this.add.sprite(this.leaderX, STREET.feetY, walkSprite(this.save, id), 0)).setOrigin(0.5, 1);
       this.streetRoot.add(sprite);
       return { id, sprite, x: this.leaderX, idle: `${memberSprite(this.save, id)}.idle`, walk: `${walkSprite(this.save, id)}.cycle` };
     });

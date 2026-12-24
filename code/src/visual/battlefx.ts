@@ -2,6 +2,7 @@
  * 술법 이펙트 · 공격 몸짓을 그린다(설계서 20.11). 그림 파일 없이 코드로 만든 작은 질감 · 입자 · 트윈만 쓴다.
  * 표(어느 기술에 무엇을)는 visual/skillfx.ts. 모든 함수는 「맞는 순간」에 끝나는 Promise 를 돌려준다(사라지는 것은 뒤에서 혼자).
  */
+import { fitScale } from '../assets';
 import * as Phaser from 'phaser';
 import { GAME_WIDTH } from '../config';
 import { ensureFxTextures } from './fx';
@@ -644,8 +645,7 @@ export function packRun(ctx: FxCtx, targets: Pt[], beasts: string[]): Promise<vo
   targets.forEach((t, i) => {
     const key = pool[i % pool.length];
     const startX = GAME_WIDTH + 30 + i * 26;
-    const s = ctx.scene.add
-      .sprite(startX, t.y + 14, key, 0)
+    const s = fitScale(ctx.scene.add.sprite(startX, t.y + 14, key, 0))
       .setOrigin(0.5, 1)
       .setFlipX(true)
       .setDepth(ctx.depth - 1)
@@ -688,6 +688,7 @@ export function afterimage(ctx: FxCtx, sprite: Phaser.GameObjects.Sprite, color 
   if (!sprite.active) return;
   const g = ctx.scene.add
     .image(sprite.x, sprite.y, sprite.texture.key, sprite.frame.name)
+    .setScale(sprite.scaleX, sprite.scaleY)
     .setOrigin(sprite.originX, sprite.originY)
     .setFlipX(sprite.flipX)
     .setDepth(sprite.depth - 0.05)
