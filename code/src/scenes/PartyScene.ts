@@ -132,7 +132,7 @@ export class PartyScene extends Phaser.Scene {
     const look = memberSprite(this.save, id);
     if (portrait && this.textures.exists(portrait)) {
       L.add(this.add.rectangle(64, 46, 52, 52, 0x1f2a4a, 1).setOrigin(0).setStrokeStyle(1, COLORS.border));
-      L.add(this.add.image(90, 96, portrait, 0).setOrigin(0.5, 1));
+      L.add(fitScale(this.add.image(90, 96, portrait, 0)).setOrigin(0.5, 1));
       const small = fitScale(this.add.sprite(140, 96, look), 1.25).setOrigin(0.5, 1);
       if (this.anims.exists(`${look}.idle`)) small.play(`${look}.idle`);
       L.add(small);

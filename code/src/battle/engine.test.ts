@@ -1542,9 +1542,9 @@ describe('완주', () => {
     }
     expect(wrong).toEqual([]);
   });
-  it('2배 배경 · 컷 · 거리(설계서 24.5): 모두 밀도 2 — 전투 배경 · 컷은 960×540, 거리는 설계 폭 × 2 높이 540', () => {
+  it('2배 배경 · 컷 · 거리 · 초상화(설계서 24.5 · 24.6): 모두 밀도 2 — 전투 배경 · 컷은 960×540, 거리는 설계 폭 × 2 높이 540, 초상화는 96×96 표정 넷', () => {
     const images = manifest.images as Record<string, { file: string; density?: number }>;
-    const pngs = import.meta.glob<string>(['../../../img/bg/*.png', '../../../img/cut/*.png', '../../../img/town/street_*.png'], {
+    const pngs = import.meta.glob<string>(['../../../img/bg/*.png', '../../../img/cut/*.png', '../../../img/town/street_*.png', '../../../img/portrait/*.png'], {
       eager: true,
       query: '?inline',
       import: 'default',
@@ -1554,11 +1554,11 @@ describe('완주', () => {
     const wrong: string[] = [];
     for (const [key, e] of Object.entries(images)) {
       const kind = key.split('.')[0];
-      if (kind !== 'bg' && kind !== 'cut' && kind !== 'street') continue;
+      if (kind !== 'bg' && kind !== 'cut' && kind !== 'street' && kind !== 'portrait') continue;
       const bin = atob(pngs[`../../../img/${e.file}`].split(',')[1]);
       const d = e.density ?? 1;
-      const w = kind === 'street' ? streetWidth[key] : 480;
-      if (d !== 2 || u32(bin, 16) !== w * d || u32(bin, 20) !== 270 * d) wrong.push(`${key} ×${d}`);
+      const [w, h] = kind === 'street' ? [streetWidth[key], 270] : kind === 'portrait' ? [48 * 4, 48] : [480, 270];
+      if (d !== 2 || u32(bin, 16) !== w * d || u32(bin, 20) !== h * d) wrong.push(`${key} ×${d}`);
     }
     expect(wrong).toEqual([]);
   });

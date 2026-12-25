@@ -2490,7 +2490,7 @@ def street(town_id, town, seed=11):
     d = hd_draw.draw(img)
     s.bg(img, d, width, rnd)
     s.ground(img, d, width, rnd)
-    ground_grain(img, width, hash(town_id) & 0xffff)
+    ground_grain(img, width, sum(map(ord, town_id)) * 131)
     # 먼저 그릴 시설(뒤로 길게 이어지는 축대 따위)은 Style.first 에 — 나머지는 데이터 순서대로 그 위에 선다
     for f, x in sorted(st['doors'].items(), key=lambda kv: kv[0] not in getattr(s, 'first', ())):
         if f in getattr(s, 'draw', {}):

@@ -8,13 +8,21 @@ M11(하렌 하류): 나루 아낙·화덕 노인·뱃사공 할머니·젊은 �
 오벨(둥근 쇠테 안경·뒤로 넘긴 머리에 한 가닥·회색 코트·끝까지 채운 셔츠), 린(밤색 땋은 머리에 구슬·연두와 하늘색),
 고슈(갈기 같은 회색 머리와 수염·눈만 보인다·송곳니·모피·뼈와 깃털 끈), 가브릴(벨류엔 집검관 남색 코트·은줄).
 얼굴 틀은 같고(가운데 줄 = x 23|24), 머리·옷·소품만 사람마다 그린다. 바깥 테두리는 자동으로 두른다.
+
+2배(설계서 24.6): 좌표는 설계 48칸 그대로 쓰고 그림은 96×96(hd_draw.scale(2)) — 칸 하나가 2×2 텍셀. 공용 얼굴 도구(눈 · 눈썹 · 입 ·
+코 · 얼굴 틀)는 2배에서 텍셀 단위로 그린다(눈 빛점 · 동공 · 홍채 명암, 가는 눈썹, 은은한 코 · 입술). 테두리는 1텍셀.
+1배로 그리면 예전 그림과 똑같다.
 """
+import inspect
+import random
+import re
 import sys
 from pathlib import Path
 
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hd_draw  # noqa: E402
 from pixel import IMG, recolor, save, strip  # noqa: E402
 
 W = H = 48
@@ -30,16 +38,48 @@ def mx(x):
 
 class Canvas:
     def __init__(self):
-        self.img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+        self.s = hd_draw.current()
+        self.img = Image.new('RGBA', (W * self.s, H * self.s), (0, 0, 0, 0))
         self.px = self.img.load()
 
     def dot(self, x, y, c):
         if 0 <= x < W and 0 <= y < H and c:
-            self.px[x, y] = c + (255,)
+            s = self.s
+            for dy in range(s):
+                for dx in range(s):
+                    self.px[x * s + dx, y * s + dy] = c + (255,)
 
     def clear(self, x, y):
         if 0 <= x < W and 0 <= y < H:
-            self.px[x, y] = (0, 0, 0, 0)
+            s = self.s
+            for dy in range(s):
+                for dx in range(s):
+                    self.px[x * s + dx, y * s + dy] = (0, 0, 0, 0)
+
+    def tex(self, tx, ty, c):
+        """텍셀 하나(2배 그림의 반 칸)."""
+        if 0 <= tx < self.img.width and 0 <= ty < self.img.height and c:
+            self.px[tx, ty] = c + (255,)
+
+    def texget(self, tx, ty):
+        return self.px[tx, ty] if 0 <= tx < self.img.width and 0 <= ty < self.img.height else (0, 0, 0, 0)
+
+    def mtx(self, tx):
+        """텍셀의 거울 자리."""
+        return self.img.width - 1 - tx
+
+    def grid(self, tx, ty, rows, colors, mirror=False):
+        """텍셀 격자: rows 의 글자마다 colors 의 색(callable 이면 그 자리의 지금 색을 받아 새 색). '.' 는 건너뛴다."""
+        for j, row in enumerate(rows):
+            for i, ch in enumerate(row):
+                if ch == '.' or ch == ' ':
+                    continue
+                x = self.mtx(tx + i) if mirror else tx + i
+                c = colors[ch]
+                if callable(c):
+                    old = self.texget(x, ty + j)
+                    c = c(old[:3]) if old[3] else None
+                self.tex(x, ty + j, c)
 
     def span(self, y, x0, x1, c):
         for x in range(x0, x1 + 1):
@@ -61,19 +101,20 @@ class Canvas:
                 (self.sym if mirror else self.span)(y, x0, x1, c)
 
     def get(self, x, y):
-        return self.px[x, y] if 0 <= x < W and 0 <= y < H else (0, 0, 0, 0)
+        return self.px[x * self.s, y * self.s] if 0 <= x < W and 0 <= y < H else (0, 0, 0, 0)
 
     def outline(self, color=OUT):
-        """불투명한 그림 둘레의 투명 칸에 테두리(아래 끝 줄은 몸이 잘린 자리라 두르지 않는다)."""
+        """불투명한 그림 둘레의 투명 칸에 테두리(2배면 1텍셀 — 아래 끝 줄은 몸이 잘린 자리라 두르지 않는다)."""
         src = self.img.copy().load()
-        for y in range(H):
-            for x in range(W):
+        w, h = self.img.size
+        for y in range(h):
+            for x in range(w):
                 if src[x, y][3]:
                     continue
                 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                     nx, ny = x + dx, y + dy
-                    if 0 <= nx < W and 0 <= ny < H and src[nx, ny][3]:
-                        self.dot(x, y, color)
+                    if 0 <= nx < w and 0 <= ny < h and src[nx, ny][3]:
+                        self.px[x, y] = color + (255,)
                         break
 
 
@@ -94,6 +135,21 @@ def face(cv, skin, rows, top=12):
     for y in range(top + 9, top + 13):
         cv.dot(24 - rows[9] - 1, y, skin)
         cv.dot(23 + rows[9] + 1, y, dark)
+    if cv.s > 1:
+        # 2배: 그늘 경계에 사이 색 한 텍셀, 왼쪽 가장자리 빛 한 텍셀, 턱 밑 그늘, 귓속
+        mid, light = shade(skin, 0.92), shade(skin, 1.05)
+        for i, hw in enumerate(rows):
+            ty = (top + i) * 2
+            for k in (0, 1):
+                cv.tex((22 + hw) * 2 - 1, ty + k, mid)
+                cv.tex((24 - hw) * 2, ty + k, light)
+        last = len(rows) - 1
+        for i in (last - 1, last):
+            hw = rows[i]
+            for tx in range((24 - hw) * 2, (24 + hw) * 2):
+                cv.tex(tx, (top + i) * 2 + 1, shade(skin, 0.9) if i == last else None)
+        for ty in range((top + 10) * 2, (top + 12) * 2):
+            cv.tex((24 - rows[9] - 1) * 2 + 1, ty, shade(skin, 0.86))
 
 
 def neck(cv, skin, x0=21, y0=30, y1=38):
@@ -114,9 +170,52 @@ def torso(cv, cloth, top=36):
         cv.span(y, 24 - hw, 23 + hw, cloth)
 
 
+EYE2 = {
+    # 2배 눈(왼쪽 눈, 8×6 텍셀 — 바깥 눈꼬리가 왼쪽). k 속눈썹 · w 흰자 · d 홍채 위(눈꺼풀 그늘) · i 홍채 · l 홍채 아래 빛 ·
+    # p 동공 · h 빛점 · s 아래 눈꺼풀 그늘(그 자리 색을 조금 어둡게)
+    'normal': ['.kkkkkk.',
+               'kwddddwk',
+               '.wdhpdw.',
+               '.wippiw.',
+               '..llll..',
+               '...ss...'],
+    'smile': ['........',
+              '..kkkk..',
+              '.k....k.',
+              'k......k',
+              '.s....s.',
+              '........'],
+    'angry': ['........',
+              'kkk.....',
+              '.wkkkkkk',
+              '.wdhpdw.',
+              '..ippi..',
+              '...ss...'],
+    'surprised': ['..kkkk..',
+                  '.kwwwwk.',
+                  'kwwddwwk',
+                  '.wdhpdw.',
+                  '.wippiw.',
+                  '.wwllww.',
+                  '..wwww..',
+                  '...ss...'],
+}
+
+
 def eyes(cv, expr, iris, lash=OUT, y=21, x=17, gap=0, hide=()):
     """눈 한 쌍(왼쪽 x..x+3, 오른쪽 거울). hide 에 'L'·'R' 를 넣으면 그 눈은 그리지 않는다(앞머리에 가림)."""
     pupil = shade(iris, 0.55)
+    if cv.s > 1:
+        colors = {'k': lash, 'w': WHITE, 'd': shade(iris, 0.74), 'i': iris, 'l': shade(iris, 1.2), 'p': shade(iris, 0.42),
+                  'h': (252, 252, 246), 's': lambda c: shade(c, 0.88)}
+        rows = EYE2.get(expr, EYE2['normal'])
+        ty = (y - (1 if expr == 'surprised' else 0)) * 2
+        tx = (x - gap) * 2
+        if 'L' not in hide:
+            cv.grid(tx, ty, rows, colors)
+        if 'R' not in hide:
+            cv.grid(tx, ty, rows, colors, mirror=True)
+        return
 
     def one(side, put):
         if side in hide:
@@ -142,6 +241,22 @@ def eyes(cv, expr, iris, lash=OUT, y=21, x=17, gap=0, hide=()):
 
 
 def brows(cv, expr, color, y=18, x=17, w=4):
+    if cv.s > 1:
+        # 2배: 한 텍셀 굵기의 가는 눈썹, 안쪽 끝만 두 텍셀(바깥 → 안쪽)
+        n = w * 2
+        for k in range(n):
+            if expr == 'angry':
+                ty = y * 2 + round(k * 3 / max(1, n - 1))
+            elif expr == 'surprised':
+                ty = y * 2 - 2 + (1 if k < 2 or k >= n - 1 else 0)
+            else:
+                ty = y * 2 + (1 if k < 2 else 0)
+            tx = x * 2 + k
+            for t in (tx, cv.mtx(tx)):
+                cv.tex(t, ty, color)
+                if k >= n - 3:
+                    cv.tex(t, ty + 1, color)
+        return
     for i in range(w):
         if expr == 'angry':
             dy = 1 if i >= w - 2 else 0
@@ -156,6 +271,31 @@ def brows(cv, expr, color, y=18, x=17, w=4):
 
 def mouth(cv, expr, y=29, lip=LIP, w=2, open_=OUT):
     """가운데 기준 반폭 w."""
+    if cv.s > 1:
+        # 2배: 한 텍셀 입선 — 가운데가 짙고, 웃으면 끝이 올라가고, 놀라면 작은 둥근 입
+        c0, c1 = 48 - 2 * w, 47
+        dark = shade(lip, 0.78)
+        if expr == 'surprised':
+            for j, row in enumerate(('.ll.', 'looo', 'looo', '.ll.')):
+                for i, ch in enumerate(row):
+                    c = {'l': lip, 'o': open_}.get(ch)
+                    for t in (45 + i, cv.mtx(45 + i)):
+                        cv.tex(t, y * 2 + j, c)
+            return
+        ty = y * 2 + 1
+        start = c0 + (0 if expr == 'smile' else 2)
+        for tx in range(start, c1 + 1):
+            near = c1 - tx
+            yy = ty
+            if expr == 'smile' and tx - start < 2:
+                yy = ty - (2 - (tx - start))
+            if expr == 'angry' and tx - start < 2:
+                yy = ty + (2 - (tx - start))
+            for t in (tx, cv.mtx(tx)):
+                cv.tex(t, yy, dark if near < 2 else lip)
+        for t in (46, 47, cv.mtx(46), cv.mtx(47)):
+            cv.tex(t, ty + 1, shade(lip, 1.18) if expr != 'angry' else None)
+        return
     if expr == 'smile':
         cv.sym(y, 24 - w, 23, lip)
         cv.sdot(23 - w, y - 1, lip)
@@ -170,6 +310,13 @@ def mouth(cv, expr, y=29, lip=LIP, w=2, open_=OUT):
 
 
 def nose(cv, skin, y=25):
+    if cv.s > 1:
+        # 2배: 콧등 옆 그늘 두 텍셀과 콧방울 하나 — 은은하게
+        cv.tex(48, y * 2 + 1, shade(skin, 0.86))
+        cv.tex(48, y * 2 + 2, shade(skin, 0.82))
+        cv.tex(49, y * 2 + 3, shade(skin, 0.76))
+        cv.tex(47, y * 2 + 3, shade(skin, 0.9))
+        return
     cv.dot(24, y, shade(skin, 0.8))
     cv.dot(24, y + 1, shade(skin, 0.72))
 
@@ -180,7 +327,23 @@ KELLY = dict(skin=(234, 200, 176), hair=(59, 42, 34), hair_hi=(92, 66, 50), eye=
              robe=(36, 50, 92), robe_dk=(24, 32, 62), robe_hi=(58, 76, 128), inner=(128, 126, 120), silver=(184, 194, 208))
 
 
-def kelly(expr):
+def emblem2(cv, cx, cy, silver, inner, dim):
+    """2배 벨류엔 문장(텍셀 좌표 가운데 cx, cy): 은실 원과 그 안에서 뻗어 나온 아홉 가닥의 실 — 실 끝은 조금 흐리다."""
+    import math
+    for a in range(0, 360, 6):
+        t = math.radians(a)
+        cv.tex(round(cx + 3.5 * math.cos(t)), round(cy + 3.5 * math.sin(t)), silver)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            cv.tex(cx + dx, cy + dy, inner)
+    cv.tex(cx, cy, silver)
+    for k in range(9):
+        t = math.radians(-90 + k * 40)
+        for r in range(5, 11):
+            cv.tex(round(cx + r * math.cos(t)), round(cy + r * math.sin(t)), silver if r < 9 else dim)
+
+
+def kelly(expr, emblem=True):
     p = KELLY
     cv = Canvas()
     # 뒷머리(턱선 단발, 끝이 거칠다)
@@ -205,6 +368,14 @@ def kelly(expr):
         cv.dot(x, y, p['robe_hi'])
     for x, y in ((23, 39), (20, 41), (27, 41), (19, 44), (28, 44), (20, 47), (27, 47), (23, 47), (24, 39)):
         cv.dot(x, y, p['silver'])
+    if cv.s > 1:
+        # 2배: 점으로 찍은 문장을 지우고 가는 은실 문장으로(갈색 옷은 문장 없이)
+        for ty in range(76, 96):
+            for tx in range(36, 60):
+                if cv.texget(tx, ty)[:3] in (p['silver'], p['robe_hi']):
+                    cv.tex(tx, ty, p['robe'])
+        if emblem:
+            emblem2(cv, 47, 87, p['silver'], p['robe_hi'], shade(p['silver'], 0.78))
     neck(cv, p['skin'])
     face(cv, p['skin'], [5, 7, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 8, 8, 7, 6, 5, 4, 3])
     eyes(cv, expr, p['eye'])
@@ -568,7 +739,7 @@ FREE = {
 
 def kelly_free(expr):
     cv = Canvas()
-    cv.img = recolor(kelly(expr), FREE)
+    cv.img = recolor(kelly(expr, emblem=cv.s == 1), FREE)
     cv.px = cv.img.load()
     for y in range(40, 48):
         cv.span(y, 17, 22, (196, 166, 92))
@@ -576,6 +747,16 @@ def kelly_free(expr):
     cv.sym(36, 18, 23, (168, 72, 60))
     cv.sym(37, 17, 21, (168, 72, 60))
     cv.dot(20, 38, (140, 56, 48)), cv.dot(21, 39, (140, 56, 48))
+    if cv.s > 1:
+        # 2배: 덧댄 조각의 오른쪽 · 아래 그늘과 위 · 왼쪽 둘레의 바늘땀, 붉은 목수건의 주름
+        for ty in range(80, 96):
+            cv.tex(49, ty, (150, 120, 64))
+        for tx in range(34, 50, 2):
+            cv.tex(tx, 79, (92, 68, 44))
+        for ty in range(81, 96, 2):
+            cv.tex(33, ty, (92, 68, 44))
+        for tx in (40, 44):
+            cv.tex(tx, 73, (140, 56, 48)), cv.tex(cv.mtx(tx), 73, (140, 56, 48))
     return cv.img
 
 
@@ -837,11 +1018,12 @@ def keeper(expr):
     cv.outline(p['rim'])
     # 둘레 빛: 테두리 바깥 한 칸에 반투명 물빛
     src = cv.img.copy().load()
-    for y in range(H):
-        for x in range(W):
+    w, h = cv.img.size
+    for y in range(h):
+        for x in range(w):
             if src[x, y][3]:
                 continue
-            if any(0 <= x + dx < W and 0 <= y + dy < H and src[x + dx, y + dy][3] == 255
+            if any(0 <= x + dx < w and 0 <= y + dy < h and src[x + dx, y + dy][3] == 255
                    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
                 cv.px[x, y] = p['glow'] + (90,)
     return cv.img
@@ -2778,19 +2960,76 @@ for _name, _fn in (('han_noma', han_noma), ('i_noma', i_noma), ('yo_noma', yo_no
     PEOPLE[_name] = _fn
 
 
+# 2배 결(설계서 24.6): 머리 · 수염 · 털 · 이끼 색 위에 반 칸 가닥, 옷감 색 위에 드문 주름. 그 색의 텍셀에만 칠하므로 얼굴은 그대로.
+# 난수 자리는 표정 넷이 같다(표정을 바꿔도 가닥이 흔들리지 않는다).
+STRAND_KEYS = ('hair', 'beard', 'fur', 'moss')
+CLOTH_KEYS = ('coat', 'robe', 'cloak', 'tunic', 'shirt', 'vest', 'dress', 'shawl', 'scarf', 'cloth', 'hood', 'apron')
+PALETTE_OF = {'kelly_free': 'KELLY', 'born': 'BROTHER', 'kei': 'BROTHER', 'yo_noma': 'NOMA'}
+
+
+def palette(name, fn):
+    if name in PALETTE_OF:
+        return globals()[PALETTE_OF[name]]
+    m = re.search(r'\bp = ([A-Z_0-9]+)\b', inspect.getsource(fn))
+    return globals()[m.group(1)] if m else {}
+
+
+def strands(img, base, hi, dk, seed, every=10, length=(2, 5), lean=(-1, 0, 0, 1), light=0.45, hi_bias=0.25):
+    px = img.load()
+    w, h = img.size
+    r = random.Random(seed)
+    for _ in range(w * h // every):
+        x, y = r.randrange(w), r.randrange(h)
+        ln, dx = r.randint(*length), r.choice(lean)
+        c = hi if (x < w * light and r.random() < 0.6) or r.random() < hi_bias else dk
+        if px[x, y][3] != 255 or px[x, y][:3] != base:
+            continue
+        for k in range(ln):
+            tx, ty = x + round(dx * k / max(1, ln - 1)), y + k
+            if not (0 <= tx < w and 0 <= ty < h) or px[tx, ty][3] != 255 or px[tx, ty][:3] != base:
+                break
+            px[tx, ty] = c + (255,)
+
+
+def mix(a, b, t):
+    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def texture(img, p, seed):
+    for i, key in enumerate(STRAND_KEYS):
+        if key in p:
+            base = p[key]
+            hi, dk = p.get(key + '_hi') or shade(base, 1.22), p.get(key + '_dk') or shade(base, 0.78)
+            strands(img, base, mix(base, hi, 0.6), mix(base, dk, 0.7), seed + i, every=12)
+    for i, key in enumerate(CLOTH_KEYS):
+        if key in p:
+            base = p[key]
+            strands(img, base, shade(base, 1.1), shade(base, 0.86), seed + 50 + i, every=60, length=(4, 10), lean=(0, 0, 1, -1),
+                    hi_bias=0.1)
+
+
 def sheet(fn):
-    return strip([fn(e) for e in EXPRS])
+    frames = [fn(e) for e in EXPRS]
+    if hd_draw.current() > 1:
+        name = next((k for k, v in PEOPLE.items() if v is fn), fn.__name__)
+        p = palette(name, fn)
+        seed = sum(map(ord, name))
+        for f in frames:
+            texture(f, p, seed)
+    return strip(frames)
 
 
 def build():
-    for name, fn in PEOPLE.items():
-        save(sheet(fn), IMG / 'portrait' / f'{name}.png')
+    # 2배(설계서 24.6): 96×96 칸 넷 — manifest 의 portrait.* 에 density 2. 게임은 fitScale 로 같은 크기에 깐다.
+    with hd_draw.scale(2):
+        for name, fn in PEOPLE.items():
+            save(sheet(fn), IMG / 'portrait' / f'{name}.png')
 
 
 def preview(out, scale=4):
     rows = [sheet(fn) for fn in PEOPLE.values()]
     w = rows[0].width * scale
-    h = H * scale
+    h = rows[0].height * scale
     board = Image.new('RGBA', (w, h * len(rows)), (31, 42, 74, 255))
     for i, r in enumerate(rows):
         board.alpha_composite(r.resize((r.width * scale, h), Image.NEAREST), (0, i * h))

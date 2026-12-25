@@ -2416,7 +2416,7 @@ export class BattleScene extends Phaser.Scene {
     const y = 96;
     const frame = ['kelly', 'bart', 'gosh'].includes(c.defId) ? 2 : 0;
     const band = this.add.rectangle(0, y, GAME_WIDTH + 40, 46, 0x0d0f1a, 0.9).setOrigin(0, 0.5).setStrokeStyle(1, COLORS.accentHex);
-    const pic = this.add.image(96, y + 23, key, frame).setOrigin(0.5, 1).setScale(2);
+    const pic = fitScale(this.add.image(96, y + 23, key, frame), 2).setOrigin(0.5, 1);
     const name = addText(this, 160, y - 4, title, { size: 'title', color: COLORS.accent, originY: 0.5 });
     const sub = addText(this, 162, y + 14, c.name, { size: 'small', color: COLORS.silver, originY: 0.5 });
     const parts = [band, pic, name, sub];
