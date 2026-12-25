@@ -24,6 +24,8 @@ from gen_m4 import CROW, M4_COLORS, breathing
 from gen_m4_bg import finish, gradient, lerp, shade, speckle
 from gen_m7 import M7_COLORS, mist_band, outlined, overlay
 from gen_m8 import M8_COLORS
+import hd_bg
+import hd_draw
 from pixel import IMG, PALETTE, breathe, grid_to_image, recolor, save, strip
 
 M9_COLORS = {
@@ -606,6 +608,10 @@ def drystone(d, x0, x1, y0, y1, color, rnd):
             if b > a:
                 d.rectangle([a, y + 1, b, min(y1, y + rh - 1)], fill=tone)
                 d.line([(a, y + 1), (b, y + 1)], fill=shade(tone, 1.12))
+                if hd_draw.current() > 1 and rh > 2:
+                    with hd_draw.fine():
+                        d.line([(a, min(y1, y + rh - 1) + 0.5), (b + 0.5, min(y1, y + rh - 1) + 0.5)], fill=shade(tone, 0.74))
+                        d.line([(b + 0.5, y + 1), (b + 0.5, min(y1, y + rh - 1) + 0.5)], fill=shade(tone, 0.8))
             x += w
         y += rh
     d.line([(x0, y0), (x1, y0)], fill=shade(color, 1.2))
@@ -621,6 +627,15 @@ def field(d, x0, x1, y0, y1, colors, rnd, tall=False):
             d.line([(x, y), (x, y - rnd.randint(1, 3))], fill=rnd.choice((hi, lo)))
         else:
             d.point((x, y), fill=rnd.choice((hi, lo)))
+    if hd_draw.current() > 1:
+        r = random.Random(x0 * 7 + y0 * 131 + x1)
+        with hd_draw.fine():
+            for _ in range(max(1, (x1 - x0) * (y1 - y0 + 1) // 3)):
+                x, y = r.uniform(x0, x1), r.uniform(y0, y1 + 0.5)
+                if tall:
+                    d.line([(x, y), (x + r.uniform(-0.5, 0.5), y - r.uniform(1, 2.5))], fill=shade(r.choice((hi, lo)), r.choice((1.0, 1.12))))
+                else:
+                    d.point((x, y), fill=r.choice((hi, lo, base)))
 
 
 def stook(d, x, y, s, color=BARLEY[0]):
@@ -631,22 +646,28 @@ def stook(d, x, y, s, color=BARLEY[0]):
     d.line([(x - s // 2 - 1, y - s), (x + s // 2 + 1, y - s)], fill=shade(color, 0.62))
     for k in range(-1, 2):
         d.point((x + k * max(1, s // 2), y - s * 2 - 1), fill=shade(color, 1.2))
+    if hd_draw.current() > 1 and s >= 2:
+        with hd_draw.fine():
+            for k in range(-2, 3):
+                d.line([(x + k * s * 0.18, y - s * 2 + 0.5), (x + k * s * 0.4, y - 0.5)], fill=shade(color, 0.86 if k % 2 else 1.1))
 
 
 def terrace(img, rnd, top, field_h, wall_h, colors, wall_color, x0=0, x1=W, amp=4.0, period=80.0, tilt=0.0, phase=0.0, tall=False,
             stooks=0, skirt=16):
     """계단밭 한 층: 위가 밭(윗층의 바닥), 아래가 축대의 앞면. 줄마다 등고선(top + 물결 + 기울기)을 따라 휘어 붙인다.
     축대 아래로 skirt 만큼 돌을 더 쌓아 두어 앞층과 사이에 빈틈이 생기지 않는다(앞층이 덮는다)."""
-    strip = Image.new('RGB', (x1 - x0, field_h + wall_h + skirt))
-    sd = ImageDraw.Draw(strip)
-    field(sd, 0, strip.width - 1, 0, field_h - 1, colors, rnd, tall=tall)
+    sw, sh = x1 - x0, field_h + wall_h + skirt
+    strip = Image.new('RGB', hd_draw.size(sw, sh))
+    sd = hd_draw.draw(strip)
+    field(sd, 0, sw - 1, 0, field_h - 1, colors, rnd, tall=tall)
     for _ in range(stooks):
-        stook(sd, rnd.randint(4, strip.width - 4), field_h - 1 - rnd.randint(0, max(0, field_h // 3)), max(1, field_h // 4))
-    drystone(sd, 0, strip.width - 1, field_h, strip.height - 1, wall_color, rnd)
-    sd.line([(0, field_h + wall_h - 1), (strip.width, field_h + wall_h - 1)], fill=shade(wall_color, 0.5))
+        stook(sd, rnd.randint(4, sw - 4), field_h - 1 - rnd.randint(0, max(0, field_h // 3)), max(1, field_h // 4))
+    drystone(sd, 0, sw - 1, field_h, sh - 1, wall_color, rnd)
+    sd.line([(0, field_h + wall_h - 1), (sw, field_h + wall_h - 1)], fill=shade(wall_color, 0.5))
     y_of = lambda x: top + amp * math.sin(x / period + phase) + tilt * (x - W / 2)  # noqa: E731
-    for i in range(strip.width):
-        img.paste(strip.crop((i, 0, i + 1, strip.height)), (x0 + i, round(y_of(x0 + i))))
+    s = hd_draw.current()
+    for j in range(strip.width):
+        img.paste(strip.crop((j, 0, j + 1, strip.height)), (x0 * s + j, round(y_of(x0 + j / s) * s)))
     return y_of
 
 
@@ -654,6 +675,7 @@ def stubble_floor(img, d, y0, colors, rnd, rows=True, straw=60):
     """서는 자리(이 층의 바닥): 앞으로 밝아지는 띠, 멀리서 가까이로 벌어지는 그루터기 줄, 흩어진 짚."""
     gradient(d, y0, H, colors[0], colors[1], steps=7)
     speckle(img, (0, y0 + 1, W, H), lerp(colors[0], colors[1], 0.5), (-14, -8, 8, 12), 1600, rnd)
+    hd_bg.stubble(img, (0, y0 + 2, W, H), (colors[0], colors[1], lerp(colors[0], colors[1], 0.5)), 1400, y0 * 3 + 1)
     if rows:
         y, gap = y0 + 3, 3.0
         while y < H:
@@ -684,10 +706,10 @@ def floor_stones(d, y0, rnd, n, color=(150, 146, 136)):
 
 def outcrop(img, poly, rock, rnd, grass=None):
     """바위 둔덕: 모난 바위 면을 겹쳐 칠하고(가장자리 밖으로는 넘치지 않는다), 윗가장자리는 밝게, 틈마다 풀."""
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     d.polygon(poly, fill=rock)
     layer = img.copy()
-    ld = ImageDraw.Draw(layer)
+    ld = hd_draw.draw(layer)
     xs = [p[0] for p in poly]
     ys = [p[1] for p in poly]
     for _ in range(int((max(xs) - min(xs)) * (max(ys) - min(ys)) / 160)):
@@ -704,10 +726,14 @@ def outcrop(img, poly, rock, rnd, grass=None):
             x, y = rnd.uniform(min(xs), max(xs)), rnd.uniform(min(ys), max(ys))
             for _ in range(3):
                 ld.line([(x, y), (x + rnd.randint(-2, 2), y - rnd.randint(1, 4))], fill=rnd.choice(grass))
+    box = (min(xs), min(ys), max(xs), max(ys))
+    area = (box[2] - box[0]) * (box[3] - box[1])
+    hd_bg.cracks(layer, box, shade(rock, 0.7), int(area / 260), int(box[0] * 13 + box[1]), steps=(2, 4))
+    hd_bg.dots(layer, box, (shade(rock, 1.18), shade(rock, 0.82), (130, 146, 104)), int(area / 6), int(box[0] * 17 + box[3]))
     mask = Image.new('L', img.size, 0)
-    ImageDraw.Draw(mask).polygon(poly, fill=255)
+    hd_draw.draw(mask).polygon(poly, fill=255)
     img.paste(layer, mask=mask)
-    ImageDraw.Draw(img).line(poly[1:-1], fill=shade(rock, 1.2))
+    hd_draw.draw(img).line(poly[1:-1], fill=shade(rock, 1.2))
 
 
 def edge_fog(img, width, color, alpha, rnd):
@@ -829,21 +855,21 @@ def dran_mist(seed=52):
     """안개 비탈(「한패구나」): 두꺼운 산안개 속 계단밭 비탈. 층층의 마른 돌담이 위로 갈수록 안개에 지워지고, 맨 위에 흐린 돌탑과
     곧게 오르는 연기 한 줄. 양옆은 흰 안개 벽 — 가운데만 조금 맑다. 서는 자리는 벤 보리의 그루터기 층."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     gradient(d, 0, 100, (198, 202, 202), (220, 222, 218), steps=8)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     layers = [(30, 2, 2), (35, 2, 3), (41, 3, 4), (48, 3, 5), (57, 4, 7), (68, 5, 9), (82, 6, 12)]
     for k, (top, fh, wh) in enumerate(layers):
         colors = (STUBBLE, GRASS, BARLEY)[k % 3]
         terrace(img, rnd, top, fh, wh, colors, (120, 118, 112), amp=1 + k * 0.6, period=60 + k * 10, tilt=-0.03, phase=k * 1.3,
                 tall=colors is BARLEY, stooks=2 if colors is STUBBLE else 0)
         if k == 1:
-            d = ImageDraw.Draw(img)
+            d = hd_draw.draw(img)
             cairn(d, 300, 33, 12, (140, 140, 136))
             smoke_line(img, 300, 20, 8, rnd, color=(160, 160, 158), alpha=100, straight=True)
         wash(img, FOG, 50 if k < len(layers) - 1 else 22)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     stubble_floor(img, d, 99, ((166, 156, 118), (186, 176, 138)), rnd)
     floor_stones(d, 99, rnd, 24, (156, 152, 142))
     overlay(img, lambda od: [od.rectangle([0, 99 + k * 6, W, 99 + k * 6 + 5], fill=FOG + (max(0, 60 - k * 9),)) for k in range(8)])
@@ -871,14 +897,15 @@ def north_tower(seed=54):
     """북쪽 망루(「계약서」): 맑은 여름 아침. 왼쪽 바위 둔덕 위 돌 망루(문 앞에 빈 쇠틀이 서 있다), 그 둘레로 익은 보리와 벤
     그루터기의 계단밭, 먼 산은 눈을 이었다. 해는 왼쪽 산마루 위. 서는 자리는 망루 아래 그루터기 층."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 100
     gradient(d, 0, hz, (136, 176, 208), (238, 224, 190), steps=9)
     overlay(img, lambda od: [od.ellipse([60 - r, 40 - r, 60 + r, 40 + r], fill=(255, 236, 190, 40)) for r in (46, 30, 16)])
-    d = ImageDraw.Draw(img)
-    mountains(d, -10, W + 10, 70, [(70, 34, 0.9), (196, 18, 0.75), (312, 30, 0.85), (430, 20, 0.7)], (150, 162, 180), rnd,
-              snow=(236, 238, 242), snow_line=40)
+    d = hd_draw.draw(img)
+    ridge = mountains(d, -10, W + 10, 70, [(70, 34, 0.9), (196, 18, 0.75), (312, 30, 0.85), (430, 20, 0.7)], (150, 162, 180), rnd,
+                      snow=(236, 238, 242), snow_line=40)
+    hd_bg.rim(img, ridge, (246, 246, 250))
     mountains(d, -10, W + 10, 76, [(40, 56, 0.6), (250, 50, 0.5), (420, 56, 0.55)], (118, 128, 124), rnd, jag=1)
     mist_band(img, 64, 78, (236, 230, 210), 44, rnd, blobs=16)
     for k, (top, fh, wh) in enumerate(((66, 3, 4), (73, 4, 5), (81, 5, 6), (90, 6, 8))):
@@ -886,12 +913,12 @@ def north_tower(seed=54):
                 phase=k, tall=k != 2, stooks=4 if k == 2 else 0)
     outcrop(img, [(30, 104), (52, 80), (78, 62), (104, 54), (140, 50), (170, 56), (196, 72), (214, 92), (226, 104)], (128, 124, 112), rnd,
             grass=GRASS)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     watchtower(d, 128, 54, 22, 40, rnd)
     tiny_exo(d, 146, 56)
     d.line([(132, 56), (128, 72), (138, 90), (150, 104)], fill=(170, 156, 120), width=2)
     stubble_floor(img, d, 103, ((168, 150, 102), (190, 172, 122)), rnd)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for x, y, s in ((250, 108, 3), (290, 106, 3), (330, 110, 3), (420, 112, 4), (462, 130, 5), (14, 132, 5), (236, 118, 4)):
         stook(d, x, y, s)
     floor_stones(d, 103, rnd, 14)
@@ -902,20 +929,23 @@ def dran_path(seed=56):
     """드란 산길(습격): 맑은 한낮. 눈 인 회색 바위산, 왼쪽 비탈은 계단밭과 돌담, 오른쪽은 너덜과 바위, 가운데로 염소 길이
     지그재그로 오른다. 앞은 다져진 흙길, 왼쪽에 길을 따라 쌓은 마른 돌담."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 96
     gradient(d, 0, hz, (112, 154, 204), (210, 222, 228), steps=8)
     for _ in range(5):
         y, x = rnd.randint(10, 40), rnd.randint(-40, W)
         d.line([(x, y), (x + rnd.randint(40, 100), y)], fill=(226, 232, 236))
-    mountains(d, -10, W + 10, 80, [(110, 16, 0.8), (230, 30, 0.9), (360, 8, 0.75), (470, 34, 0.9)], (132, 136, 146), rnd,
-              snow=(240, 242, 246), snow_line=40, jag=3)
+    hd_bg.wisps(img, (-40, 6, W, 46), ((230, 236, 240), (196, 214, 230)), 40, 561, length=(14, 44))
+    ridge = mountains(d, -10, W + 10, 80, [(110, 16, 0.8), (230, 30, 0.9), (360, 8, 0.75), (470, 34, 0.9)], (132, 136, 146), rnd,
+                      snow=(240, 242, 246), snow_line=40, jag=3)
+    hd_bg.rim(img, ridge, (176, 180, 190))
+    hd_bg.cracks(img, (0, 30, W, 78), (116, 120, 130), 50, 562, steps=(2, 5))
     outcrop(img, [(180, 104), (210, 74), (260, 60), (320, 62), (380, 56), (440, 64), (W + 10, 70), (W + 10, 104)], (124, 122, 112), rnd)
     for k, (top, fh, wh) in enumerate(((62, 3, 4), (69, 4, 5), (77, 4, 6), (86, 5, 8))):
         terrace(img, rnd, top, fh, wh, GRASS if k % 2 else BARLEY, (146, 142, 130), x0=0, x1=230, amp=1.5, period=50, tilt=0.05,
                 phase=k, tall=k % 2 == 0)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for _ in range(70):
         x, y = rnd.randint(250, W), rnd.randint(70, 102)
         r = rnd.uniform(1, 2 + (y - 70) / 14)
@@ -923,27 +953,31 @@ def dran_path(seed=56):
         d.ellipse([x - r, y - r * 0.6, x + r, y + r * 0.6], fill=c)
     track = [(262, 102), (296, 94), (270, 86), (304, 78), (282, 70), (312, 62)]
     d.line(track, fill=(184, 168, 132), width=2)
+    hd_bg.rim(img, track, (214, 200, 166), dy=-0.5)
     for x, y, r in ((340, 90, 8), (410, 80, 6), (456, 96, 10)):
         d.ellipse([x - r, y - r * 0.7, x + r, y + r * 0.5], fill=(132, 132, 124), outline=(92, 92, 88))
         d.arc([x - r + 2, y - r * 0.7 + 1, x + r - 2, y + r * 0.3], 200, 300, fill=(170, 170, 160))
     # 앞: 흙길 — 가운데가 밟혀 밝다
     gradient(d, 100, H, (150, 134, 100), (176, 158, 120), steps=7)
     speckle(img, (0, 101, W, H), (164, 148, 112), (-14, -8, 8, 12), 1800, rnd)
-    d = ImageDraw.Draw(img)
+    hd_bg.dots(img, (0, 101, W, H), ((140, 124, 92), (190, 174, 136), (150, 146, 134)), 2200, 563)
+    hd_bg.tufts(img, (0, 104, W, H), GRASS, 50, 564, h=(2, 6), avoid=(40, 100, 440, 200))
+    d = hd_draw.draw(img)
     for _ in range(30):
         x = rnd.randint(150, 400)
         y = rnd.randint(110, 196)
         d.point((x, y), fill=(120, 104, 80))
         d.point((x + 2, y), fill=(120, 104, 80))
     # 왼쪽 길가 돌담(앞으로 높아진다)과 오른쪽 길가 바위
-    wall = Image.new('RGB', (190, 24))
-    drystone(ImageDraw.Draw(wall), 0, 189, 0, 23, (150, 146, 134), rnd)
-    for x in range(190):
-        t = x / 189
-        hh = round(22 - 15 * t)
-        y = round(132 - 30 * t)
-        img.paste(wall.crop((x, 0, x + 1, hh)), (x, y - hh))
-    d = ImageDraw.Draw(img)
+    wall = Image.new('RGB', hd_draw.size(190, 24))
+    drystone(hd_draw.draw(wall), 0, 189, 0, 23, (150, 146, 134), rnd)
+    s = hd_draw.current()
+    for j in range(190 * s):
+        t = (j / s) / 189
+        hh = round((22 - 15 * t) * s)
+        y = round((132 - 30 * t) * s)
+        img.paste(wall.crop((j, 0, j + 1, hh)), (j, y - hh))
+    d = hd_draw.draw(img)
     for x, y, r in ((470, 150, 14), (440, 118, 7), (12, 196, 16)):
         d.ellipse([x - r, y - r * 0.7, x + r, y + r * 0.5], fill=(138, 136, 128), outline=(96, 94, 88))
         d.arc([x - r + 2, y - r * 0.7 + 1, x + r - 2, y + r * 0.3], 200, 300, fill=(176, 174, 164))
@@ -964,48 +998,52 @@ def bend(night, seed=57):
         sky, rock, far, earth, fog, wall_c = ((12, 16, 30), (34, 42, 62)), (60, 62, 72), (30, 36, 52), ((60, 54, 54), (82, 74, 68)), (96, 106, 128), (90, 90, 94)
     else:
         sky, rock, far, earth, fog, wall_c = ((128, 168, 210), (214, 222, 222)), (128, 130, 128), (118, 130, 136), ((162, 146, 112), (186, 170, 134)), (226, 230, 228), (152, 148, 136)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     gradient(d, 0, 104, sky[0], sky[1], steps=8)
     if night:
         for _ in range(40):
             d.point((rnd.randint(150, W), rnd.randint(2, 60)), fill=rnd.choice(((150, 160, 190), (96, 104, 132))))
+        hd_bg.stars(img, (150, 0, W, 64), ((150, 160, 190), (96, 104, 132), (190, 196, 220)), 120, 571)
         soft_glow(img, 420, 24, 22, (190, 200, 236), 60)
-        d = ImageDraw.Draw(img)
+        d = hd_draw.draw(img)
         d.ellipse([414, 18, 426, 30], fill=(214, 218, 230))
         d.ellipse([418, 16, 430, 28], fill=sky[0])
         overlay(img, lambda od: [od.ellipse([x0, y0, x0 + w, y0 + 7], fill=(40, 48, 70, 150)) for x0, y0, w in ((372, 30, 70), (400, 36, 60), (180, 40, 90))])
-    d = ImageDraw.Draw(img)
+    else:
+        hd_bg.wisps(img, (100, 6, W, 50), ((230, 236, 240), (200, 216, 228)), 40, 572, length=(14, 40))
+    d = hd_draw.draw(img)
     # 골짜기 건너 먼 산줄기와 골짜기를 메운 안개
     mountains(d, 120, W + 10, 92, [(250, 44, 0.7), (360, 32, 0.6), (460, 42, 0.7)], far, rnd, jag=2,
               snow=None if night else (232, 236, 240), snow_line=44)
     mountains(d, 120, W + 10, 104, [(300, 70, 0.5), (430, 64, 0.45)], shade(far, 0.82), rnd, jag=1)
     mist_band(img, 84, 112, fog, 130 if night else 100, rnd, blobs=30)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     # 길(바위벽 발치에서 오른쪽 골짜기 끝 돌담까지)과 오른쪽 비탈
     path = [(120, 98), (300, 96), (390, 100), (W + 10, 120), (W + 10, H), (-10, H), (-10, 150)]
-    layer = Image.new('RGB', (W, H))
-    gradient(ImageDraw.Draw(layer), 96, H, earth[0], earth[1], steps=7)
-    mask = Image.new('L', (W, H), 0)
-    ImageDraw.Draw(mask).polygon(path, fill=255)
+    layer = Image.new('RGB', hd_draw.size(W, H))
+    gradient(hd_draw.draw(layer), 96, H, earth[0], earth[1], steps=7)
+    mask = Image.new('L', hd_draw.size(W, H), 0)
+    hd_draw.draw(mask).polygon(path, fill=255)
     img.paste(layer, mask=mask)
     speckle(img, (100, 100, W, H), lerp(earth[0], earth[1], 0.5), (-14, -8, 8, 12), 1500, rnd)
-    d = ImageDraw.Draw(img)
-    d = ImageDraw.Draw(img)
+    hd_bg.dots(img, (110, 102, W, H), (shade(earth[0], 0.86), shade(earth[1], 1.1), lerp(earth[0], earth[1], 0.4)), 2000, 573)
+    d = hd_draw.draw(img)
+    d = hd_draw.draw(img)
     for _ in range(26):
         x, y = rnd.randint(130, 470), rnd.randint(104, 196)
         if 200 < x < 440 and y > 130:
             continue
         pebble(d, x, y, 1.2 + (y - 96) / 34, shade(earth[1], 0.9))
     # 골짜기 쪽 길가의 낮은 돌담: 멀리(굽이 너머)는 낮고 앞으로 높아진다
-    rim = Image.new('RGB', (W - 300, 12))
-    drystone(ImageDraw.Draw(rim), 0, W - 301, 0, 11, wall_c, rnd)
-    for i in range(W - 300):
-        x = 300 + i
-        t = i / (W - 301)
-        y = round(96 + 4 * min(1, t * 1.6) + 18 * max(0, t - 0.5) * 2)
-        hh = round(3 + 8 * t)
-        img.paste(rim.crop((i, 0, i + 1, hh)), (x, y - hh))
+    rim = Image.new('RGB', hd_draw.size(W - 300, 12))
+    drystone(hd_draw.draw(rim), 0, W - 301, 0, 11, wall_c, rnd)
+    s = hd_draw.current()
+    for j in range((W - 300) * s):
+        t = (j / s) / (W - 301)
+        y = round((96 + 4 * min(1, t * 1.6) + 18 * max(0, t - 0.5) * 2) * s)
+        hh = round((3 + 8 * t) * s)
+        img.paste(rim.crop((j, 0, j + 1, hh)), (300 * s + j, y - hh))
     # 왼쪽 바위벽
     edge, x_shift = [], 0
     for y in range(-4, 106, 6):
@@ -1015,30 +1053,34 @@ def bend(night, seed=57):
     foot = [(edge[-1][0], 100), (60, 126), (-10, 150)]
     poly = [(-20, -4)] + edge + foot
     outcrop(img, poly, rock, rnd)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for _ in range(10):
         x, y = rnd.uniform(0, 110), rnd.randint(0, 110)
         d.line([(x, y), (x + rnd.randint(-3, 3), y + rnd.randint(8, 22))], fill=shade(rock, 0.66))
     d.line(edge, fill=shade(rock, 0.6 if night else 1.24), width=2)
     d.line(foot, fill=shade(rock, 0.56), width=2)
-    top_wall = Image.new('RGB', (200, 10))
-    drystone(ImageDraw.Draw(top_wall), 0, 199, 0, 9, wall_c, rnd)
-    img.paste(top_wall.crop((0, 0, int(edge[1][0]) + 2, 10)), (0, 2))
+    top_wall = Image.new('RGB', hd_draw.size(200, 10))
+    drystone(hd_draw.draw(top_wall), 0, 199, 0, 9, wall_c, rnd)
+    img.paste(top_wall.crop((0, 0, (int(edge[1][0]) + 2) * s, 10 * s)), (0, 2 * s))
     return img, rnd
 
 
 def bend_night(seed=57):
     """굽이의 밤(「제1조!」): 왼쪽 바위벽, 오른쪽은 안개 찬 골짜기로 떨어지는 비탈. 길가에 꽂은 횃불 넷, 달은 구름에 반쯤 가렸다."""
     img, rnd = bend(True, seed)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for x, y, h in ((196, 104, 16), (300, 102, 18), (404, 110, 22), (462, 140, 28)):
         soft_glow(img, x, y + 1, 14 + h, (250, 150, 70), 40, squash=0.25)
         soft_glow(img, x, y - h - 3, 10 + h // 3, (250, 160, 70), 90)
-        d = ImageDraw.Draw(img)
+        d = hd_draw.draw(img)
         d.line([(x, y), (x, y - h)], fill=(70, 52, 38), width=2)
-        d = ImageDraw.Draw(img)
+        d = hd_draw.draw(img)
         d.polygon([(x - 2, y - h), (x, y - h - 7), (x + 2, y - h)], fill=(250, 168, 72))
         d.point((x, y - h - 2), fill=(255, 232, 160))
+        with hd_bg.fine_draw(img) as fd:
+            if fd is not None:
+                fd.polygon([(x - 1, y - h - 0.5), (x, y - h - 5), (x + 1, y - h - 0.5)], fill=(255, 214, 120))
+                fd.line([(x - 1, y - h + 2), (x + 1, y - h + 2)], fill=(120, 96, 70))
     wash(img, (10, 14, 30), 30)
     return finish(img)
 
@@ -1054,6 +1096,9 @@ def scale_wall(d, x0, x1, base, h, rnd, color=(132, 134, 132)):
         for x in range(x0 - off, x1 + r, 2 * r):
             d.pieslice([x, y - r, x + 2 * r, y + r], 0, 180, fill=shade(color, rnd.choice((0.92, 1.0, 1.06))), outline=shade(color, 0.62))
             d.arc([x + 1, y - r + 1, x + 2 * r - 1, y + r - 1], 30, 150, fill=shade(color, 1.22))
+            if hd_draw.current() > 1:
+                with hd_draw.fine():
+                    d.arc([x + 2, y - r + 2, x + 2 * r - 2, y + r - 2], 60, 120, fill=shade(color, 0.84))
         y += r
         row += 1
     d.line([(x0, base - h), (x1, base - h)], fill=shade(color, 1.25))
@@ -1064,14 +1109,15 @@ def dran_gap(seed=57):
     """틈(「쓸만하네」): 같은 굽이의 한낮. 바위벽 발치에서 골짜기 쪽으로 가슴 높이의 잿빛 비늘 벽이 서 있고, 그 끝과 비탈 길가
     돌담 사이에 사람 하나 폭의 틈. 위쪽 길과 비탈 길가에 마른 돌담."""
     img, rnd = bend(False, seed)
-    strip = Image.new('RGB', (200, 22))
-    scale_wall(ImageDraw.Draw(strip), 0, 172, 21, 20, rnd)
+    strip = Image.new('RGB', hd_draw.size(200, 22))
+    scale_wall(hd_draw.draw(strip), 0, 172, 21, 20, rnd)
     mask = Image.new('L', strip.size, 0)
-    ImageDraw.Draw(mask).rectangle([0, 0, 173, 21], fill=255)
-    img.paste(strip, (130, 84), mask)
-    d = ImageDraw.Draw(img)
+    hd_draw.draw(mask).rectangle([0, 0, 173, 21], fill=255)
+    s = hd_draw.current()
+    img.paste(strip, (130 * s, 84 * s), mask)
+    d = hd_draw.draw(img)
     overlay(img, lambda od: od.polygon([(130, 106), (304, 106), (318, 112), (124, 112)], fill=(40, 40, 40, 70)))
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     # 틈 너머: 길가 돌담 끝돌 셋(사람 하나 폭을 두고 선다)
     for k in range(3):
         d.rectangle([322 + k * 6, 92 - k, 327 + k * 6, 101], fill=(150, 146, 134), outline=(104, 100, 92))
@@ -1082,8 +1128,8 @@ def harlm_town(seed=55):
     """할름(마을 그림): 맑은 아침. 눈 인 먼 산, 익은 보리가 층층이 앉은 계단밭 비탈, 그 사이에 판석 지붕의 돌집들(연기),
     왼쪽 둔덕 위 돌 망루, 마을로 드는 길."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 86
     gradient(d, 0, hz, (132, 172, 206), (232, 224, 196), steps=8)
     mountains(d, -10, W + 10, hz, [(90, 20, 0.8), (240, 34, 0.9), (380, 12, 0.7)], (148, 158, 176), rnd, snow=(238, 240, 244), snow_line=44)
@@ -1094,7 +1140,7 @@ def harlm_town(seed=55):
         colors = BARLEY if k % 3 != 2 else STUBBLE
         y_of = terrace(img, rnd, top, fh, wh, colors, (150, 144, 130), amp=2 + k * 0.5, period=70 + k * 6, tilt=0.04 - k * 0.01,
                        phase=k * 0.9, tall=colors is BARLEY, stooks=3 if colors is STUBBLE else 0)
-        d = ImageDraw.Draw(img)
+        d = hd_draw.draw(img)
         if 2 <= k <= 5:
             for _ in range(2 + (k > 3)):
                 x = rnd.randint(170, 430)
@@ -1105,7 +1151,7 @@ def harlm_town(seed=55):
         smoke_line(img, x + 1, y - 2, 7, rnd, alpha=90)
     outcrop(img, [(-10, 160), (-10, 96), (20, 82), (50, 70), (80, 70), (108, 84), (130, 110), (150, 140), (156, 160)], (126, 122, 110), rnd,
             grass=GRASS)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     watchtower(d, 64, 72, 22, 50, rnd)
     stubble_floor(img, d, 186, ((168, 150, 106), (186, 168, 124)), rnd, rows=False, straw=20)
     worn_path(img, 214, 270, 186, 150, 330, (196, 178, 138), 255, rnd)
@@ -1125,8 +1171,10 @@ BACKGROUNDS = [
 
 
 def build_backgrounds():
+    # 전투 배경은 2배(설계서 24.5). 마을 그림(town/*)은 화면에 쓰지 않아 1배 그대로.
     for draw, path in BACKGROUNDS:
-        save(draw(), IMG / path)
+        with hd_draw.scale(2 if path.startswith('bg/') else 1):
+            save(draw(), IMG / path)
 
 
 def preview_backgrounds(out):

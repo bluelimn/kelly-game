@@ -25,12 +25,13 @@ KELLY = {
     'J': PALETTE['h'],      # 머리 빛
     'S': PALETTE['S'],      # 피부
     's': PALETTE['s'],      # 피부 그늘
-    'z': (168, 126, 108),   # 피부 깊은 그늘(코끝 · 턱 밑)
-    'u': PALETTE['u'],      # 눈 밑 그늘
-    'E': (126, 150, 132),   # 연한 회녹색 눈
-    'e': PALETTE['E'],      # 눈동자 · 속눈썹
-    'w': (236, 232, 222),   # 흰자
-    'm': (164, 112, 104),   # 다문 입
+    'z': (168, 126, 108),   # 피부 깊은 그늘(손 마디)
+    'E': (126, 150, 132),   # 연한 회녹색 눈(홍채 아래)
+    'f': (84, 108, 98),     # 홍채 위(눈꺼풀 그늘)
+    'k': (44, 30, 34),      # 무거운 윗눈꺼풀 · 속눈썹
+    'o': (222, 216, 208),   # 흰자
+    'w': (236, 232, 222),   # 눈 빛점
+    'q': (190, 126, 120),   # 작은 장밋빛 입
     'N': PALETTE['N'],      # 남색 로브
     'n': PALETTE['n'],      # 남색 그늘
     'L': PALETTE['L'],      # 남색 빛
@@ -65,6 +66,8 @@ KELLY_FREE = {
 }
 
 # 켈리 머리(왼쪽 앞을 본다 — 얼굴은 왼쪽, 오른쪽은 뒷머리). 24칸 폭, 그림 (20, 7) 에 놓는다.
+# 얼굴은 원작 삽화(물리법사켈리/img 1 · Title)와 10_외형설정 기준: 눈썹까지 덮는 들쭉날쭉한 앞머리(눈 사이로 한 가닥),
+# 얼굴을 감싸는 옆머리, 윗눈꺼풀이 무거운 옅은 회녹색 눈(무표정), 작은 장밋빛 입, 좁은 턱. 눈 밑 그늘은 뺐다(사용자).
 KELLY_HEAD = [
     '       HHHH  HH         ',
     '     HHJJJHHHHHHH       ',
@@ -73,19 +76,19 @@ KELLY_HEAD = [
     '  HJHHHJJHHHHHHHHhHHhhh ',
     ' HHHHHJHHHHHHHHhHHHhhhh ',
     'HHhHHHhHHHhHHHHhHHHhhhh ',
-    'HHHhSHhSSHhSHHHhHHHhhhhh',
-    'HHSSSSSSSSSSsHHHhHHHhhhh',
-    'HHhhhSShhhSsHHHHhHHHhhhh',
-    'HHeeeSSeeeSsHHHhHHHHhhhh',
-    'HHEewSSEewSsHHHHhHHHhhhh',
-    'HHSSSSsSSSSsHHHhHHHhhhhh',
-    'HHSSSSsSSSSsHHHHhHHhhhhh',
-    'HHSSSzsSSSSsHHHhHHHhhhhh',
+    'HHHhHHHhHHHhHHHhHHHhhhhh',
+    'HHHhHHJhHHhHsHHHhHHHhhhh',
+    'HHShHSShHShsHHHHhHHHhhhh',
+    'HhkkkSSkkkksHHHhHHHHhhhh',
+    'HhkfoSSfwkSsHHHHhHHHhhhh',
+    'HhsEsSSsEsSsHHHhHHHhhhhh',
+    'HhSSSSSSSSSsHHHHhHHhhhhh',
+    'HhSSSSsSSSssHHHhHHHhhhhh',
     'HhSSSSSSSSssHHHHhHHhhhhh',
-    'HhSSmmmSSSssHHHhHHhhhhh ',
-    'H hSSSSSSSssHHHHhHhhhhh ',
-    'H  sSSSSSsszHHhHHhh hh  ',
-    'h   sSSSsszzHh hHh h  h ',
+    'HhSSSqqSSSssHHHhHHhhhhh ',
+    'H hSSSSSSssHHHHHhHhhhhh ',
+    'H  sSSSSSs HHHhHHhh hh  ',
+    'h   sssss  hHh hHh h  h ',
     '     ssss   h  h     h  ',
 ]
 

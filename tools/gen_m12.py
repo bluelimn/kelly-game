@@ -31,6 +31,7 @@ from gen_m7 import far_trees, overlay, reeds, ripples
 from gen_m9 import cairn, mountains, pebble, smoke_line, soft_glow, wash
 from gen_m10 import HORSE, stick, wheat_band
 from gen_m11 import PAL as M11_PAL, flame, rain, torch
+import hd_bg
 import hd_draw
 from pixel import IMG, breathe, grid_to_image, pad_to, recolor, save, strip
 
@@ -849,6 +850,11 @@ def pine(d, x, base, h, color=(40, 52, 40), flip=False):
         y = base - s * (h * 0.25 + k * h * 0.15)
         w = h * 0.32 * (1 - k * 0.16)
         d.polygon([(x - w, y + s * 4), (x + w, y + s * 4), (x, y - s * h * 0.14)], fill=shade(color, 1 + 0.06 * (k % 2)))
+        if hd_draw.current() > 1:
+            with hd_draw.fine():
+                c = shade(color, 1 + 0.06 * (k % 2))
+                d.line([(x - w + 0.5, y + s * 4 - s * 0.5), (x, y - s * h * 0.14 + s * 0.5)], fill=shade(c, 1.25))
+                d.line([(x - w + 1, y + s * 4), (x + w - 1, y + s * 4)], fill=shade(c, 0.7))
     if flip:
         for k in range(6):
             a = math.radians(-60 - k * 12)
@@ -873,6 +879,13 @@ def plank_wall(d, x0, y0, x1, y1, base, rnd, step=(7, 11), gaps=None):
         c = shade(base, rnd.choice((0.86, 0.94, 1.0, 1.08)))
         d.rectangle([x, y0, min(x1, x + w - 1), y1], fill=c)
         d.line([(x, y0), (x, y1)], fill=shade(base, 0.6))
+        if hd_draw.current() > 1:
+            r = random.Random(x * 7 + y0)
+            with hd_draw.fine():
+                d.line([(x + 1, y0), (x + 1, y1)], fill=shade(c, 1.12))
+                for _ in range(int(w * 1.5)):
+                    gx, gy = r.uniform(x + 1.5, min(x1, x + w - 1)), r.uniform(y0, y1)
+                    d.line([(gx, gy), (gx + r.uniform(-0.4, 0.4), min(y1, gy + r.uniform(6, 20)))], fill=shade(c, r.choice((0.84, 0.9, 1.08))))
         if rnd.random() < 0.3:
             ky = rnd.randint(y0 + 4, y1 - 4)
             d.ellipse([x + 2, ky, x + 4, ky + 2], fill=shade(base, 0.7))
@@ -885,14 +898,16 @@ def slide_gate(seed=81):
     """산사태 관문(「여섯 번째」): 해 질 녘 로엔 서쪽 협곡. 오른쪽은 사람 키 세 배의 산사태(흙 · 거꾸로 박힌 소나무 둘 · 끼인 큰
     바위), 그 꼭대기에 망보기 자리. 왼쪽 멀리 협곡 바닥을 막은 관문과 초소. 길바닥에는 숯으로 그은 동그라미."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 96
     gradient(d, 0, hz, (70, 62, 104), (236, 160, 110), steps=9)
     for _ in range(6):
         y, x = rnd.randint(10, 60), rnd.randint(-60, W)
         d.line([(x, y), (x + rnd.randint(60, 140), y + rnd.randint(-1, 1))], fill=(236, 170, 140))
-    mountains(d, -20, 300, hz, [(30, 40, 1), (110, 18, 1), (190, 46, 1), (260, 30, 1)], (92, 78, 96), rnd)
+    hd_bg.wisps(img, (-40, 8, W, 62), ((240, 178, 146), (190, 130, 140), (120, 96, 130)), 60, 811, length=(14, 44))
+    ridge = mountains(d, -20, 300, hz, [(30, 40, 1), (110, 18, 1), (190, 46, 1), (260, 30, 1)], (92, 78, 96), rnd)
+    hd_bg.rim(img, ridge, (150, 110, 120))
     mountains(d, -20, 260, hz + 8, [(0, 54, 1), (70, 48, 1), (160, 62, 1)], (70, 62, 70), rnd)
     gradient(d, hz + 8, H, (104, 84, 72), (140, 112, 86), steps=7)
     # 왼쪽 멀리 관문: 통나무 목책과 초소, 등불 둘
@@ -900,6 +915,7 @@ def slide_gate(seed=81):
     for x in range(40, 178, 5):
         d.polygon([(x, 72), (x + 4, 72), (x + 2, 66)], fill=(70, 56, 48))
         d.line([(x, 72), (x, 104)], fill=(44, 36, 34))
+    hd_bg.grain(img, (40, 68, 176, 104), (58, 46, 42), 260, 812, vertical=True, length=(4, 14), k=(0.82, 1.16))
     d.rectangle([92, 52, 128, 76], fill=(74, 58, 50), outline=(40, 32, 30))
     d.polygon([(86, 54), (134, 54), (110, 42)], fill=(56, 44, 40))
     d.rectangle([100, 84, 120, 104], fill=(30, 24, 24))
@@ -910,10 +926,14 @@ def slide_gate(seed=81):
         y = 30 + k * 12
         d.line([(300 - k * 4 + rnd.randint(-4, 4), y + 40), (W, y + rnd.randint(-6, 6))], fill=rnd.choice(((110, 84, 60), (146, 114, 82), (98, 74, 54))))
     speckle(img, (240, 10, W, 200), (128, 98, 70), (-18, -10, 10, 18), 1400, rnd)
-    d = ImageDraw.Draw(img)
+    hd_bg.dots(img, (240, 10, W, 200), ((110, 84, 60), (150, 118, 86), (96, 74, 54), (140, 132, 120)), 2400, 813)
+    hd_bg.cracks(img, (250, 20, W, 196), (98, 74, 54), 50, 814, steps=(2, 5))
+    d = hd_draw.draw(img)
     for bx, by, r in ((372, 96, 22), (300, 150, 12), (430, 160, 16), (350, 44, 10)):
         d.ellipse([bx - r, by - r * 0.8, bx + r, by + r * 0.8], fill=(112, 108, 104), outline=(64, 60, 58))
         d.ellipse([bx - r * 0.6, by - r * 0.7, bx + r * 0.2, by - r * 0.1], fill=(146, 140, 132))
+        hd_bg.cracks(img, (bx - r * 0.7, by - r * 0.3, bx + r * 0.7, by + r * 0.5), (84, 80, 78), max(1, r // 5), 815 + bx, steps=(2, 4))
+        hd_bg.dots(img, (bx - r * 0.7, by - r * 0.7, bx + r * 0.6, by + r * 0.5), ((128, 124, 118), (96, 92, 88), (100, 112, 80)), r * 6, 816 + bx)
     pine(d, 326, 112, 54, flip=True)
     pine(d, 418, 60, 44, flip=True)
     # 꼭대기 망보기 자리: 통나무 받침과 작은 천막
@@ -921,8 +941,16 @@ def slide_gate(seed=81):
     d.polygon([(400, 6), (436, 6), (418, -6)], fill=(110, 96, 74))
     # 길바닥: 협곡 바닥의 흙길, 숯 동그라미
     speckle(img, (0, hz + 10, 236, H), (120, 96, 78), (-14, -8, 8, 12), 1500, rnd)
-    d = ImageDraw.Draw(img)
+    hd_bg.dots(img, (0, hz + 10, 236, H), ((104, 82, 66), (140, 114, 92), (120, 112, 100)), 1600, 817)
+    hd_bg.tufts(img, (0, hz + 12, 236, H), ((112, 104, 70), (134, 120, 80)), 30, 818, h=(2, 5), avoid=(30, 80, 236, 200))
+    d = hd_draw.draw(img)
     d.ellipse([60, 168, 200, 196], outline=(40, 34, 32), width=2)
+    with hd_bg.fine_draw(img) as fd:
+        if fd is not None:
+            r = random.Random(819)
+            for _ in range(160):
+                a = r.uniform(0, 2 * math.pi)
+                fd.point((130 + 71 * math.cos(a) + r.uniform(-1, 1), 182 + 15 * math.sin(a) + r.uniform(-0.5, 0.5)), fill=r.choice(((60, 52, 48), (30, 26, 26))))
     for _ in range(20):
         x, y = rnd.randint(0, 236), rnd.randint(hz + 20, H)
         pebble(d, x, y, 1.5 + (y - hz) / 50, (130, 120, 108))
@@ -936,16 +964,18 @@ def grain_barn(seed=82):
     """곡물청 헛간(「나눠 낸 값」): 밤. 판자 벽 틈으로 새어 드는 바깥 등불, 서까래, 뒤쪽 낟알 더미, 바닥의 등불 하나,
     오른쪽 쪽문이 조금 열려 빛이 길게 든다. 일곱이 누운 바닥은 낟알이 흩어진 흙바닥."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     plank_wall(d, 0, 0, W, 120, (66, 50, 38), rnd, gaps=(46, 118, 203, 290, 371, 455))
     # 서까래와 기둥
     for y in (14, 30):
         d.rectangle([0, y, W, y + 6], fill=(46, 34, 28))
         d.line([(0, y), (W, y)], fill=(92, 70, 52))
+        hd_bg.grain(img, (0, y + 1, W, y + 6), (46, 34, 28), 160, 821 + y, vertical=False, length=(6, 20), k=(0.8, 1.2))
     for x in (8, 160, 320, 470):
         d.rectangle([x - 5, 0, x + 5, 124], fill=(52, 38, 30))
         d.line([(x - 5, 0), (x - 5, 124)], fill=(96, 74, 54))
+        hd_bg.grain(img, (x - 4, 0, x + 5, 124), (52, 38, 30), 40, 822 + x, vertical=True, length=(8, 24), k=(0.8, 1.2))
     # 쪽문(오른쪽 — 조금 열려 빛이 든다)
     d.rectangle([396, 52, 436, 120], fill=(36, 28, 24))
     d.polygon([(420, 52), (436, 52), (436, 120), (420, 120)], fill=(210, 170, 110))
@@ -953,6 +983,13 @@ def grain_barn(seed=82):
     # 뒤쪽 낟알 더미
     for cx, w, h in ((60, 110, 40), (190, 90, 30), (300, 80, 34)):
         d.pieslice([cx - w / 2, 120 - h, cx + w / 2, 120 + h], 180, 360, fill=(196, 160, 86))
+        with hd_bg.fine_draw(img) as fd:
+            if fd is not None:
+                r = random.Random(823 + cx)
+                for _ in range(int(w * h / 3)):
+                    a = r.uniform(math.pi, 2 * math.pi)
+                    u = r.random() ** 0.6
+                    fd.point((cx + math.cos(a) * w / 2 * u, 120 + math.sin(a) * h * u), fill=r.choice(((222, 190, 110), (164, 128, 64), (206, 172, 96))))
         for _ in range(60):
             a = rnd.uniform(math.pi, 2 * math.pi)
             r = rnd.uniform(0, 1)
@@ -963,10 +1000,11 @@ def grain_barn(seed=82):
     # 흙바닥과 흩어진 낟알
     gradient(d, 120, H, (74, 58, 42), (104, 82, 58), steps=7)
     speckle(img, (0, 122, W, H), (90, 70, 50), (-12, -8, 8, 12), 1400, rnd)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for _ in range(260):
         x, y = rnd.randint(0, W), rnd.randint(124, H)
         d.point((x, y), fill=rnd.choice(((200, 168, 96), (170, 140, 80))))
+    hd_bg.dots(img, (0, 124, W, H), ((200, 168, 96), (170, 140, 80), (80, 62, 46)), 1600, 824)
     wash(img, (14, 12, 30), 48)
     # 등불(바닥 가운데)과 쪽문 빛
     soft_glow(img, 240, 186, 70, (250, 170, 80), 90, squash=0.45)
@@ -974,7 +1012,7 @@ def grain_barn(seed=82):
     soft_glow(img, 428, 90, 30, (240, 200, 130), 70)
     for gx in (46, 118, 203, 290, 371, 455):
         soft_glow(img, gx, 60, 8, (250, 210, 140), 70, squash=3)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     d.rectangle([234, 170, 246, 184], fill=(60, 48, 34), outline=(30, 24, 20))
     d.rectangle([236, 173, 244, 181], fill=(255, 220, 130))
     d.line([(240, 166), (240, 170)], fill=(30, 24, 20))
@@ -1243,20 +1281,24 @@ def pass_cart(seed=86):
     """통과로 짐칸(「붙잡는 서식」): 밤. 구릉을 깎아 낸 새 길이 오른쪽 뒤로 오르고, 길 머리에 차단봉과 횃불들, 왼쪽은 바다 쪽
     어둠. 뒤쪽에 곡식 자루를 실은 짐칸 수레. 서는 자리는 다진 흙길."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 92
     gradient(d, 0, hz, (10, 12, 26), (34, 38, 60), steps=7)
     for _ in range(50):
         d.point((rnd.randint(0, W), rnd.randint(0, 60)), fill=rnd.choice(((200, 204, 220), (140, 146, 170))))
+    hd_bg.stars(img, (0, 0, W, 64), ((200, 204, 220), (140, 146, 170), (110, 116, 140)), 160, 831)
     # 왼쪽 바다(어둠 속 희미한 물결)
     d.rectangle([0, 70, 200, hz], fill=(18, 24, 40))
     ripples(d, 72, hz - 2, ((40, 50, 76), (28, 34, 56)), 40, rnd, length=(4, 14))
+    hd_bg.glints(img, (0, 71, 196, hz - 1), ((52, 64, 94), (34, 42, 66), (80, 90, 120)), 160, 832, length=(1.5, 6))
     # 깎아 낸 구릉(오른쪽) — 잘린 흙벽 층
     d.polygon([(170, hz), (260, 48), (W, 30), (W, hz)], fill=(54, 46, 44))
     for k in range(6):
         y = 50 + k * 8
         d.line([(250 - k * 12, y), (W, y - 16 + k * 2)], fill=(72, 60, 54))
+    hd_bg.cracks(img, (220, 36, W, hz - 2), (44, 38, 36), 40, 833, steps=(2, 4))
+    hd_bg.dots(img, (220, 34, W, hz - 2), ((64, 54, 50), (46, 40, 38), (80, 68, 60)), 900, 834)
     # 차단봉과 초소, 횃불
     d.rectangle([292, 56, 300, hz], fill=(70, 54, 42))
     d.line([(300, 62), (420, 66)], fill=(200, 180, 150), width=3)
@@ -1267,12 +1309,15 @@ def pass_cart(seed=86):
     # 다진 흙길
     gradient(d, hz, H, (60, 50, 44), (92, 76, 60), steps=7)
     speckle(img, (0, hz + 1, W, H), (74, 62, 52), (-14, -8, 8, 12), 1500, rnd)
-    d = ImageDraw.Draw(img)
+    hd_bg.dots(img, (0, hz + 1, W, H), ((64, 54, 46), (92, 78, 64), (80, 70, 60)), 2000, 835)
+    d = hd_draw.draw(img)
     for x in (160, 190):
         d.line([(x + 140, hz), (x - 40, H)], fill=(52, 44, 38), width=2)
+        hd_bg.rim(img, [(x + 139, hz), (x - 41, H)], (90, 76, 62), dy=-1)
     # 짐칸 수레(곡식 자루)
     cx, cy = 50, 124
     d.rectangle([cx, cy - 20, cx + 110, cy - 6], fill=(96, 72, 50), outline=(52, 38, 28))
+    hd_bg.grain(img, (cx + 1, cy - 19, cx + 109, cy - 7), (96, 72, 50), 50, 836, vertical=False, length=(6, 18))
     for k in range(6):
         sack(d, cx + 4 + k * 17, cy - 36 - (k % 2) * 6, 18, 18, (176, 150, 104))
     for wx in (cx + 22, cx + 88):
@@ -1287,7 +1332,7 @@ def pass_cart(seed=86):
     for x, y in ((250, 200), (380, 180)):
         soft_glow(img, x, y, 40, (250, 150, 70), 50, squash=0.3)
     out = finish(img, colors=44)
-    d = ImageDraw.Draw(out)
+    d = hd_draw.draw(out)
     for x, base, h in torches:
         flame(d, x, base - h, 2)
     return out
@@ -1297,29 +1342,43 @@ def saddle_pass(seed=87):
     """안장 고개(「세 손」): 아침, 바람. 나무 없는 고원의 끝 — 돌무지 둘, 깃발 없는 깃대, 바람에 누운 마른 풀. 오른쪽 아래로 고개가
     떨어지고 그 너머 멀리 서쪽 바다가 빛난다. 서는 자리는 돌 섞인 풀밭."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 84
     gradient(d, 0, hz, (130, 168, 214), (232, 230, 214), steps=8)
     for _ in range(6):
         y, x = rnd.randint(8, 50), rnd.randint(-60, W)
         d.line([(x, y), (x + rnd.randint(40, 110), y + rnd.randint(-2, 2))], fill=(244, 244, 240), width=2)
+    hd_bg.wisps(img, (-40, 6, W, 56), ((246, 246, 242), (210, 222, 234)), 60, 841, length=(16, 50))
     # 멀리 바다(오른쪽) — 빛나는 수평선
     d.rectangle([240, hz - 18, W, hz], fill=(126, 160, 190))
     for _ in range(60):
         x, y = rnd.randint(244, W), rnd.randint(hz - 16, hz - 1)
         d.line([(x, y), (x + rnd.randint(3, 10), y)], fill=rnd.choice(((214, 228, 236), (160, 190, 214))))
-    mountains(d, -20, 300, hz, [(20, 56, 1), (110, 44, 1), (200, 62, 1), (260, 70, 1)], (120, 128, 110), rnd)
+    hd_bg.glints(img, (242, hz - 17, W, hz - 1), ((236, 244, 248), (150, 180, 206), (196, 214, 228)), 260, 842, length=(1.5, 6))
+    ridge = mountains(d, -20, 300, hz, [(20, 56, 1), (110, 44, 1), (200, 62, 1), (260, 70, 1)], (120, 128, 110), rnd)
+    hd_bg.rim(img, ridge, (156, 164, 140))
+    hd_bg.dots(img, (-20, 44, 300, hz), ((110, 118, 100), (136, 144, 120), (100, 104, 92)), 900, 843)
     # 고원 — 마른 풀밭
     gradient(d, hz, H, (150, 144, 96), (176, 164, 110), steps=7)
     speckle(img, (0, hz + 1, W, H), (160, 150, 100), (-16, -10, 8, 14), 1800, rnd)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for _ in range(280):
         x, y = rnd.randint(0, W), rnd.randint(hz + 2, H)
         if 40 < x < 440 and 128 < y < 196 and rnd.random() < 0.6:
             continue
         ln = 3 + (y - hz) / 20
         d.line([(x, y), (x + ln, y - ln * 0.4)], fill=rnd.choice(((132, 126, 80), (190, 178, 120), (110, 106, 70))))
+    with hd_bg.fine_draw(img) as fd:
+        if fd is not None:
+            r = random.Random(844)
+            for _ in range(1600):
+                x, y = r.uniform(0, W), r.uniform(hz + 2, H)
+                if 40 < x < 440 and 128 < y < 196 and r.random() < 0.7:
+                    continue
+                ln = 2 + (y - hz) / 24
+                fd.line([(x, y), (x + ln * 0.9, y - ln * 0.45), (x + ln * 1.4, y - ln * 0.5)],
+                        fill=r.choice(((140, 134, 86), (196, 184, 126), (118, 112, 74), (170, 160, 104))))
     for _ in range(26):
         x, y = rnd.randint(0, W), rnd.randint(hz + 10, H)
         pebble(d, x, y, 2 + (y - hz) / 40, (150, 146, 136))
@@ -1335,21 +1394,26 @@ def arbein_gate_bg(seed=88):
     """아르베인 관문(「마지막 관문」): 해 질 녘. 지붕이 꺼진 문루(바랜 청색 회벽 · 돌 기둥, 벽의 칼자국), 열린 두꺼운 문짝 너머로
     아르베인 쪽 노을 언덕. 문 앞 흙바닥에 닭들. 서는 자리는 문 앞 흙바닥."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 110
     gradient(d, 0, hz, (96, 86, 130), (246, 168, 110), steps=9)
-    mountains(d, -20, W + 20, hz, [(40, 92, 1), (160, 80, 1), (300, 94, 1), (420, 84, 1)], (110, 92, 104), rnd)
+    hd_bg.wisps(img, (-40, 8, W, 70), ((250, 184, 136), (170, 120, 140), (130, 110, 150)), 50, 851, length=(14, 44))
+    ridge = mountains(d, -20, W + 20, hz, [(40, 92, 1), (160, 80, 1), (300, 94, 1), (420, 84, 1)], (110, 92, 104), rnd)
+    hd_bg.rim(img, ridge, (190, 130, 120))
     # 문루: 양쪽 돌 기둥 위 바랜 청색 회벽, 가운데 아치 문, 꺼진 지붕
     blue, dblue, lblue = C['г'], C['д'], C['ж']
     d.rectangle([120, 26, 360, hz], fill=blue)
     for _ in range(140):
         x, y = rnd.randint(122, 358), rnd.randint(28, hz - 2)
         d.point((x, y), fill=rnd.choice((dblue, lblue)))
+    hd_bg.dots(img, (122, 28, 358, hz - 2), (dblue, lblue, shade(blue, 1.06)), 1800, 852)
+    hd_bg.cracks(img, (124, 30, 356, hz - 4), dblue, 30, 853, steps=(2, 5))
     for x0 in (120, 316):
         d.rectangle([x0, 60, x0 + 44, hz], fill=(150, 144, 132), outline=(90, 86, 80))
         for y in range(62, hz, 7):
             d.line([(x0, y), (x0 + 44, y)], fill=(118, 112, 104))
+        hd_bg.course(img, x0 + 1, x0 + 43, [(61, 61)] + [(y + 1, min(y + 6, hz - 1)) for y in range(62, hz, 7)], (150, 144, 132), 854 + x0, w=(7, 13))
     d.rectangle([186, 58, 294, hz], fill=(40, 34, 36))
     d.chord([186, 36, 294, 80], 180, 360, fill=(40, 34, 36))
     # 문 너머 노을 언덕
@@ -1358,6 +1422,7 @@ def arbein_gate_bg(seed=88):
     # 열린 문짝 둘(안쪽으로)
     for x0, x1, s in ((186, 206, 1), (274, 294, -1)):
         d.polygon([(x0, 58), (x1, 66), (x1, hz + 4), (x0, hz)], fill=(84, 60, 42), outline=(44, 32, 24))
+        hd_bg.grain(img, (x0 + 1, 66, x1 - 1, hz), (84, 60, 42), 30, 855 + x0, vertical=True, length=(6, 18))
         for y in (72, 92):
             d.line([(x0, y), (x1, y + 4)], fill=(60, 60, 64), width=2)
     # 꺼진 지붕: 들쭉날쭉한 끝, 서까래 끝이 삐죽
@@ -1370,7 +1435,9 @@ def arbein_gate_bg(seed=88):
     # 문 앞 흙바닥과 닭들
     gradient(d, hz, H, (130, 100, 80), (164, 128, 96), steps=7)
     speckle(img, (0, hz + 1, W, H), (146, 114, 88), (-14, -8, 8, 12), 1500, rnd)
-    d = ImageDraw.Draw(img)
+    hd_bg.dots(img, (0, hz + 1, W, H), ((126, 98, 76), (170, 136, 104), (150, 130, 110)), 2000, 856)
+    hd_bg.tufts(img, (0, hz + 4, W, H), ((120, 116, 74), (146, 134, 86)), 40, 857, h=(2, 5), avoid=(40, 100, 440, 200))
+    d = hd_draw.draw(img)
     for x in (8, 60, 420, 456):
         d.rectangle([x, 96, x + 14, hz + 4], fill=(110, 90, 70))
     for _ in range(14):
@@ -1397,13 +1464,10 @@ BACKGROUNDS = [
 ]
 
 
-# 2배로 다시 그린 배경(설계서 24.5 — 시험 셋). manifest 의 같은 bg 키에 density 2 를 붙인다.
-HD_BACKGROUNDS = {'wheat_lane', 'customs_yard', 'rain_ford'}
-
-
 def build_backgrounds():
-    for draw, path in BACKGROUNDS:
-        with hd_draw.scale(2 if draw.__name__ in HD_BACKGROUNDS else 1):
+    # 모든 배경을 2배로(설계서 24.5) — manifest 의 같은 bg 키에 density 2.
+    with hd_draw.scale(2):
+        for draw, path in BACKGROUNDS:
             save(draw(), IMG / path)
 
 

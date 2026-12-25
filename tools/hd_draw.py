@@ -117,6 +117,11 @@ class Scaled:
         self.d.pieslice(self._box(box), start, end, fill=fill, outline=outline, width=self._w(width))
 
 
+def image_of(d):
+    """그리기 객체(ImageDraw 또는 대리 객체)가 칠하는 그림."""
+    return d.d._image if isinstance(d, Scaled) else d._image
+
+
 def wrap(d):
     """지금 배율에 맞는 그리기 객체: 1배면 그대로, 2배면 대리 객체."""
     return Scaled(d, _state['s']) if _state['s'] > 1 else d

@@ -11,10 +11,12 @@ import random
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_m4_bg import crate, finish, gradient, lantern, lerp, sack, shade  # noqa: E402
+import hd_bg  # noqa: E402
+import hd_draw  # noqa: E402
 from pixel import IMG, ROOT, save  # noqa: E402
 import gen_m9 as m9  # noqa: E402  (할름: 드란 돌담·계단밭·망루)
 
@@ -41,28 +43,37 @@ def wall(d, box, color, rnd, kind):
     """벽: plaster 회벽 · stone 돌 · plank 판자 · timber 회벽+나무 뼈대."""
     x0, y0, x1, y1 = box
     d.rectangle(box, fill=color)
+    seed = x0 * 7 + y0 * 131 + x1
     if kind in ('plaster', 'timber'):
         speck(d, box, color, rnd, (x1 - x0) * (y1 - y0) // 40)
         for k in range(8):
             d.line([(x0, y1 - 8 + k), (x1, y1 - 8 + k)], fill=shade(color, 0.86 + k * 0.012))
+        # 2배: 회벽의 고운 결
+        hd_bg.dots(hd_draw.image_of(d), (x0 + 1, y0 + 1, x1 - 1, y1 - 1), (shade(color, 0.9), shade(color, 1.06), shade(color, 0.95)), (x1 - x0) * (y1 - y0) // 6, seed)
     elif kind == 'stone':
         y, row = y0, 0
+        stones = []
         while y < y1:
             x = x0 - (row % 2) * 7
             while x < x1:
                 w = rnd.randint(10, 15)
-                d.rectangle([max(x0, x), y, min(x1, x + w - 2), min(y1, y + 4)], fill=shade(color, rnd.choice((0.88, 0.95, 1.0, 1.07))))
+                c = shade(color, rnd.choice((0.88, 0.95, 1.0, 1.07)))
+                d.rectangle([max(x0, x), y, min(x1, x + w - 2), min(y1, y + 4)], fill=c)
+                stones.append((max(x0, x), y, min(x1, x + w - 2), min(y1, y + 4), c))
                 x += w
             y += 6
             row += 1
+        hd_bg.bevel(hd_draw.image_of(d), stones)
     elif kind == 'plank':
         x = x0
         while x < x1:
             w = rnd.randint(5, 8)
-            d.rectangle([x, y0, min(x1, x + w), y1], fill=shade(color, rnd.choice((0.9, 0.97, 1.04))))
+            c = shade(color, rnd.choice((0.9, 0.97, 1.04)))
+            d.rectangle([x, y0, min(x1, x + w), y1], fill=c)
             d.line([(x, y0), (x, y1)], fill=shade(color, 0.6))
             for _ in range(2):
                 d.point((x + w // 2, rnd.randint(y0, y1)), fill=shade(color, 0.7))
+            hd_bg.grain(hd_draw.image_of(d), (x + 1, y0, min(x1, x + w), y1), c, w * 2, seed + x, vertical=True, length=(5, 16))
             x += w
 
 
@@ -110,6 +121,32 @@ def roof(d, x0, x1, top, bottom, color, style, rnd, over=6):
         elif style == 'slate':
             if (y - top) % 5 == 4:
                 d.line([(a, y), (b, y)], fill=shade(color, 0.72))
+    if hd_draw.current() > 1:
+        # 2배: 기와 골 · 초가 짚 · 판석 이음을 반 칸으로
+        r = random.Random(x0 * 13 + int(top) * 7 + x1)
+        with hd_draw.fine():
+            for y in range(int(top), bottom):
+                a, b = left(y), right(y)
+                if style == 'tile':
+                    if (y - top) % 4 == 1:
+                        off = ((y - int(top)) // 4) % 2 * 3
+                        for x in range(int(a) + off + 1, int(b), 6):
+                            d.line([(x, y - 0.5), (x, y + 1.5)], fill=shade(color, 0.86))
+                    if (y - top) % 4 == 0:
+                        d.line([(a, y + 0.5), (b, y + 0.5)], fill=shade(color, 1.2))
+                elif style == 'thatch':
+                    for _ in range(int(b - a) // 2):
+                        x = r.uniform(a, b)
+                        d.line([(x, y), (x + r.uniform(-0.3, 0.3), y + r.uniform(1, 2.5))], fill=shade(color, r.choice((0.82, 0.92, 1.12, 1.22))))
+                elif style == 'moss':
+                    for _ in range(int(b - a) // 3):
+                        d.point((r.uniform(a, b), y + r.random()), fill=shade(color, r.choice((0.78, 0.9, 1.18, 1.3))))
+                elif style == 'slate':
+                    if (y - top) % 5 == 2:
+                        for x in range(int(a) + ((y - int(top)) // 5) % 2 * 4, int(b), 8):
+                            d.line([(x, y - 2), (x, y + 2)], fill=shade(color, 0.78))
+                    if (y - top) % 5 == 0:
+                        d.line([(a, y + 0.5), (b, y + 0.5)], fill=shade(color, 1.14))
     # 처마 끝선과 아래 그늘
     d.line([(x0 - over, bottom), (x1 + over, bottom)], fill=shade(color, 0.55), width=2)
     if style == 'thatch':
@@ -133,6 +170,16 @@ def window(d, x, y, w=10, h=12, lit=False, frame=(70, 50, 36), shutters=None):
     if shutters:
         d.rectangle([x - 5, y - 1, x - 2, y + h], fill=shutters, outline=shade(shutters, 0.6))
         d.rectangle([x + w + 1, y - 1, x + w + 4, y + h], fill=shutters, outline=shade(shutters, 0.6))
+    if hd_draw.current() > 1:
+        with hd_draw.fine():
+            # 유리 빛 · 덧문 살
+            hi = (255, 244, 210) if lit else (110, 124, 150)
+            d.line([(x + 0.5, y + 0.5), (x + w / 2 - 1.5, y + 0.5)], fill=hi)
+            d.line([(x + 0.5, y + 0.5), (x + 0.5, y + h / 2 - 1.5)], fill=hi)
+            if shutters:
+                for sx in (x - 4, x + w + 2):
+                    for k in range(1, h, 2):
+                        d.line([(sx, y + k), (sx + 2, y + k)], fill=shade(shutters, 0.78))
 
 
 def door(d, cx, base, w=16, h=27, color=(92, 62, 40), frame=(70, 60, 52), arch=False, open_glow=None):
@@ -152,6 +199,12 @@ def door(d, cx, base, w=16, h=27, color=(92, 62, 40), frame=(70, 60, 52), arch=F
     for x in range(x0 + 3, x0 + w - 1, 4):
         d.line([(x, y0 - (3 if arch else 0)), (x, base)], fill=shade(color, 0.75))
     d.point((x0 + w - 4, y0 + h // 2), fill=(214, 190, 120))
+    hd_bg.grain(hd_draw.image_of(d), (x0, y0, x0 + w - 1, base - 1), color, w * 2, cx * 11 + base, vertical=True, length=(5, 14))
+    if hd_draw.current() > 1:
+        with hd_draw.fine():
+            for yy in (y0 + 4, base - 6):
+                d.line([(x0, yy), (x0 + w * 0.4, yy)], fill=(52, 50, 54))
+                d.point((x0 + 1, yy), fill=(120, 116, 112))
     d.line([(x0 - 3, base), (x0 + w + 2, base)], fill=shade(frame, 0.7))
 
 
@@ -163,6 +216,7 @@ def signboard(d, cx, cy, w=54, h=14, wood=(92, 62, 40), hang=7):
     d.rectangle([x0, y0, x0 + w, y0 + h], fill=shade(wood, 0.6))
     d.rectangle([x0 + 1, y0 + 1, x0 + w - 1, y0 + h - 1], fill=wood)
     d.line([(x0 + 2, y0 + 2), (x0 + w - 2, y0 + 2)], fill=shade(wood, 1.25))
+    hd_bg.grain(hd_draw.image_of(d), (x0 + 2, y0 + 3, x0 + w - 2, y0 + h - 2), wood, w // 2, cx * 17 + cy, vertical=False, length=(4, 12), k=(0.86, 0.92))
 
 
 def barrel(d, x, y, color=(118, 80, 50)):
@@ -170,6 +224,12 @@ def barrel(d, x, y, color=(118, 80, 50)):
     for yy in (y + 3, y + 11):
         d.line([(x, yy), (x + 11, yy)], fill=(70, 66, 64))
     d.line([(x + 3, y + 1), (x + 3, y + 14)], fill=shade(color, 1.18))
+    if hd_draw.current() > 1:
+        with hd_draw.fine():
+            for k in (5.5, 8, 10):
+                d.line([(x + k, y + 1), (x + k, y + 14)], fill=shade(color, 0.82))
+            for yy in (y + 3, y + 11):
+                d.line([(x + 1, yy - 0.5), (x + 10, yy - 0.5)], fill=(110, 106, 104))
 
 
 def lamp_post(img, d, x, base, top=128, color=(250, 186, 92)):
@@ -181,7 +241,7 @@ def lamp_post(img, d, x, base, top=128, color=(250, 186, 92)):
 
 def smoke(img, x, y, rnd, n=6, color=(170, 168, 166)):
     over = Image.new('RGBA', img.size, (0, 0, 0, 0))
-    od = ImageDraw.Draw(over)
+    od = hd_draw.draw(over)
     for k in range(n):
         r = 3 + k * 1.6
         cx, cy = x + k * 3 + rnd.randint(-1, 1), y - k * 8
@@ -191,7 +251,7 @@ def smoke(img, x, y, rnd, n=6, color=(170, 168, 166)):
 
 def glow(img, x, y, r, color, alpha=60):
     over = Image.new('RGBA', img.size, (0, 0, 0, 0))
-    od = ImageDraw.Draw(over)
+    od = hd_draw.draw(over)
     for k, a in ((r, alpha // 2), (r * 0.6, alpha)):
         od.ellipse([x - k, y - k, x + k, y + k], fill=color + (a,))
     img.paste(Image.alpha_composite(img.convert('RGBA'), over).convert('RGB'))
@@ -199,7 +259,7 @@ def glow(img, x, y, r, color, alpha=60):
 
 def mist(img, y0, y1, color, alpha, rnd, blobs=30):
     over = Image.new('RGBA', img.size, (0, 0, 0, 0))
-    od = ImageDraw.Draw(over)
+    od = hd_draw.draw(over)
     for _ in range(blobs):
         x, y = rnd.randrange(0, img.width), rnd.randrange(y0, y1)
         w, h = rnd.randint(60, 160), rnd.randint(6, 14)
@@ -599,7 +659,7 @@ def hall(img, d, cx, s, rnd):
     floor_y, eave = BASE - 12, 124
     # 벽이 없어 뒤 물이 비친다: 지붕 그늘만 옅게 드리운다
     over = Image.new('RGBA', img.size, (0, 0, 0, 0))
-    ImageDraw.Draw(over).rectangle([x0 + 2, eave, x1 - 2, floor_y], fill=(46, 40, 34, 120))
+    hd_draw.draw(over).rectangle([x0 + 2, eave, x1 - 2, floor_y], fill=(46, 40, 34, 120))
     img.paste(Image.alpha_composite(img.convert('RGBA'), over).convert('RGB'))
     d.line([(x0 + 2, floor_y - 9), (x1 - 2, floor_y - 9)], fill=shade(s.wood, 0.8), width=2)
     for x in range(x0 + 8, x1 - 4, 9):
@@ -700,7 +760,7 @@ def boatwright(img, d, cx, s, rnd):
     d.rectangle([bx0 - 2, by0 - 2, bx1 + 2, BASE], fill=s.frame)
     d.rectangle([bx0, by0, bx1, BASE], fill=shade(color, 0.36))
     glow(img, cx - 20, by0 + 14, 18, (230, 170, 90), 40)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for i, x in enumerate(range(bx0 + 6, bx1 - 4, 10)):
         d.line([(x, by0 + 4), (x, by0 + 14 + (i % 2) * 4)], fill=(120, 116, 110), width=2)
     # 짓다 만 배: 받침대 위, 오른쪽이 이물
@@ -936,9 +996,9 @@ def reciter_floor(img, d, cx, s, rnd):
     back = shade(s.walls[1], 0.62)
     wall(d, (x0 + 2, floor - 34, x1 - 2, floor - 3), back, rnd, 'plank')
     over = Image.new('RGBA', img.size, (0, 0, 0, 0))
-    ImageDraw.Draw(over).rectangle([x0 + 2, eave, x1 - 2, floor - 34], fill=(40, 36, 30, 90))
+    hd_draw.draw(over).rectangle([x0 + 2, eave, x1 - 2, floor - 34], fill=(40, 36, 30, 90))
     img.paste(Image.alpha_composite(img.convert('RGBA'), over).convert('RGB'))
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     upper_floor(d, x0, x1, floor, s.wood)
     # 돗자리, 말아 둔 이불, 방석, 낮은 등잔
     d.rectangle([x0 + 8, floor - 5, cx - 10, floor - 3], fill=(176, 156, 106))
@@ -950,7 +1010,7 @@ def reciter_floor(img, d, cx, s, rnd):
     d.rectangle([cx + 22, floor - 9, cx + 24, floor - 5], fill=(80, 70, 60))
     d.rectangle([cx + 21, floor - 12, cx + 25, floor - 9], fill=(255, 220, 150), outline=(90, 70, 50))
     glow(img, cx + 23, floor - 12, 7, (250, 190, 110), 44)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     # 기둥, 처마 보, 간판 보, 낮은 초가 지붕
     for x in (x0, x0 + 34, x1 - 37, x1 - 3):
         d.rectangle([x, eave, x + 3, floor - 3], fill=s.wood)
@@ -973,7 +1033,7 @@ def upper_bg(img, d, width, rnd):
     for _ in range(9):
         x = rnd.randint(int(width * 0.55), width - 8)
         y = rnd.randint(104, 144)
-        if img.getpixel((x, y)) != (118, 130, 118):
+        if img.getpixel((x * hd_draw.current(), y * hd_draw.current())) != (118, 130, 118):
             continue
         w = rnd.randint(4, 9)
         d.polygon([(x - w, y), (x - w // 2, y - 1), (x + w // 2, y - 1), (x + w, y + 1), (x + w // 3, y + 4), (x - w // 2, y + 3)], fill=(160, 162, 148))
@@ -1056,7 +1116,7 @@ def upper_props(img, d, s, width, doors, rnd):
     mid = (xs[0] + xs[-1]) // 2
     d.rectangle([mid - 1, 132, mid + 1, BASE + 2], fill=(84, 68, 50))
     lantern(img, d, mid, 142, (240, 200, 120), glow=10)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for px in (mid + 16, mid + 40):
         d.line([(px, BASE), (px, BASE - 34)], fill=s.wood, width=2)
     d.line([(mid + 14, BASE - 32), (mid + 42, BASE - 32)], fill=shade(s.wood, 1.1), width=2)
@@ -1106,9 +1166,9 @@ def tower_hall(img, d, cx, s, rnd):
     back = shade(s.walls[1], 0.8)
     wall(d, (x0 + 4, eave + 4, x1 - 4, BASE), back, rnd, 'stone')
     over = Image.new('RGBA', img.size, (0, 0, 0, 0))
-    ImageDraw.Draw(over).rectangle([x0 + 4, eave + 4, x1 - 4, BASE], fill=(30, 26, 24, 90))
+    hd_draw.draw(over).rectangle([x0 + 4, eave + 4, x1 - 4, BASE], fill=(30, 26, 24, 90))
     img.paste(Image.alpha_composite(img.convert('RGBA'), over).convert('RGB'))
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for x in (x0, x1 - 7):
         wall(d, (x, eave, x + 7, BASE), s.stone, rnd, 'stone')
         d.line([(x + 7, eave), (x + 7, BASE)], fill=shade(s.stone, 0.6))
@@ -1345,7 +1405,7 @@ def harlm_bg(img, d, width, rnd):
         colors = m9.BARLEY if k % 3 != 1 else m9.STUBBLE
         y_of = m9.terrace(img, rnd, top, fh, wh, colors, (150, 144, 130), x0=0, x1=width, amp=2 + k * 0.4, period=90 + k * 7,
                           phase=k * 1.1, tall=colors is m9.BARLEY, stooks=width // 60 if colors is m9.STUBBLE else 0)
-        d = ImageDraw.Draw(img)
+        d = hd_draw.draw(img)
         if 1 <= k <= 3:
             for _ in range(width // 160):
                 hx = rnd.randint(60, width - 40)
@@ -1854,7 +1914,7 @@ def ferry_inn(img, d, cx, s, rnd):
     window(d, x0 + 10, BASE - 48, lit=True, frame=s.frame)
     window(d, x1 - 20, BASE - 48, lit=True, frame=s.frame)
     lantern(img, d, cx - 18, BASE - 34, glow=12)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for k, jx in enumerate((x1 + 2, x1 + 13, x1 + 6)):
         jy = BASE - (14 if k < 2 else 25)
         d.ellipse([jx, jy, jx + 11, jy + 14], fill=(110, 74, 52), outline=(70, 46, 34))
@@ -2426,10 +2486,11 @@ def street(town_id, town, seed=11):
     width = st['width']
     s = STYLES[town_id]
     rnd = random.Random(seed)
-    img = Image.new('RGB', (width, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(width, H))
+    d = hd_draw.draw(img)
     s.bg(img, d, width, rnd)
     s.ground(img, d, width, rnd)
+    ground_grain(img, width, hash(town_id) & 0xffff)
     # 먼저 그릴 시설(뒤로 길게 이어지는 축대 따위)은 Style.first 에 — 나머지는 데이터 순서대로 그 위에 선다
     for f, x in sorted(st['doors'].items(), key=lambda kv: kv[0] not in getattr(s, 'first', ())):
         if f in getattr(s, 'draw', {}):
@@ -2443,15 +2504,30 @@ def street(town_id, town, seed=11):
         signboard(d, x, SIGN_Y)
     s.props(img, d, s, width, st['doors'], rnd)
     gate(img, d, st['gate'], getattr(s, 'gate', town_id), s, rnd)
-    return finish(img, colors=getattr(s, 'colors', 72))
+    colors = getattr(s, 'colors', 72)
+    # 2배: 가는 디테일의 사이 색이 뭉개지지 않게(좌판의 작은 채소 색까지 남는다)
+    return finish(img, colors=colors if hd_draw.current() == 1 else round(colors * 1.4))
+
+
+def ground_grain(img, width, seed):
+    """2배: 길바닥(BASE 아래)에 그려진 땅의 색을 뽑아 반 칸 잔돌 · 흙 알갱이를 얹는다(1배면 없음)."""
+    s = hd_draw.current()
+    if s == 1:
+        return
+    r = random.Random(seed)
+    picks = [img.getpixel((r.randrange(width * s), r.randrange((BASE + 2) * s, H * s))) for _ in range(24)]
+    colors = [shade(c, k) for c in picks[:8] for k in (0.84, 1.12)]
+    hd_bg.dots(img, (0, BASE + 1, width, H), colors, width * 9, seed)
 
 
 def build():
-    for town_id, town in towns().items():
-        if 'street' not in town:
-            continue
-        out = IMG / 'town' / f'street_{town_id}.png'
-        save(street(town_id, town), out)
+    # 2배(설계서 24.5): 거리 그림은 설계 폭 × 2 — manifest 의 street.* 에 density 2. 게임은 fitScale 로 같은 크기에 깐다.
+    with hd_draw.scale(2):
+        for town_id, town in towns().items():
+            if 'street' not in town:
+                continue
+            out = IMG / 'town' / f'street_{town_id}.png'
+            save(street(town_id, town), out)
 
 
 if __name__ == '__main__':

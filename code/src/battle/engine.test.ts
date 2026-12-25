@@ -4,6 +4,7 @@ import { GAME_DATA } from './data';
 import { learnedSkills, slotsAt } from './growth';
 import { mulberry32 } from './rng';
 import type { BattleEvent, Command, EncounterDef } from './types';
+import { WORLD } from '../game/world';
 import manifest from '../../../img/manifest.json';
 
 const fixed = (v: number) => () => v;
@@ -1541,17 +1542,23 @@ describe('완주', () => {
     }
     expect(wrong).toEqual([]);
   });
-  it('2배 배경 · 컷(설계서 24.5): 밀도 2 면 960×540, 아니면 480×270 — 컷은 모두 2배', () => {
+  it('2배 배경 · 컷 · 거리(설계서 24.5): 모두 밀도 2 — 전투 배경 · 컷은 960×540, 거리는 설계 폭 × 2 높이 540', () => {
     const images = manifest.images as Record<string, { file: string; density?: number }>;
-    const pngs = import.meta.glob<string>(['../../../img/bg/*.png', '../../../img/cut/*.png'], { eager: true, query: '?inline', import: 'default' });
+    const pngs = import.meta.glob<string>(['../../../img/bg/*.png', '../../../img/cut/*.png', '../../../img/town/street_*.png'], {
+      eager: true,
+      query: '?inline',
+      import: 'default',
+    });
     const u32 = (bin: string, at: number) => ((bin.charCodeAt(at) << 24) | (bin.charCodeAt(at + 1) << 16) | (bin.charCodeAt(at + 2) << 8) | bin.charCodeAt(at + 3)) >>> 0;
+    const streetWidth = Object.fromEntries(Object.values(WORLD.towns).map((t) => [t.street.bg, t.street.width]));
     const wrong: string[] = [];
     for (const [key, e] of Object.entries(images)) {
       const kind = key.split('.')[0];
-      if (kind !== 'bg' && kind !== 'cut') continue;
+      if (kind !== 'bg' && kind !== 'cut' && kind !== 'street') continue;
       const bin = atob(pngs[`../../../img/${e.file}`].split(',')[1]);
       const d = e.density ?? 1;
-      if (u32(bin, 16) !== 480 * d || u32(bin, 20) !== 270 * d || (kind === 'cut' && d !== 2)) wrong.push(`${key} ×${d}`);
+      const w = kind === 'street' ? streetWidth[key] : 480;
+      if (d !== 2 || u32(bin, 16) !== w * d || u32(bin, 20) !== 270 * d) wrong.push(`${key} ×${d}`);
     }
     expect(wrong).toEqual([]);
   });

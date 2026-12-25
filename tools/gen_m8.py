@@ -23,6 +23,8 @@ from gen_m2 import EXO_KNEE, EXO_PIPE, EXOSKELETON, GLOW_SWAP, STEAM_PUFF, WOLF
 from gen_m4 import BOAR, BOAR_COLORS, M4_COLORS, ZAFLAN_CROSSBOW, breathing
 from gen_m4_bg import finish, gradient, lerp, shade, speckle
 from gen_m7 import LEVY_CAPTAIN, M7_COLORS, far_trees, mist_band, outlined, overlay, reeds, ripples
+import hd_bg
+import hd_draw
 from pixel import IMG, PALETTE, breathe, grid_to_image, pad_to, recolor, save, strip
 
 M8_COLORS = {
@@ -348,6 +350,14 @@ def conifer(d, x, base, h, color, rnd, trunk=(58, 46, 40)):
         y1 = base - h * (0.18 + 0.82 * t)
         half = w * (1 - t) * rnd.uniform(0.85, 1.05)
         d.polygon([(x - half, y1 + h * 0.16), (x, y1 - h * 0.06), (x + half, y1 + h * 0.16)], fill=shade(color, 1 + 0.06 * (k % 2)))
+        if hd_draw.current() > 1 and half > 2:
+            with hd_draw.fine():
+                c = shade(color, 1 + 0.06 * (k % 2))
+                d.line([(x - half + 0.5, y1 + h * 0.16 - 0.5), (x, y1 - h * 0.06 + 0.5)], fill=shade(c, 1.22))
+                d.line([(x - half + 1, y1 + h * 0.16), (x + half - 1, y1 + h * 0.16)], fill=shade(c, 0.72))
+                for j in range(int(half)):
+                    u = (j + 0.5) / max(1, half)
+                    d.point((x - half * (1 - u) + u * 0.5 + (j % 3), y1 + h * 0.16 - 1 - (j % 2)), fill=shade(c, 0.84 if j % 2 else 1.12))
     d.line([(x, base - h - 2), (x, base - h + 3)], fill=color)
 
 
@@ -361,6 +371,9 @@ def stone(d, x, y, r, color, film=None):
     d.arc([x - r, y - r * 0.6, x + r, y + r * 0.6], 200, 340, fill=shade(color, 1.16))
     if film and r >= 2:
         d.ellipse([x - r + 1, y - r * 0.6 + 1, x + r - 1, y + r * 0.6 - 1], fill=film)
+    if hd_draw.current() > 1 and r >= 1.5:
+        with hd_draw.fine():
+            d.line([(x - r * 0.5, y - r * 0.45), (x - r * 0.1, y - r * 0.45)], fill=shade(film or color, 1.22))
 
 
 def scar(d, cx, cy, w, h, color, rnd):
@@ -393,13 +406,14 @@ def ash_creek(seed=44):
     둘이 먼 데서 거의 맞닿는 틈에서 물이 나온다. 아주 맑은 물 아래 바닥 돌이 모두 같은 잿빛 막을 썼고,
     물가 양쪽으로 자를 대고 그은 듯한 누런 풀 띠(물길이 굽으면 같이 굽는다), 그 바깥은 초록. 물 한가운데 먼 검은 바위 하나."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 80
     gradient(d, 0, hz, (150, 158, 162), (208, 208, 200), steps=8)
     for _ in range(7):
         y, x = rnd.randint(8, 44), rnd.randint(-60, W)
         d.line([(x, y), (x + rnd.randint(50, 130), y)], fill=(216, 216, 210))
+    hd_bg.wisps(img, (-40, 6, W, 50), ((222, 222, 216), (190, 196, 196)), 50, 401, length=(14, 44))
     # 오른쪽 산: 둔덕 여러 겹이 물가까지 내려오고, 산허리 군데군데 허연 흙
     for k, (top, left, color, scars) in enumerate(((8, 236, (126, 132, 126), 4), (30, 250, (110, 120, 104), 5), (48, 258, (96, 110, 86), 6))):
         pts = [(left, hz + 2)]
@@ -433,6 +447,8 @@ def ash_creek(seed=44):
         base = lerp((92, 112, 76), (120, 138, 92), (y - hz) / (H - hz))
         d.ellipse([x - w, y - w * 0.1, x + w, y + w * 0.1], fill=shade(base, rnd.choice((0.94, 1.05))))
     speckle(img, (0, hz + 4, W, H), (108, 126, 84), (-16, -8, 8, 12), 1700, rnd)
+    hd_bg.tufts(img, (0, hz + 8, W, H), ((96, 118, 72), (122, 142, 88), (84, 104, 64)), 110, 402, h=(2, 6), avoid=(30, 80, 462, 200))
+    hd_bg.dots(img, (0, hz + 6, W, H), ((210, 200, 120), (190, 196, 210), (226, 214, 150)), 120, 403)
     # 개울과 누런 띠
     creek = Creek(hz + 2, 247, 258, 3, 62, 22, phase=0.4)
     band = 0.24  # 누런 띠 너비(반폭에 대한 비) — 한 뼘
@@ -473,6 +489,7 @@ def ash_creek(seed=44):
         x = rnd.uniform(a + 1, max(a + 2, b - 3))
         ln = 2 + 14 * t * rnd.random()
         d.line([(x, y), (min(b - 1, x + ln), y)], fill=rnd.choice(((204, 212, 210), (186, 196, 194))))
+    creek_glints(img, creek, hz + 4, ((214, 220, 218), (176, 186, 184), (150, 158, 156)), 500, 404)
     # 먼 검은 바위(물 한가운데) — 「떠날 때는 저 바위까지였소」
     a, b, _ = creek.at(hz + 13)
     cx = (a + b) / 2
@@ -508,14 +525,21 @@ def tent(d, x, base, w, h, color):
     d.line([apex, (apex[0], apex[1] - 5)], fill=(76, 68, 60))
     d.line([(apex[0], apex[1] + 1), (x - 4, base)], fill=(100, 96, 90))
     d.line([(apex[0] + w * 0.16, base - h + 1), (x + w + 4, base)], fill=(100, 96, 90))
+    if hd_draw.current() > 1:
+        with hd_draw.fine():
+            for u in (0.25, 0.55, 0.8):
+                d.line([(apex[0] - 1, apex[1] + 2), (x + w * 0.84 * u * 0.5 + 1, base - 0.5)], fill=shade(color, 0.88))
+            for u in (0.4, 0.75):
+                d.line([(apex[0] + w * 0.16 * u + 1, base - h + 2), (x + w * 0.84 + w * 0.16 * u, base - 0.5)], fill=shade(color, 0.66))
+            d.line([(x + 1, base - 0.5), (x + w * 0.84 - 1, base - 0.5)], fill=shade(color, 0.6))
 
 
 def pit(seed=45):
     """옛 돌산 구덩이: 먼지 낀 아침. 층층이 깎인 허연 돌산(옛 갱도 입구 둘), 깃발 없는 회색 천막 일곱,
     가운데 생나무 들보로 짠 구덩이 아귀와 도르래 틀, 파낸 허연 흙더미, 구덩이에서 오른쪽 앞 개울까지 내려가는 나무 홈통."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 96
     gradient(d, 0, hz, (176, 184, 190), (220, 214, 198), steps=8)
     # 옛 돌산: 층층이 깎인 비탈. 층마다 윗면은 밝고 깎인 앞면은 어둡다
@@ -528,7 +552,8 @@ def pit(seed=45):
         while x < W:
             ln = rnd.randint(50, 140)
             mid = min(W - 1, max(0, x + ln // 2))
-            if img.getpixel((mid, y - 4)) == face:
+            s = hd_draw.current()
+            if img.getpixel((mid * s, (y - 4) * s)) == face:
                 d.rectangle([x, y - 4, x + ln, y - 2], fill=top_c)
                 d.rectangle([x, y - 1, x + ln, y + 3], fill=cut)
                 d.line([(x, y + 4), (x + ln, y + 4)], fill=shade(cut, 0.85))
@@ -536,6 +561,8 @@ def pit(seed=45):
                     sx = rnd.randint(x, x + ln)
                     d.line([(sx, y - 1), (sx, y + 3)], fill=shade(cut, 0.8))
             x += ln + rnd.randint(14, 60)
+    hd_bg.cracks(img, (0, 40, W, hz - 4), (150, 146, 134), 50, 411, steps=(2, 5))
+    hd_bg.dots(img, (0, 36, W, hz - 2), ((160, 156, 144), (190, 186, 174), (146, 142, 132)), 1400, 412)
     for ax, ay in ((92, 62), (386, 70)):
         d.rectangle([ax - 6, ay - 8, ax + 6, ay + 2], fill=(52, 48, 46))
         d.line([(ax - 7, ay - 9), (ax + 7, ay - 9)], fill=(128, 104, 72), width=2)
@@ -544,8 +571,10 @@ def pit(seed=45):
     # 땅: 잿빛으로 밟힌 흙, 바퀴 자국
     gradient(d, hz, H, (158, 154, 144), (184, 180, 166), steps=6)
     speckle(img, (0, hz + 1, W, H), (170, 166, 154), (-18, -10, 8, 14), 1800, rnd)
+    hd_bg.dots(img, (0, hz + 2, W, H), ((150, 146, 136), (196, 192, 180), (176, 172, 160)), 2400, 416)
     for x0, x1, y0, y1 in ((-10, 200, 150, 112), (-10, 190, 156, 118), (300, 490, 118, 160), (300, 490, 124, 166)):
         d.line([(x0, y0), (x1, y1)], fill=(144, 140, 130))
+        hd_bg.rim(img, [(x0, y0 - 1), (x1, y1 - 1)], (190, 186, 174), dy=0)
     # 천막 일곱(양쪽 뒤) — 깃발 없음
     for x, base, w, h in ((6, hz + 22, 50, 26), (60, hz + 12, 40, 21), (106, hz + 7, 30, 16), (150, hz + 3, 22, 11),
                           (330, hz + 6, 30, 16), (370, hz + 12, 40, 21), (418, hz + 21, 50, 26)):
@@ -570,6 +599,7 @@ def pit(seed=45):
         d.line([(cx - 30, y), (cx + 30, y)], fill=(54, 46, 40))
     for (x0, y0), (x1, y1), wdt in (((cx - 52, bot), (cx + 52, bot), 4), ((cx - 42, top), (cx + 42, top), 3)):
         d.rectangle([x0, y0 - wdt // 2, x1, y0 + wdt - wdt // 2], fill=fresh, outline=edge)
+        hd_bg.grain(img, (x0 + 1, y0 - wdt // 2 + 1, x1 - 1, y0 + wdt - wdt // 2 - 1), fresh, 24, 413 + y0, vertical=False, length=(4, 14), k=(0.86, 0.92))
         for _ in range(5):
             bx = rnd.randint(x0 + 3, x1 - 8)
             d.line([(bx, y0), (bx + rnd.randint(3, 6), y0)], fill=bark)
@@ -614,17 +644,33 @@ def pit(seed=45):
     d.line(wet0, fill=(104, 80, 54))
     d.line(wet1, fill=(156, 162, 160))
     d.line(base, fill=(92, 70, 48))
+    with hd_bg.fine_draw(img) as fd:
+        if fd is not None:
+            r = random.Random(414)
+            for _ in range(40):
+                t = r.uniform(0.05, 0.95)
+                x, y = lerp_pt(p0, p1, t)
+                hw = 2 + 6 * t
+                fd.line([(x - hw * 0.3, y - hw * 0.4), (x + hw * 0.4, y - hw * 0.35)], fill=(170, 182, 180))
     for i in range(3, 30, 5):
         d.line([top[i], base[i]], fill=(120, 92, 62))
     # 오른쪽 앞 개울(홈통 물이 떨어지는 곳) — 물가에 누런 풀 줄
     river = [(W - 120, H), (W - 40, 194), (W, 186), (W, H)]
     d.polygon(river, fill=(120, 126, 124))
     ripples(d, 196, H, ((152, 158, 154), (104, 110, 108)), 26, rnd, length=(3, 10))
+    with hd_bg.fine_draw(img) as fd:
+        if fd is not None:
+            r = random.Random(415)
+            for _ in range(120):
+                y = r.uniform(192, H)
+                x0 = W - 40 - (y - 194) * 80 / (H - 194) if y > 194 else W - 40 + (194 - y) * 5
+                x = r.uniform(x0 + 2, W)
+                fd.line([(x, y), (x + r.uniform(1.5, 5), y)], fill=r.choice(((170, 176, 172), (140, 146, 142), (200, 204, 200))))
     d.line([(W - 120, H), (W - 40, 194), (W, 186)], fill=(186, 168, 98), width=3)
     over = Image.new('RGBA', img.size, (0, 0, 0, 0))
-    ImageDraw.Draw(over).ellipse([W - 46, 194, W - 18, 206], fill=(190, 196, 194, 120))
+    hd_draw.draw(over).ellipse([W - 46, 194, W - 18, 206], fill=(190, 196, 194, 120))
     img.paste(Image.alpha_composite(img.convert('RGBA'), over).convert('RGB'))
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     # 가장자리 말뚝·삽, 흙돌(서는 자리는 비운다)
     for x, y in ((18, 156), (34, 192), (464, 146), (448, 172)):
         d.line([(x, y), (x + 1, y - 14)], fill=(110, 88, 62), width=2)
@@ -639,7 +685,7 @@ def pit(seed=45):
 
 def glow_dot(img, x, y, r, color, alpha=70):
     over = Image.new('RGBA', img.size, (0, 0, 0, 0))
-    od = ImageDraw.Draw(over)
+    od = hd_draw.draw(over)
     for k, a in ((r, alpha // 3), (r * 0.5, alpha // 2)):
         od.ellipse([x - k, y - k, x + k, y + k], fill=color + (a,))
     img.paste(Image.alpha_composite(img.convert('RGBA'), over).convert('RGB'))
@@ -668,14 +714,15 @@ def root(seed=47):
     """뿌리 밑(밤): 숲 가장자리. 둑이 깎여 큰 나무의 뿌리가 활처럼 드러나 그 밑이 굴처럼 비었다. 앞에는 잿빛 개울,
     개울 건너 오른쪽 산기슭과 숲 사이로 멀리 등불 몇(조사대가 찾고 있다)."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 100
     gradient(d, 0, hz, (12, 16, 28), (36, 42, 58), steps=7)
     for _ in range(30):
         d.point((rnd.randint(0, W), rnd.randint(2, 54)), fill=rnd.choice(((110, 118, 144), (80, 88, 112))))
+    hd_bg.stars(img, (0, 0, W, 60), ((120, 128, 156), (84, 92, 118), (160, 166, 190)), 110, 421)
     overlay(img, lambda od: [od.ellipse([x - 70, y - 8, x + 70, y + 8], fill=(60, 66, 86, 60)) for x, y in ((120, 30), (300, 20), (420, 44))])
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     # 먼 산기슭(오른쪽)과 숲 띠
     pts = [(120, hz)] + [(x, 56 + 16 * math.sin(x / 80 + 1) + rnd.randint(-2, 2)) for x in range(120, W + 20, 16)] + [(W + 10, hz)]
     d.polygon(pts, fill=(28, 32, 44))
@@ -688,7 +735,7 @@ def root(seed=47):
     # 멀리 등불: 작은 점과 흐린 빛(개울 건너 오른쪽)
     for x, y, r in ((292, hz - 6, 6), (330, hz - 11, 5), (366, hz - 3, 7), (408, hz - 14, 5), (440, hz - 7, 6), (386, hz + 3, 5)):
         glow_dot(img, x, y, r, (250, 168, 80), 90)
-        d = ImageDraw.Draw(img)
+        d = hd_draw.draw(img)
         d.point((x, y), fill=(255, 220, 150))
         d.point((x, y + 1), fill=(240, 170, 90))
     # 큰 나무: 왼쪽 줄기. 물이 둑 밑을 깎아 밑동 아래가 굴처럼 비었고, 굵은 뿌리들이 그 앞으로 활처럼·발처럼 내려와 땅을 짚는다
@@ -697,6 +744,7 @@ def root(seed=47):
     for x in range(2, 80, 7):
         d.line([(x, -4), (x + 2 + rnd.randint(0, 5), 110)], fill=(40, 34, 32))
         d.line([(x + 2, -4), (x + 4 + rnd.randint(0, 4), 96)], fill=(64, 54, 48))
+    hd_bg.grain(img, (0, -4, 80, 104), bark[1], 260, 422, vertical=True, length=(4, 16), k=(0.7, 0.82, 1.2))
     d.line([(78, -4), (84, 60), (100, 96), (140, 116)], fill=bark[2])
     # 둑: 밑동 둘레의 흙 둔덕(위에 마른 풀), 그 밑을 파낸 굴
     d.polygon([(-10, 112), (140, 112), (230, 126), (262, 140), (262, 146), (-10, 146)], fill=(40, 34, 32))
@@ -705,6 +753,13 @@ def root(seed=47):
         x = rnd.randint(0, 250)
         y = 112 if x < 140 else 112 + (x - 140) * 0.13
         d.line([(x, y), (x + rnd.randint(-2, 2), y - rnd.randint(2, 6))], fill=rnd.choice(((74, 70, 56), (58, 56, 46))))
+    with hd_bg.fine_draw(img) as fd:
+        if fd is not None:
+            r = random.Random(423)
+            for _ in range(160):
+                x = r.uniform(0, 250)
+                y = 112 if x < 140 else 112 + (x - 140) * 0.13
+                fd.line([(x, y), (x + r.uniform(-1.5, 1.5), y - r.uniform(1.5, 5))], fill=r.choice(((84, 80, 62), (60, 58, 48), (96, 92, 70))))
     hollow = [(0, 176), (6, 130), (40, 122), (120, 120), (190, 128), (236, 144), (246, 176)]
     d.polygon(hollow, fill=(10, 10, 14))
     d.line(hollow[1:-1], fill=(30, 26, 26), width=2)
@@ -715,7 +770,11 @@ def root(seed=47):
     for p0, p1, p2, w in (((14, 118), (0, 150), (8, 180), 7), ((50, 120), (40, 150), (52, 178), 6), ((96, 118), (110, 140), (92, 178), 7),
                           ((130, 118), (160, 136), (150, 178), 5), ((176, 124), (190, 150), (206, 176), 5), ((214, 134), (232, 152), (240, 176), 4),
                           ((70, 116), (140, 70), (226, 176), 9), ((110, 116), (196, 88), (262, 178), 6)):
-        root_stroke(d, [p0, p1, p2], w, bark, taper=0.45)
+        path = root_stroke(d, [p0, p1, p2], w, bark, taper=0.45)
+        with hd_bg.fine_draw(img) as fd:
+            if fd is not None:
+                fd.line([(x, y - w_ * 0.4) for x, y, w_ in path[::3]], fill=shade(bark[2], 1.15))
+                fd.line([(x, y + w_ * 0.3) for x, y, w_ in path[::3]], fill=shade(bark[0], 1.4))
     for _ in range(30):
         t_ = rnd.random()
         x = (1 - t_) ** 2 * 70 + 2 * (1 - t_) * t_ * 140 + t_ * t_ * 226
@@ -730,6 +789,7 @@ def root(seed=47):
     gradient(d, 200, H, (58, 62, 66), (42, 46, 50), steps=4)
     d.line([(0, 194), (W, 186)], fill=(96, 98, 100), width=1)
     ripples(d, 196, H, ((86, 90, 94), (72, 76, 80)), 80, rnd, length=(4, 18))
+    hd_bg.glints(img, (0, 196, W, H), ((96, 100, 106), (78, 82, 88), (120, 110, 96)), 360, 424, length=(1.5, 7))
     for x in (292, 330, 366, 408, 440):
         d.line([(x, 192 + rnd.randint(0, 6)), (x, 200 + rnd.randint(0, 6))], fill=(120, 92, 60))
     mist_band(img, hz - 12, hz + 10, (66, 72, 90), 36, rnd, blobs=18)
@@ -752,8 +812,8 @@ def ravine(seed=49):
     """계곡(10장 「지금은 안 써」): 맑고 찬 한낮. 양쪽 바위 벼랑이 좁아드는 골짜기, 벼랑 끝 소나무들은 뿌리를 드러내 바위를 움켜쥐었고,
     찬 물이 바위 사이로 흘러 앞으로 넓어진다. 물가에 자갈과 이끼 낀 바위."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 94
     gradient(d, 0, hz, (136, 170, 196), (214, 224, 222), steps=8)
     # 골짜기 틈 너머 먼 산
@@ -762,6 +822,7 @@ def ravine(seed=49):
     # 골짜기 바닥: 자갈 둑
     gradient(d, hz, H, (138, 136, 128), (164, 160, 148), steps=6)
     speckle(img, (0, hz, W, H), (150, 148, 138), (-22, -12, 10, 18), 2200, rnd)
+    hd_bg.dots(img, (0, hz, W, H), ((128, 126, 118), (176, 172, 160), (110, 110, 104)), 2600, 431)
     rock, rock_dk, rock_hi = (108, 114, 116), (76, 82, 86), (146, 152, 152)
 
     def cliff(side):
@@ -777,7 +838,7 @@ def ravine(seed=49):
         poly = [(outer, -4)] + edge + [(outer, 192)]
         d.polygon(poly, fill=rock)
         layer = img.copy()
-        ld = ImageDraw.Draw(layer)
+        ld = hd_draw.draw(layer)
         for _ in range(44):
             cy = rnd.randint(-6, 186)
             cx = rnd.uniform(min(outer, x_top), max(outer, x_top)) if side < 0 else rnd.uniform(x_top - 20, W)
@@ -801,16 +862,18 @@ def ravine(seed=49):
                 yy = y + rnd.randint(-6, 6)
                 ld.line([(x0, yy), (x1, yy + rnd.randint(-2, 2))], fill=rock_hi, width=2)
                 ld.line([(x0, yy + 2), (x1, yy + 2)], fill=rock_dk)
+        hd_bg.cracks(layer, (min(outer, x_top), -4, max(outer, x_bot + 40 * side), 186), shade(rock, 0.74), 60, 432 + side, steps=(2, 5))
+        hd_bg.dots(layer, (min(outer, x_top), -4, max(outer, x_bot + 40 * side), 186), ((96, 122, 76), (122, 140, 92), (150, 156, 150)), 700, 433 + side)
         mask = Image.new('L', img.size, 0)
-        ImageDraw.Draw(mask).polygon(poly, fill=255)
+        hd_draw.draw(mask).polygon(poly, fill=255)
         img.paste(layer, mask=mask)
-        dd = ImageDraw.Draw(img)
+        dd = hd_draw.draw(img)
         dd.line(edge, fill=rock_hi if side > 0 else rock_dk, width=2)
         foot = [(outer, 198), (edge[-1][0], 190)]
         dd.polygon([(outer, 186), edge[-1], foot[1], foot[0]], fill=shade(rock, 0.8))
     cliff(-1)
     cliff(1)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     # 벼랑 끝·턱의 소나무: 드러난 뿌리가 바위 모서리를 움켜쥐고 아래로 늘어진다
     for x, base, h in ((18, 22, 44), (64, 50, 34), (112, 24, 30), (150, 76, 24), (338, 72, 26), (386, 24, 34), (430, 50, 42), (468, 20, 36)):
         conifer(d, x, base, h, (44, 68, 52), rnd, trunk=(74, 54, 40))
@@ -842,6 +905,7 @@ def ravine(seed=49):
         x = rnd.uniform(a, max(a + 1, b - 2))
         ln = 2 + 16 * t * rnd.random()
         d.line([(x, y), (min(b, x + ln), y)], fill=rnd.choice(((226, 238, 238), (186, 216, 216), (152, 192, 192))))
+    creek_glints(img, creek, hz + 2, ((236, 244, 244), (196, 222, 222), (120, 160, 162)), 700, 434)
     # 물가 자갈과 이끼 낀 바위(물살이 하얗게 감긴다)
     for _ in range(80):
         y = rnd.randint(hz + 8, H - 1)
@@ -851,8 +915,25 @@ def ravine(seed=49):
     for x, y, r in ((214, 116, 6), (272, 112, 7), (186, 150, 10), (300, 160, 9), (24, 224, 24), (458, 218, 28)):
         boulder(d, x, y, r, rock, (88, 116, 68), rnd)
         d.arc([x - r - 2, y - r * 0.2, x + r + 2, y + r * 0.7], 10, 170, fill=(226, 238, 238))
+        hd_bg.dots(img, (x - r * 0.7, y - r * 0.7, x + r * 0.7, y - r * 0.1), ((104, 136, 80), (132, 160, 96), (72, 96, 58)), int(r * 6), 435 + x)
+        hd_bg.cracks(img, (x - r * 0.6, y - r * 0.2, x + r * 0.6, y + r * 0.3), shade(rock, 0.7), max(1, r // 6), 436 + x, steps=(2, 3))
     mist_band(img, hz - 8, hz + 8, (228, 236, 236), 30, rnd, blobs=12)
     return finish(img)
+
+
+def creek_glints(img, creek, y0, colors, n, seed):
+    """2배: 물길 안에만 반 칸 물빛(앞일수록 길다)."""
+    with hd_bg.fine_draw(img) as fd:
+        if fd is None:
+            return
+        r = random.Random(seed)
+        for _ in range(n):
+            y = r.uniform(y0, H - 1)
+            a, b, t = creek.at(y)
+            if b - a < 3:
+                continue
+            x = r.uniform(a + 1, b - 2)
+            fd.line([(x, y), (min(b - 1, x + 1 + 6 * t * r.random()), y)], fill=r.choice(colors))
 
 
 BACKGROUNDS = [
@@ -865,8 +946,9 @@ BACKGROUNDS = [
 
 
 def build_backgrounds():
-    for draw, path in BACKGROUNDS:
-        save(draw(), IMG / path)
+    with hd_draw.scale(2):
+        for draw, path in BACKGROUNDS:
+            save(draw(), IMG / path)
 
 
 def build():

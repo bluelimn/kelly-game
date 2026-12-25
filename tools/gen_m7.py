@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw
 
 from gen_m4 import M4_COLORS, breathing
 from gen_m4_bg import finish, gradient, shade, speckle
+import hd_bg
 import hd_draw
 from pixel import IMG, PALETTE, grid_to_image, recolor, save, strip
 
@@ -632,6 +633,10 @@ def reeds(d, x, base, h, rnd, lean=2, colors=((96, 112, 66), (122, 130, 76), (78
         mid = (bx + lean * hh / 30, base - hh / 2)
         c = rnd.choice(colors)
         d.line([(bx, base), mid, tip], fill=c)
+        if hd_draw.current() > 1 and not hd_draw.is_fine():
+            # 2배: 잎 한쪽에 반 칸 빛줄(잎이 둥글게 보인다)
+            with hd_draw.fine():
+                d.line([(bx - 0.5, base), (mid[0] - 0.5, mid[1]), (tip[0] - 0.5, tip[1] + 0.5)], fill=shade(c, 1.22))
         if heads and rnd.random() < 0.3:
             d.rectangle([tip[0] - 1, tip[1], tip[0], tip[1] + 3], fill=(110, 78, 50))
 
@@ -676,8 +681,8 @@ def pole(d, x, top, base, color, w=3):
 def ferry(seed=37):
     """나루터: 바람 부는 아침 강. 안개 낀 건너편 둑, 강으로 뻗은 나무 잔교, 매어 둔 너벅선, 건너는 밧줄, 갈대."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     gradient(d, 0, 66, (118, 134, 148), (206, 206, 192), steps=8)
     for _ in range(9):
         y, x = rnd.randint(6, 48), rnd.randint(-60, W)
@@ -689,6 +694,9 @@ def ferry(seed=37):
     # 강
     gradient(d, 67, 116, (150, 166, 168), (90, 112, 118), steps=6)
     ripples(d, 68, 114, ((176, 192, 190), (124, 144, 148), (82, 102, 108)), 150, rnd, length=(3, 22))
+    hd_bg.glints(img, (0, 68, W, 114), ((190, 204, 202), (134, 152, 156), (98, 118, 124), (220, 228, 224)), 600, 374, length=(1.5, 8))
+    hd_bg.leaves(img, (0, 48, W, 66), ((170, 178, 172), (126, 140, 134), (146, 158, 152)), 1200, 375)
+    hd_bg.wisps(img, (-40, 4, W, 52), ((222, 222, 216), (190, 196, 196)), 50, 376, length=(16, 50))
     # 강을 건너는 밧줄과 기둥
     d.line([(W, 52), (300, 99)], fill=(70, 60, 50))
     pole(d, 456, 40, 68, (96, 80, 62), w=2)
@@ -703,6 +711,14 @@ def ferry(seed=37):
     for x in (bx0 + 30, bx0 + 70):
         crate_top = by - 18
         d.rectangle([x, crate_top, x + 10, by - 12], fill=(140, 104, 66), outline=(70, 50, 34))
+    with hd_bg.fine_draw(img) as fd:
+        if fd is not None:
+            for k in range(1, 4):
+                fd.line([(bx0 + 3 + k, by - 7 + k * 2.2), (bx1 - 3 - k * 2, by - 7 + k * 2.2)], fill=(104, 78, 54))
+            for x in (bx0 + 30, bx0 + 70):
+                fd.line([(x + 1, by - 15), (x + 9, by - 15)], fill=(96, 70, 46))
+                fd.line([(x + 1, by - 17), (x + 9, by - 17)], fill=(176, 136, 90))
+            fd.line([(bx0 + 20, by - 15.5), (bx1 - 8, by - 19.5)], fill=(176, 140, 96))
     d.line([(bx0 + 4, by + 4), (bx1 - 10, by + 4)], fill=(76, 94, 100))
     d.line([(bx0, by - 6), (300, by + 6)], fill=(70, 60, 50))
     # 나무 잔교: 기슭에서 강 쪽(위)으로 좁아지며 뻗는다(앞 판자일수록 두껍다)
@@ -713,6 +729,7 @@ def ferry(seed=37):
         return 250 + 6 * t - (24 - 10 * t), 250 + 6 * t + (24 - 10 * t)
 
     edges = [round(far_y + (near_y - far_y) * (k / n) ** 1.5) for k in range(n + 1)]
+    boards = []
     for k, (y0, y1) in enumerate(zip(edges, edges[1:])):
         tone = rnd.choice(((132, 102, 70), (122, 94, 64), (140, 108, 74)))
         for y in range(y0, y1 + 1):
@@ -720,6 +737,20 @@ def ferry(seed=37):
             d.line([(a, y), (b, y)], fill=tone)
         a, b = span(y0)
         d.line([(a, y0), (b, y0)], fill=(84, 62, 44))
+        boards.append((y0, y1, tone))
+    with hd_bg.fine_draw(img) as fd:
+        if fd is not None:
+            r = random.Random(371)
+            for y0, y1, tone in boards:
+                a, b = span(y0 + 1)
+                fd.line([(a + 1, y0 + 1), (b - 1, y0 + 1)], fill=shade(tone, 1.14))
+                for _ in range(max(1, (y1 - y0))):
+                    gy = r.uniform(y0 + 1.5, y1 + 0.5)
+                    ga, gb = span(gy)
+                    gx = r.uniform(ga + 2, gb - 8)
+                    fd.line([(gx, gy), (gx + r.uniform(3, 9), gy)], fill=shade(tone, r.choice((0.84, 0.9))))
+                for px in (a + 2, b - 2):
+                    fd.point((px, (y0 + y1) / 2 + 0.5), fill=(70, 66, 64))
     for y in range(far_y, near_y + 1):
         a, b = span(y)
         d.point((round(a), y), fill=(72, 52, 36))
@@ -749,6 +780,9 @@ def ferry(seed=37):
         x, y = rnd.randint(0, W), rnd.randint(126, H - 6)
         r = 1 + (y - 120) // 50
         d.ellipse([x - r - 1, y - r, x + r + 1, y + r], fill=(160, 150, 130), outline=(96, 86, 70))
+        hd_bg.rim(img, [(x - r, y - r + 0.5), (x + r * 0.3, y - r + 0.5)], (196, 188, 168), dy=0)
+    hd_bg.tufts(img, (0, 126, W, H), ((104, 118, 66), (122, 130, 74), (90, 104, 60)), 70, 372, h=(2, 6), avoid=(150, 124, 340, 200))
+    hd_bg.dots(img, (0, 124, W, H), ((160, 146, 114), (112, 98, 74), (176, 164, 136)), 1600, 373)
     # 잔교 밑동의 매는 말뚝과 감은 밧줄
     pole(d, 216, 108, 128, (90, 70, 50), w=4)
     d.ellipse([206, 124, 224, 132], outline=(150, 128, 90), width=2)
@@ -766,23 +800,29 @@ def ferry(seed=37):
 def oldroad(seed=41):
     """옛길 늪: 흐린 하늘, 마른 나무가 선 먼 늪, 물에 반쯤 잠긴 옛 포석길, 사초 둔덕과 갈대, 멀리 목 짧은 해오라기 몇."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 82
     gradient(d, 0, hz, (66, 78, 78), (156, 162, 146), steps=8)
     far_trees(d, hz - 2, (92, 106, 96), rnd, step=(5, 11), height=(2, 12))
+    hd_bg.wisps(img, (-40, 6, W, hz - 20), ((128, 136, 128), (96, 106, 100)), 60, 381, length=(14, 44))
+    hd_bg.leaves(img, (0, hz - 14, W, hz), ((80, 94, 86), (104, 118, 106), (72, 84, 78)), 1200, 382)
     # 마른 나무
     for x in (52, 140, 338, 430):
         x += rnd.randint(-10, 10)
         top = rnd.randint(28, 48)
         d.line([(x, hz + 2), (x + 1, top)], fill=(64, 70, 64), width=3)
+        hd_bg.twigs(img, x + 1, top, 4, (64, 70, 64), 383 + x, reach=(4, 9))
         for _ in range(4):
             by = rnd.randint(top, hz - 16)
             side = rnd.choice((-1, 1))
-            d.line([(x, by), (x + side * rnd.randint(6, 14), by - rnd.randint(4, 10))], fill=(64, 70, 64))
+            tx, ty = x + side * rnd.randint(6, 14), by - rnd.randint(4, 10)
+            d.line([(x, by), (tx, ty)], fill=(64, 70, 64))
+            hd_bg.twigs(img, tx, ty, 3, (64, 70, 64), 384 + x + by, reach=(2, 5))
     # 늪물
     gradient(d, hz, H, (96, 110, 102), (40, 54, 50), steps=7)
     ripples(d, hz + 2, H, ((132, 146, 134), (70, 84, 78), (56, 70, 64)), 160, rnd, length=(4, 20))
+    hd_bg.glints(img, (0, hz + 2, W, H), ((140, 154, 142), (76, 90, 84), (112, 126, 116)), 500, 385, length=(1.5, 8))
     # 사초 둔덕
     for _ in range(14):
         x, y = rnd.randint(0, W), rnd.randint(hz + 6, hz + 40)
@@ -796,6 +836,7 @@ def oldroad(seed=41):
     # 반쯤 잠긴 옛 포석길: 멀리서 앞으로 넓어진다
     road = [(200, hz + 4), (262, hz + 4), (430, H), (40, H)]
     d.polygon(road, fill=(78, 86, 74))
+    stones = []
     y = hz + 5
     while y < H:
         t = (y - hz) / (H - hz)
@@ -812,6 +853,7 @@ def oldroad(seed=41):
                 c = shade(base, rnd.choice((0.9, 0.96, 1.02, 1.08)))
                 top_y = y + rnd.choice((0, 0, 1))
                 d.rectangle([a, top_y, b, y + h - 1], fill=c)
+                stones.append((a, top_y, b, y + h - 1, c, wet))
                 if not wet:
                     d.line([(a, top_y), (b, top_y)], fill=shade(c, 1.12))
                     if rnd.random() < 0.4:
@@ -822,7 +864,19 @@ def oldroad(seed=41):
     overlay(img, lambda od: [od.ellipse([x - w, y - w // 5, x + w, y + w // 5], fill=(50, 66, 62, 170))
                               for x, y, w in ((150, 150, 44), (330, 172, 56), (236, 122, 30), (196, 104, 18), (120, 214, 70),
                                               (380, 236, 80), (260, 196, 40))])
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
+    with hd_bg.fine_draw(img) as fd:
+        if fd is not None:
+            r = random.Random(386)
+            for a, ty, b, by, c, wet in stones:
+                if by - ty < 2:
+                    continue
+                fd.line([(a, by + 0.5), (b + 0.5, by + 0.5)], fill=shade(c, 0.7))
+                fd.line([(b + 0.5, ty), (b + 0.5, by + 0.5)], fill=shade(c, 0.78))
+                if wet:
+                    fd.line([(a + 1, ty + 1), (a + (b - a) * 0.4, ty + 1)], fill=shade(c, 1.3))
+                elif r.random() < 0.3:
+                    fd.point((r.uniform(a, b), r.uniform(ty + 1, by)), fill=(96, 118, 74))
     for side in (-1, 1):
         for k in range(30):
             t = k / 29
@@ -860,17 +914,20 @@ def mora(seed=43):
     """모라 늪 둑: 흐리고 연기 낀 하늘, 늪물 너머 장대 집들(몇 채는 그을린 기둥만), 가운데를 가로지르는 높은 둑길,
     둑 가장자리의 붉은 사초, 타다 남은 기둥 하나와 새로 세운 기둥 하나."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 74
     gradient(d, 0, hz, (82, 88, 98), (182, 168, 148), steps=8)
     overlay(img, lambda od: [od.ellipse([x - 60, y - 10, x + 60, y + 10], fill=(120, 116, 116, 60))
                               for x, y in ((90, 30), (170, 22), (260, 38), (380, 26))])
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
+    hd_bg.wisps(img, (-40, 8, W, hz - 14), ((140, 134, 130), (106, 104, 108), (170, 158, 142)), 70, 391, length=(14, 44))
     far_trees(d, hz, (106, 112, 102), rnd, step=(6, 12), height=(2, 10))
+    hd_bg.leaves(img, (0, hz - 12, W, hz), ((120, 126, 116), (94, 100, 92)), 900, 392)
     # 늪물(둑 뒤)
     gradient(d, hz, 112, (140, 142, 128), (78, 92, 86), steps=5)
     ripples(d, hz + 2, 110, ((160, 160, 144), (96, 108, 100)), 70, rnd, length=(4, 16))
+    hd_bg.glints(img, (0, hz + 2, W, 108), ((168, 168, 152), (104, 116, 108), (186, 184, 168)), 260, 393, length=(1.5, 7))
     # 장대 집들(멀리)
     for x, w, h, burnt in ((22, 34, 16, False), (74, 28, 14, False), (128, 30, 0, True), (316, 30, 15, False),
                            (362, 26, 0, True), (404, 36, 17, False), (452, 30, 14, False)):
@@ -882,6 +939,7 @@ def mora(seed=43):
     gradient(d, top + 4, front, (104, 96, 72), (136, 122, 92), steps=6)
     d.line([(0, top + 2), (W, top - 2)], fill=(84, 78, 60), width=2)
     speckle(img, (0, top + 6, W, front), (124, 112, 86), (-18, -10, 10, 16), 1300, rnd)
+    hd_bg.tufts(img, (0, top + 8, W, front), ((112, 110, 74), (128, 120, 82), (98, 96, 66)), 50, 394, h=(2, 5), avoid=(40, 90, 460, 196))
     for ry in (146, 170):
         x = 0
         while x < W:
@@ -896,8 +954,16 @@ def mora(seed=43):
     for y in range(52, top, 5):
         d.point((bx + rnd.randint(1, 5), y), fill=(96, 50, 36))
     d.line([(bx + 6, 52), (bx + 6, top + 4)], fill=(22, 20, 22))
+    with hd_bg.fine_draw(img) as fd:
+        if fd is not None:
+            r = random.Random(395)
+            for y in range(54, top + 2, 3):
+                fd.line([(bx + 0.5, y), (bx + r.uniform(2, 5), y + r.uniform(-0.5, 0.5))], fill=r.choice(((54, 46, 44), (20, 18, 20))))
+            for _ in range(10):
+                fd.point((bx + r.uniform(1, 5), r.uniform(54, top)), fill=(150, 70, 40))
     nx = 262
     d.rectangle([nx, 40, nx + 6, top + 4], fill=(196, 172, 124))
+    hd_bg.grain(img, (nx + 0.5, 41, nx + 5.5, top + 3), (196, 172, 124), 14, 396, vertical=True, length=(6, 18), k=(0.82, 0.9))
     d.line([(nx + 6, 40), (nx + 6, top + 4)], fill=(150, 128, 90))
     d.line([(nx, 40), (nx + 6, 40)], fill=(220, 200, 156))
     for y in (52, 56, 92):
@@ -923,8 +989,9 @@ BACKGROUNDS = [
 
 
 def build_backgrounds():
-    for draw, path in BACKGROUNDS:
-        save(draw(), IMG / path)
+    with hd_draw.scale(2):
+        for draw, path in BACKGROUNDS:
+            save(draw(), IMG / path)
 
 
 def build():

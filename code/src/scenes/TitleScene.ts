@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { fitScale } from '../assets';
 import { getSoundSettings, playBgm, toggleMuted } from '../audio';
 import { COLORS, DEV_MODE, GAME_HEIGHT, GAME_WIDTH, VERSION } from '../config';
 import { activeSlot, hasSlot, readSlot } from '../game/storage';
@@ -19,7 +20,7 @@ export class TitleScene extends Phaser.Scene {
   create(): void {
     fitCamera(this);
     this.leaving = false;
-    this.add.image(0, 0, 'title.bg').setOrigin(0);
+    fitScale(this.add.image(0, 0, 'title.bg')).setOrigin(0);
     this.addDustInLight();
 
     this.add.image(16, 44, 'ui.emblem').setOrigin(0);

@@ -36,6 +36,8 @@ from gen_m4_bg import crate, finish, gradient, lantern, lerp, sack, shade, speck
 from gen_m7 import M7_COLORS, far_trees, mist_band, outlined, overlay, reeds, ripples
 from gen_m8 import M8_COLORS
 from gen_m9 import M9_COLORS, pebble, smoke_line, soft_glow, stook, wash, worn_path
+import hd_bg
+import hd_draw
 from pixel import IMG, PALETTE, breathe, grid_to_image, pad_to, recolor, save, strip
 
 M10_COLORS = {
@@ -787,6 +789,14 @@ def wheat_band(img, d, y0, y1, colors, rnd, rows=True):
             d.line([(0, y), (W, y)], fill=shade(base, 0.84))
             y += round(gap)
             gap = gap * 1.3 + 0.4
+    if hd_draw.current() > 1:
+        # 2배: 반 칸 이삭과 까락(멀수록 짧다)
+        r = random.Random(y0 * 31 + y1)
+        with hd_draw.fine():
+            for _ in range((y1 - y0) * W // 6):
+                x, y = r.uniform(0, W), r.uniform(y0 + 0.5, y1)
+                t = (y - y0) / max(1, y1 - y0)
+                d.line([(x, y), (x + r.uniform(-0.3, 0.6), y - 0.5 - t * 2.5)], fill=r.choice((hi, lo, shade(hi, 1.1))))
 
 
 def ox(d, x, base, s=1.0, face=1, color=(176, 150, 116)):
@@ -843,14 +853,16 @@ def dike(seed=61):
     """둑길(「호송」): 8월 한낮, 그림자가 짧다. 높은 흙둑 위의 길 — 둑 너머로 물길이 반짝이고 그 너머 지평선까지 마른 밀밭.
     둑 위 먼 가장자리에 곡물청 수레가 소를 앞세우고 한 줄로 늘어섰다. 서는 자리는 바퀴 자국이 난 둑 위 흙길."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 64
     gradient(d, 0, hz, (138, 178, 214), (236, 228, 200), steps=8)
     for _ in range(4):
         y, x = rnd.randint(8, 30), rnd.randint(-40, W)
         d.line([(x, y), (x + rnd.randint(40, 90), y)], fill=(222, 230, 236))
+    hd_bg.wisps(img, (-40, 6, W, 34), ((232, 236, 240), (206, 220, 232)), 36, 601, length=(14, 40))
     far_trees(d, hz + 1, (132, 140, 104), rnd, step=(3, 7), height=(2, 6))
+    hd_bg.leaves(img, (0, hz - 6, W, hz + 1), ((150, 156, 118), (116, 124, 92)), 700, 602)
     for x in (40, 96, 330, 410):
         d.rectangle([x, hz - 14, x + 2, hz + 1], fill=(112, 120, 92))
         d.ellipse([x - 4, hz - 22, x + 6, hz - 8], fill=(124, 134, 98))
@@ -860,14 +872,16 @@ def dike(seed=61):
     for _ in range(70):
         x = rnd.randint(0, W)
         d.line([(x, rnd.randint(92, 96)), (x + rnd.randint(2, 6), rnd.randint(92, 96))], fill=rnd.choice(((232, 240, 236), (164, 196, 206))))
+    hd_bg.glints(img, (0, 92, W, 97), ((240, 246, 244), (176, 206, 214), (96, 132, 150)), 300, 603, length=(1, 4))
     # 둑의 먼 비탈: 마른 풀
     gradient(d, 97, 106, (138, 132, 88), (160, 148, 98), steps=3)
     for x in range(0, W, 2):
         d.line([(x, 106), (x + rnd.randint(-1, 1), 106 - rnd.randint(1, 5))], fill=rnd.choice(((150, 150, 90), (176, 160, 100), (120, 122, 76))))
+    hd_bg.grass(img, (0, 99, W, 107), ((164, 162, 100), (190, 174, 110), (128, 130, 82)), 900, 604, h=(2, 5), lean=1)
     # 둑 위 흙길
     gradient(d, 106, H, EARTH[0], EARTH[1], steps=7)
     speckle(img, (0, 107, W, H), lerp(EARTH[0], EARTH[1], 0.5), (-14, -8, 8, 12), 1800, rnd)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for ry in (124, 168):
         x = 0
         while x < W:
@@ -880,10 +894,11 @@ def dike(seed=61):
         x, y = rnd.randint(0, W), rnd.randint(110, H)
         ln = 2 + (y - 106) / 30
         d.line([(x, y), (x + ln, y - ln * 0.4)], fill=rnd.choice(DRY_WHEAT))
+    hd_bg.dots(img, (0, 107, W, H), ((150, 128, 92), (204, 184, 140), (168, 146, 106)), 2200, 605)
     # 둑 위 먼 가장자리의 수레 줄(가운데는 비워 사람을 가리지 않는다)
     for x in (-14, 92, 290, 396):
         overlay(img, lambda od, x=x: od.ellipse([x - 28, 104, x + 62, 111], fill=(90, 70, 50, 70)))
-        d = ImageDraw.Draw(img)
+        d = hd_draw.draw(img)
         grain_cart(d, x, 109, rnd, s=1.0)
     wash(img, (240, 232, 210), 14, (0, 0, W, 106))
     return finish(img)
@@ -904,19 +919,20 @@ def weir_mill(seed=63):
     """방앗간(「물리법사」): 8월 아침, 물길에서 안개가 오른다. 왼쪽 뒤로 방앗간(돌 밑벽·나무 윗벽·초가)과 멈춘 검은 물레,
     물레에서 오른쪽으로 흐르는 물길과 그 위의 나무다리, 물길 너머 버드나무와 밀밭. 서는 자리는 방앗간 담과 물길 사이의 좁은 흙길."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 72
     gradient(d, 0, hz, (170, 186, 196), (236, 222, 196), steps=8)
     far_trees(d, hz, (120, 132, 110), rnd, step=(5, 11), height=(4, 12), x0=180)
     wheat_band(img, d, hz, 94, DRY_WHEAT, rnd)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for x in (300, 352, 446):
         willow(img, d, x, 96, rnd, h=44, spread=36)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     # 물길(뒤쪽, 물레에서 오른쪽으로)
     d.rectangle([150, 94, W, 110], fill=(86, 112, 116))
     ripples(d, 95, 109, ((120, 146, 146), (70, 92, 98), (190, 206, 200)), 60, rnd, length=(3, 10))
+    hd_bg.glints(img, (150, 95, W, 109), ((130, 156, 156), (200, 214, 208), (72, 96, 102)), 240, 613, length=(1.5, 6))
     d.line([(150, 110), (W, 110)], fill=(76, 68, 54), width=2)
     # 나무다리: 물길을 건너 뒤로 간다(가까운 끝이 넓다), 양쪽 난간
     bx, deck, rail = 380, (150, 116, 78), (104, 78, 52)
@@ -926,6 +942,7 @@ def weir_mill(seed=63):
         y = 111 - 21 * t
         hw = 28 - 13 * t
         d.line([(bx - hw, y), (bx + hw, y)], fill=shade(deck, 0.7))
+        hd_bg.rim(img, [(bx - hw + 1, y - 1), (bx + hw - 1, y - 1)], shade(deck, 1.14), dy=0)
     for side in (-1, 1):
         near, far = (bx + side * 28, 111), (bx + side * 15, 90)
         d.line([near, (near[0], near[1] - 14)], fill=rail, width=3)
@@ -937,22 +954,29 @@ def weir_mill(seed=63):
     stone, plank = (140, 132, 118), (108, 82, 58)
     d.rectangle([-4, 34, 176, 110], fill=stone)
     y, row = 72, 0
+    stones = []
     while y < 110:
         x = -4 - (row % 2) * 6
         while x < 176:
             w = rnd.randint(9, 15)
-            d.rectangle([x + 1, y + 1, x + w - 1, y + 5], fill=shade(stone, rnd.choice((0.86, 0.94, 1.0, 1.08))))
+            c = shade(stone, rnd.choice((0.86, 0.94, 1.0, 1.08)))
+            d.rectangle([x + 1, y + 1, x + w - 1, y + 5], fill=c)
+            stones.append((x + 1, y + 1, x + w - 1, y + 5, c))
             x += w
         y += 6
         row += 1
+    hd_bg.bevel(img, stones)
     for x in range(-4, 176, 6):
-        d.rectangle([x, 34, x + 5, 72], fill=shade(plank, rnd.choice((0.9, 1.0, 1.08))))
+        c = shade(plank, rnd.choice((0.9, 1.0, 1.08)))
+        d.rectangle([x, 34, x + 5, 72], fill=c)
         d.line([(x, 34), (x, 72)], fill=shade(plank, 0.6))
+        hd_bg.grain(img, (x + 1, 34, x + 5, 70), c, 6, 611 + x, vertical=True, length=(6, 18))
     d.rectangle([-4, 70, 176, 73], fill=shade(plank, 0.7))
     d.polygon([(-12, 36), (184, 36), (164, -4), (8, -4)], fill=(170, 142, 92))
     for _ in range(500):
         x, y = rnd.randint(-4, 180), rnd.randint(0, 35)
         d.line([(x, y), (x, y + 2)], fill=rnd.choice(((150, 122, 76), (190, 162, 108), (130, 106, 66))))
+    hd_bg.grain(img, (-8, -2, 180, 34), (170, 142, 92), 900, 612, vertical=True, length=(1.5, 4), k=(0.8, 0.9, 1.12, 1.2))
     d.line([(-12, 36), (184, 36)], fill=(110, 88, 56), width=2)
     for wx in (24, 96):
         d.rectangle([wx, 44, wx + 14, 60], fill=(40, 36, 34), outline=(86, 66, 46))
@@ -966,7 +990,9 @@ def weir_mill(seed=63):
     # 좁은 흙길
     gradient(d, 110, H, (140, 124, 96), (170, 152, 118), steps=7)
     speckle(img, (0, 111, W, H), (154, 138, 106), (-14, -8, 8, 12), 1600, rnd)
-    d = ImageDraw.Draw(img)
+    hd_bg.dots(img, (0, 111, W, H), ((136, 120, 92), (176, 160, 126), (150, 144, 132)), 2000, 614)
+    hd_bg.tufts(img, (0, 114, W, H), ((120, 132, 80), (146, 150, 92), (104, 114, 70)), 40, 615, h=(2, 5), avoid=(40, 112, 440, 200))
+    d = hd_draw.draw(img)
     d.line([(0, 110), (W, 110)], fill=(100, 88, 66), width=2)
     for _ in range(26):
         x, y = rnd.randint(0, W), rnd.randint(114, 196)
@@ -1026,8 +1052,8 @@ def market(seed=64):
     """장터 골목 한낮(「세 가지 이름」): 땡볕, 그림자가 짧다. 왼쪽 뒤로 곡물 창고의 누런 흙벽 — 종이 셋이 나란히(둥근 도장의 인쇄물·
     손글씨 수배문·수레를 든 큰 여자 그림), 오른쪽으로 장날 좌판(줄무늬 차양·채소·바구니)과 그 뒤 집들의 지붕. 깃발 줄."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     gradient(d, 0, 60, (120, 166, 214), (226, 226, 214), steps=8)
     # 오른쪽 뒤 집들
     for x0, w, top, wall_c in ((280, 70, 40, (226, 210, 176)), (346, 64, 30, (214, 196, 160)), (406, 84, 44, (230, 214, 182))):
@@ -1042,7 +1068,8 @@ def market(seed=64):
     wall_c = (204, 176, 116)
     d.rectangle([-4, 22, 270, 112], fill=wall_c)
     speckle(img, (0, 22, 270, 112), wall_c, (-16, -8, 8, 14), 1600, rnd)
-    d = ImageDraw.Draw(img)
+    hd_bg.cracks(img, (0, 30, 270, 110), shade(wall_c, 0.8), 24, 621, steps=(2, 4))
+    d = hd_draw.draw(img)
     for x in range(-4, 270, 60):
         d.rectangle([x, 22, x + 4, 112], fill=(120, 88, 56))
     d.rectangle([-4, 22, 270, 27], fill=(120, 88, 56))
@@ -1050,6 +1077,7 @@ def market(seed=64):
     for _ in range(400):
         x, y = rnd.randint(-4, 270), rnd.randint(4, 22)
         d.line([(x, y), (x, y + 2)], fill=rnd.choice(((156, 126, 74), (198, 168, 108))))
+    hd_bg.grain(img, (-8, 4, 272, 22), (178, 146, 88), 900, 622, vertical=True, length=(1.5, 4), k=(0.8, 0.9, 1.12, 1.2))
     d.line([(-10, 24), (278, 24)], fill=(120, 94, 58), width=2)
     for x, y, w, h in ((14, 60, 12, 16), (40, 66, 10, 12), (226, 58, 12, 15)):
         d.rectangle([x, y, x + w, y + h], fill=(190, 176, 146), outline=(160, 146, 116))
@@ -1069,7 +1097,10 @@ def market(seed=64):
         d.rectangle([x0 + 2, 96, x1 - 2, 99], fill=(120, 88, 58))
         d.rectangle([x0 + 4, 99, x1 - 4, 112], fill=(92, 68, 46))
         for gx in range(x0 + 5, x1 - 6, 6):
-            d.ellipse([gx, 91, gx + 5, 96], fill=rnd.choice(goods), outline=shade(goods[0], 0.6))
+            g = rnd.choice(goods)
+            d.ellipse([gx, 91, gx + 5, 96], fill=g, outline=shade(goods[0], 0.6))
+            hd_bg.rim(img, [(gx + 1, 92), (gx + 2.5, 92)], shade(g, 1.3), dy=0)
+        hd_bg.grain(img, (x0 + 4, 99, x1 - 4, 111), (92, 68, 46), int((x1 - x0) / 2), 624 + x0, vertical=True, length=(3, 10))
     for x, y in ((356, 108), (300, 108)):
         d.ellipse([x, y - 8, x + 14, y + 2], fill=(176, 146, 92), outline=(120, 96, 58))
     # 깃발 줄
@@ -1082,9 +1113,10 @@ def market(seed=64):
     # 바닥: 다져진 흙, 짧은 그림자, 흩어진 짚과 배춧잎
     gradient(d, 112, H, (188, 166, 122), (210, 190, 146), steps=7)
     speckle(img, (0, 113, W, H), (198, 178, 134), (-14, -8, 8, 12), 1700, rnd)
-    d = ImageDraw.Draw(img)
+    hd_bg.dots(img, (0, 113, W, H), ((176, 156, 116), (222, 204, 160), (160, 146, 120)), 2200, 623)
+    d = hd_draw.draw(img)
     overlay(img, lambda od: od.rectangle([0, 112, W, 117], fill=(70, 56, 40, 60)))
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for _ in range(40):
         x, y = rnd.randint(0, W), rnd.randint(118, H)
         d.line([(x, y), (x + 3, y - 1)], fill=rnd.choice(DRY_WHEAT))
@@ -1099,16 +1131,17 @@ def depot_alley(seed=65):
     """창고 마을 여관 뒷골목(「두 방」): 자정. 왼쪽에 여관 뒷벽 — 불 켜진 2층 창과 그 아래 낮은 헛간 지붕, 헛간 기둥에 건 등불.
     오른쪽은 큰 창고의 판자벽과 꼴더미, 연료통 넷, 바닥에 굴러 기름이 흐르는 등불 하나. 달빛의 청회색 돌바닥."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     gradient(d, 0, 112, (12, 16, 32), (34, 42, 66), steps=8)
     for _ in range(30):
         d.point((rnd.randint(150, 330), rnd.randint(2, 50)), fill=rnd.choice(((150, 160, 190), (96, 104, 132))))
+    hd_bg.stars(img, (196, 0, 324, 60), ((150, 160, 190), (96, 104, 132), (190, 196, 220)), 70, 631)
     soft_glow(img, 262, 20, 18, (190, 200, 236), 60)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     d.ellipse([256, 14, 268, 26], fill=(214, 218, 230))
     overlay(img, lambda od: [od.ellipse([x0, y0, x0 + w, y0 + 6], fill=(40, 48, 70, 140)) for x0, y0, w in ((226, 24, 60), (270, 30, 50))])
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     # 골목 끝(가운데 안쪽): 낮은 담과 먼 창 하나
     d.rectangle([200, 62, 320, 112], fill=(40, 44, 58))
     d.rectangle([252, 76, 258, 84], fill=(220, 160, 90))
@@ -1118,13 +1151,14 @@ def depot_alley(seed=65):
     wall_c, beam = (66, 70, 84), (44, 40, 44)
     d.rectangle([-4, 0, 200, 112], fill=wall_c)
     speckle(img, (0, 0, 200, 112), wall_c, (-8, -4, 4, 8), 600, rnd)
-    d = ImageDraw.Draw(img)
+    hd_bg.cracks(img, (0, 2, 200, 48), shade(wall_c, 0.8), 14, 632, steps=(2, 4))
+    d = hd_draw.draw(img)
     for x in (-4, 64, 132, 196):
         d.rectangle([x, 0, x + 4, 112], fill=beam)
     d.rectangle([-4, 50, 200, 54], fill=beam)
     # 2층 창(불이 켜졌다)
     soft_glow(img, 98, 28, 30, (250, 180, 90), 70)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     d.rectangle([84, 14, 112, 40], fill=(48, 36, 30))
     d.rectangle([87, 17, 109, 37], fill=(244, 184, 96))
     d.line([(98, 17), (98, 37)], fill=(70, 50, 36), width=2)
@@ -1137,14 +1171,18 @@ def depot_alley(seed=65):
         d.line([(x, 64), (x + 2, 78)], fill=(38, 40, 50))
     d.line([(-4, 78), (222, 78)], fill=(30, 30, 38), width=2)
     for x in range(-4, 210, 6):
-        d.rectangle([x, 79, x + 5, 112], fill=shade((70, 62, 58), rnd.choice((0.9, 1.0, 1.1))))
+        c = shade((70, 62, 58), rnd.choice((0.9, 1.0, 1.1)))
+        d.rectangle([x, 79, x + 5, 112], fill=c)
         d.line([(x, 79), (x, 112)], fill=(44, 40, 40))
+        hd_bg.grain(img, (x + 1, 79, x + 5, 111), c, 5, 633 + x, vertical=True, length=(5, 14))
     d.rectangle([40, 84, 62, 112], fill=(30, 28, 32), outline=(80, 70, 60))
     d.rectangle([208, 72, 212, 112], fill=(62, 52, 44))
     # 큰 창고 판자벽과 문
     for x in range(320, W + 6, 7):
-        d.rectangle([x, 4, x + 6, 112], fill=shade((74, 66, 60), rnd.choice((0.88, 1.0, 1.08))))
+        c = shade((74, 66, 60), rnd.choice((0.88, 1.0, 1.08)))
+        d.rectangle([x, 4, x + 6, 112], fill=c)
         d.line([(x, 4), (x, 112)], fill=(48, 44, 44))
+        hd_bg.grain(img, (x + 1, 4, x + 6, 111), c, 10, 634 + x, vertical=True, length=(6, 20))
     d.polygon([(310, 6), (W + 4, 6), (W + 4, -4), (322, -4)], fill=(40, 42, 50))
     d.rectangle([338, 46, 382, 112], fill=(52, 46, 44), outline=(90, 80, 70))
     d.line([(338, 46), (382, 112)], fill=(80, 70, 62), width=2)
@@ -1154,12 +1192,21 @@ def depot_alley(seed=65):
     for _ in range(160):
         x, y = rnd.randint(394, 480), rnd.randint(80, 110)
         d.line([(x, y), (x + rnd.randint(-3, 3), y + 3)], fill=rnd.choice(((160, 146, 96), (110, 98, 64), (176, 160, 108))))
+    with hd_bg.fine_draw(img) as fd:
+        if fd is not None:
+            r = random.Random(635)
+            for _ in range(500):
+                a = r.uniform(math.pi, 2 * math.pi)
+                u = r.random() ** 0.5
+                x, y = 437 + math.cos(a) * 46 * u, 103 + math.sin(a) * 28 * u
+                fd.line([(x, y), (x + r.uniform(-2.5, 2.5), y + r.uniform(1, 3))], fill=r.choice(((176, 160, 106), (120, 106, 70), (196, 180, 124))))
     for k, (bx, by) in enumerate(((292, 96), (304, 96), (298, 84), (316, 96))):
         d.rounded_rectangle([bx, by, bx + 11, by + 15], radius=3, fill=(70, 78, 92), outline=(40, 44, 54))
         d.line([(bx, by + 4), (bx + 11, by + 4)], fill=(110, 118, 130))
     # 돌바닥(달빛)
     gradient(d, 112, H, (62, 68, 86), (88, 94, 112), steps=7)
     y, row = 113, 0
+    cobbles = []
     while y < H:
         h = 4 + (y - 112) // 14
         x = -rnd.randint(0, 12)
@@ -1167,15 +1214,18 @@ def depot_alley(seed=65):
             w = rnd.randint(10, 22) + (y - 112) // 10
             c = shade((80, 86, 104), rnd.choice((0.86, 0.94, 1.0, 1.06)))
             d.rectangle([x + 1, y + 1, x + w - 1, y + h - 1], fill=c)
+            cobbles.append((x + 1, y + 1, x + w - 1, y + h - 1, c))
             x += w
         y += h
         row += 1
+    hd_bg.bevel(img, cobbles, light=1.18)
+    hd_bg.dots(img, (0, 113, W, H), ((70, 76, 92), (100, 106, 124)), 1200, 636)
     d.line([(0, 112), (W, 112)], fill=(36, 38, 50), width=2)
     # 헛간 기둥에 건 등불과, 바닥에 굴러 기름이 흐르는 등불
     lantern(img, d, 214, 88, glow=12)
     soft_glow(img, 226, 120, 30, (250, 160, 70), 40, squash=0.3)
     soft_glow(img, 380, 128, 26, (250, 150, 60), 60, squash=0.35)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     d.polygon([(370, 128), (392, 124), (400, 130), (378, 134)], fill=(120, 84, 46))
     d.rectangle([382, 120, 390, 127], fill=(255, 220, 140), outline=(60, 40, 30))
     d.line([(390, 121), (394, 117)], fill=(40, 30, 26))
@@ -1199,29 +1249,45 @@ def willow(img, d, x, base, rnd, h=96, spread=80):
     for _ in range(60):
         sx, sy = x + rnd.uniform(-spread / 2.4, spread / 2.4), top + rnd.uniform(-4, h * 0.2)
         d.ellipse([sx - 6, sy - 3, sx + 6, sy + 3], fill=rnd.choice(((140, 166, 86), (116, 142, 70))))
+    if hd_draw.current() > 1:
+        # 2배: 늘어진 가는 가지(반 칸)와 잎 점
+        r = random.Random(int(x * 17 + base))
+        with hd_draw.fine():
+            for _ in range(int(spread * 3)):
+                sx = x + r.uniform(-spread / 2, spread / 2)
+                sy = top + r.uniform(0, h * 0.3) + abs(sx - x) * 0.2
+                ln = r.uniform(h * 0.2, h * 0.75)
+                c = r.choice(((168, 192, 106), (132, 160, 80), (188, 206, 126), (110, 136, 70)))
+                d.line([(sx, sy), (sx + r.uniform(-1.5, 2), sy + ln)], fill=c)
+            for _ in range(int(spread * 4)):
+                sx, sy = x + r.uniform(-spread / 2.2, spread / 2.2), top + r.uniform(-4, h * 0.6)
+                d.point((sx, sy), fill=r.choice(((196, 214, 130), (120, 146, 74))))
 
 
 def willow_well(seed=68):
     """버드나무 우물(「노름꾼」): 늦은 오후, 낮게 드는 금빛. 왼쪽 큰 버드나무와 늘어진 가지, 그 밑 돌 우물(나무 틀·두레박),
     가운데 뒤로 세 발 받침에 건 솥과 작은 모닥불, 오른쪽으로 들길이 갈대밭 쪽으로 열린다. 서는 자리는 그루터기 풀밭."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 80
     gradient(d, 0, hz, (148, 176, 202), (248, 214, 160), steps=8)
     soft_glow(img, 430, 54, 44, (255, 226, 160), 70)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     d.ellipse([420, 44, 440, 64], fill=(255, 238, 190))
     far_trees(d, hz, (126, 132, 96), rnd, step=(3, 8), height=(2, 7))
     # 먼 갈대 띠(오른쪽)
     for x in range(330, W, 2):
         d.line([(x, hz + 2), (x + 1, hz - rnd.randint(4, 10))], fill=rnd.choice(((196, 176, 120), (170, 150, 100))))
+    hd_bg.grass(img, (330, hz - 2, W, hz + 2), ((214, 192, 132), (180, 160, 108)), 300, 641, h=(4, 9), lean=0.8)
+    hd_bg.leaves(img, (0, hz - 8, W, hz), ((146, 150, 112), (110, 116, 84)), 600, 642)
     wheat_band(img, d, hz + 2, 106, ((190, 170, 106), (214, 192, 126), (160, 140, 84)), rnd)
     # 풀밭 바닥
     gradient(d, 106, H, (150, 146, 92), (176, 168, 110), steps=7)
     speckle(img, (0, 107, W, H), (164, 156, 100), (-14, -8, 8, 12), 1700, rnd)
+    hd_bg.tufts(img, (0, 108, W, H), ((134, 150, 80), (160, 166, 96), (116, 128, 70)), 80, 643, h=(2, 6), avoid=(60, 120, 430, 200))
     worn_path(img, 330, 360, 106, 150, 330, (196, 176, 128), 200, rnd)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for _ in range(80):
         x, y = rnd.randint(0, W), rnd.randint(110, H)
         if 60 < x < 430 and 130 < y < 200:
@@ -1230,7 +1296,7 @@ def willow_well(seed=68):
             d.line([(x, y), (x + rnd.randint(-2, 2), y - rnd.randint(2, 6))], fill=rnd.choice(((120, 140, 70), (150, 160, 90), (176, 170, 100))))
     # 버드나무와 그늘
     overlay(img, lambda od: od.ellipse([-30, 100, 170, 128], fill=(60, 70, 40, 80)))
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     willow(img, d, 52, 112, rnd, h=108, spread=150)
     # 돌 우물
     wx, wb = 176, 112
@@ -1239,14 +1305,19 @@ def willow_well(seed=68):
     d.rectangle([wx - 22, wb - 25, wx + 22, wb], fill=stone)
     y = wb - 24
     row = 0
+    well = []
     while y < wb:
         x = wx - 22 - (row % 2) * 4
         while x < wx + 22:
             w = rnd.randint(6, 10)
-            d.rectangle([max(wx - 22, x + 1), y + 1, min(wx + 22, x + w - 1), y + 4], fill=shade(stone, rnd.choice((0.84, 0.92, 1.0, 1.06))))
+            c = shade(stone, rnd.choice((0.84, 0.92, 1.0, 1.06)))
+            d.rectangle([max(wx - 22, x + 1), y + 1, min(wx + 22, x + w - 1), y + 4], fill=c)
+            well.append((max(wx - 22, x + 1), y + 1, min(wx + 22, x + w - 1), y + 4, c))
             x += w
         y += 5
         row += 1
+    hd_bg.bevel(img, well)
+    hd_bg.dots(img, (wx - 22, wb - 24, wx + 22, wb), ((120, 140, 92), (150, 166, 110)), 60, 644)
     for px in (wx - 18, wx + 15):
         d.rectangle([px, wb - 58, px + 3, wb - 25], fill=(110, 84, 58))
     d.rectangle([wx - 20, wb - 60, wx + 20, wb - 57], fill=(120, 92, 62))
@@ -1255,7 +1326,7 @@ def willow_well(seed=68):
     # 솥과 모닥불
     fx, fb = 300, 110
     soft_glow(img, fx, fb - 4, 22, (250, 150, 60), 60)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for a, b in (((fx - 14, fb), (fx, fb - 30)), ((fx + 14, fb), (fx, fb - 30)), ((fx + 2, fb + 2), (fx, fb - 30))):
         d.line([a, b], fill=(86, 66, 46), width=2)
     d.line([(fx, fb - 30), (fx, fb - 20)], fill=(50, 46, 44))
@@ -1264,7 +1335,7 @@ def willow_well(seed=68):
     d.polygon([(fx - 6, fb), (fx - 3, fb - 7), (fx, fb - 3), (fx + 3, fb - 8), (fx + 6, fb)], fill=(250, 160, 60))
     d.point((fx, fb - 2), fill=(255, 236, 160))
     smoke_line(img, fx + 2, fb - 26, 8, rnd, color=(214, 210, 200), alpha=100)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for x in (fx - 8, fx + 8):
         pebble(d, x, fb + 1, 2.5, (130, 124, 114))
     wash(img, (255, 210, 140), 16)
@@ -1275,13 +1346,13 @@ def reed_dusk(seed=69):
     """갈대밭 해 질 녘(「표적」): 위는 보랏빛, 아래로 주황, 지평선 가까이 해가 반쯤 걸렸다. 하렌 강이 노을을 비추고(해의 빛기둥),
     건너편 둑은 검은 나무 띠. 양옆과 뒤로 키 큰 갈대(이삭 끝만 주황으로 빛난다), 가운데는 밟혀 눕은 강가 풀밭."""
     rnd = random.Random(seed)
-    img = Image.new('RGB', (W, H))
-    d = ImageDraw.Draw(img)
+    img = Image.new('RGB', hd_draw.size(W, H))
+    d = hd_draw.draw(img)
     hz = 82
     gradient(d, 0, 40, (64, 52, 92), (150, 88, 108), steps=5)
     gradient(d, 40, hz, (186, 100, 90), (248, 170, 92), steps=6)
     soft_glow(img, 352, hz - 2, 50, (255, 200, 120), 90)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     d.pieslice([338, hz - 16, 366, hz + 12], 180, 360, fill=(255, 222, 150))
     for y0, x0, w in ((22, 60, 120), (30, 220, 90), (52, 380, 80), (16, 300, 70)):
         d.line([(x0, y0), (x0 + w, y0)], fill=(196, 110, 110))
@@ -1293,14 +1364,23 @@ def reed_dusk(seed=69):
         w = 6 + (y - hz) * 0.8
         d.line([(352 - w, y), (352 + w, y)], fill=(255, 214, 140) if y % 4 else (250, 180, 100))
     ripples(d, hz + 2, 103, ((120, 70, 76), (250, 190, 120)), 60, rnd, length=(3, 12))
+    hd_bg.glints(img, (150, hz + 2, W, 103), ((255, 214, 150), (130, 76, 80), (240, 170, 110)), 260, 651, length=(1.5, 6))
+    hd_bg.wisps(img, (-20, 8, W, 60), ((200, 120, 118), (140, 84, 104), (230, 150, 110)), 40, 652, length=(14, 40))
     # 강가 풀밭(밟혀 눕은 갈대)
     gradient(d, 104, H, (92, 70, 58), (124, 96, 70), steps=7)
     speckle(img, (0, 105, W, H), (108, 84, 64), (-12, -6, 6, 10), 1600, rnd)
-    d = ImageDraw.Draw(img)
+    d = hd_draw.draw(img)
     for _ in range(90):
         x, y = rnd.randint(0, W), rnd.randint(108, H)
         ln = 3 + (y - 104) / 20
         d.line([(x, y), (x + ln, y - ln * 0.3)], fill=rnd.choice(((150, 116, 76), (176, 136, 86), (110, 84, 60))))
+    with hd_bg.fine_draw(img) as fd:
+        if fd is not None:
+            r = random.Random(653)
+            for _ in range(700):
+                x, y = r.uniform(0, W), r.uniform(106, H)
+                ln = 2 + (y - 104) / 26
+                fd.line([(x, y), (x + ln, y - ln * 0.3 + r.uniform(-0.5, 0.5))], fill=r.choice(((160, 124, 82), (186, 146, 92), (120, 92, 64))))
     # 갈대: 뒤(낮게)·양옆(높게). 이삭 끝은 노을빛.
     dark = ((70, 52, 46), (84, 62, 50), (58, 44, 42))
     for x in range(150, 330, 7):
@@ -1329,8 +1409,9 @@ BACKGROUNDS = [
 
 
 def build_backgrounds():
-    for draw, path in BACKGROUNDS:
-        save(draw(), IMG / path)
+    with hd_draw.scale(2):
+        for draw, path in BACKGROUNDS:
+            save(draw(), IMG / path)
 
 
 def preview_backgrounds(out):
