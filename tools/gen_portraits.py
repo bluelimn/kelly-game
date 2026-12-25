@@ -1327,15 +1327,25 @@ YUAN = dict(skin=(232, 202, 172), hair=(30, 28, 36), hair_hi=(70, 68, 82), eye=(
 def yuan(expr):
     p = YUAN
     cv = Canvas()
-    # 등의 두루마리 다발: 노끈으로 묶은 두루마리 셋이 오른 어깨 너머로 비스듬히 솟는다(끝마다 말린 자국)
-    for k, (x, y0) in enumerate(((33, 29), (36, 27), (39, 29))):
-        for y in range(y0, 40):
-            dx = (y0 + 12 - y) // 6
-            cv.span(y, x + dx, x + dx + 2, p['paper'] if (x + y) % 4 else shade(p['paper'], 0.86))
-        cv.span(y0, x + 2, x + 4, shade(p['paper'], 0.72))
-        cv.dot(x + 3, y0, p['ink'])
-    for x in range(33, 43):
-        cv.dot(x, 34, p['ink'])
+    # 등의 두루마리 다발: 굵은 두루마리 셋을 거의 곧게(높이가 다르고 사이가 뜬다) 세워 먹색 노끈으로 묶었다 — 끝은 몸통과 같은 폭의
+    # 말린 단면. 비스듬히 펼친 짧은 두루마리는 붕대 감은 주먹처럼 보였다(사용자).
+    paper, paper_dk, paper_hi = p['paper'], shade(p['paper'], 0.8), shade(p['paper'], 1.1)
+    for x, top in ((32, 23), (37, 27), (42, 25)):
+        for y in range(top + 1, 40):
+            lean = (40 - y) // 9
+            cv.dot(x + lean, y, paper_hi)
+            cv.span(y, x + 1 + lean, x + 2 + lean, paper)
+            cv.dot(x + 3 + lean, y, paper_dk)
+        lean = (40 - top) // 9
+        cv.span(top, x + lean, x + 3 + lean, paper_hi)
+        cv.span(top + 1, x + lean, x + 3 + lean, paper)
+        cv.dot(x + 1 + lean, top, paper_dk), cv.dot(x + 2 + lean, top, paper_dk)
+        if cv.s > 1:
+            # 2배: 단면의 소용돌이(먹빛 가운데)
+            cv.grid((x + lean) * 2, top * 2, ['.hhhh...', 'hhddhh..', 'hdhkdh..', 'hhddhh..'],
+                    {'h': paper_hi, 'd': paper_dk, 'k': p['ink']})
+    for y in (31, 35):
+        cv.span(y, 32, 46, p['ink'])
     torso(cv, p['robe'])
     for y in range(40, 48):
         cv.sym(y, 7, 9, p['robe_dk'])
@@ -1346,6 +1356,10 @@ def yuan(expr):
     for y in range(36, 48):
         x = int(19 + (y - 36) * 0.6)
         cv.span(y, x, x + 1, p['ink'])
+    # 두루마리를 멘 멜빵: 오른 어깨에서 비스듬히 내려온다(가죽)
+    for k in range(5):
+        cv.dot(33 - k, 37 + k, (110, 80, 52))
+        cv.dot(34 - k, 37 + k, (140, 104, 70))
     # 품의 주홍 부적(먹 글씨 두 점)
     for y in range(40, 47):
         cv.span(y, 30, 31, p['red'])
