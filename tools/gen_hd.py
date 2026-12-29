@@ -4237,15 +4237,8 @@ def arbein_gate():
 
 
 # (그림 함수, 파일, 팔레트, 숨 쉴 때 내려가는 윗몸의 끝 줄)
+# 일행 일곱(켈리 · 바르트 · 니카 · 오벨 · 린 · 고슈 · 유안)은 gen_sd.py 가 정면 · 큰 얼굴로 다시 그린다(설계서 24.7) — 위의 그림 함수는 앞 그림.
 SPRITES = [
-    (kelly, 'party/kelly_battle.png', 52),
-    (kelly_free, 'party/kelly_free_battle.png', 52),
-    (bart, 'party/bart_battle.png', 46),
-    (nika, 'party/nika_battle.png', 53),
-    (obel, 'party/obel_battle.png', 54),
-    (rin, 'party/rin_battle.png', 53),
-    (gosh, 'party/gosh_battle.png', 45),
-    (yuan, 'party/yuan_battle.png', 52),
     (gosh_wolf, 'party/gosh_wolf_battle.png', 46),
     (gavril, 'party/gavril_battle.png', 47),
     (horn, 'party/horn_battle.png', 45),
