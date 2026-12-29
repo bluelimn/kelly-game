@@ -193,6 +193,17 @@ describe('돈과 상점', () => {
     expect(save.journey.items.scrap).toBe(scrap + 1);
   });
 
+  it('채집: 조가비(린의 예물 재료)는 린을 만난 뒤에만 줍는다', () => {
+    const save = newSave();
+    save.journey.node = 'swamp';
+    expect(gather(save, fixed(0))).toMatchObject({ ok: true, note: expect.not.stringContaining('조가비') });
+    expect(save.journey.items.shell ?? 0).toBe(0);
+    save.journey.joined.push('rin');
+    save.journey.gathered = {};
+    expect(gather(save, fixed(0))).toMatchObject({ ok: true, note: expect.stringContaining('조가비 1') });
+    expect(save.journey.items.shell).toBe(1);
+  });
+
   it('조합대: 시약 정제는 시약 3개가 다 들어갈 자리가 있을 때만 — 고철만 사라지는 일이 없다', () => {
     const save = newVeteranSave();
     save.journey.items.scrap = 4;
@@ -246,14 +257,14 @@ describe('돈과 상점', () => {
     expect(none).toEqual([]);
   });
 
-  it('가방의 제조: 길에서는 한 칸 걸을 때마다 동료마다 한 번(바르트 · 켈리 · 유안). 마을 조합대에서는 몇 번이든, 방수 먹임은 조합대에서만', () => {
+  it('가방의 제조: 길에서는 한 칸 걸을 때마다 동료마다 한 번(바르트 · 켈리 · 유안 · 린). 마을 조합대에서는 몇 번이든, 방수 먹임은 조합대에서만', () => {
     const save = newVeteranSave();
     save.journey.node = 'wheat';
     save.journey.items.scrap = 4;
     save.journey.items.hide = 1;
     save.journey.items.herb = 3;
     save.members.bart.resources.reagent = 0;
-    expect(bagRecipes(save)).toEqual(['r_reagent', 'r_potion', 'r_band', 'r_grip']);
+    expect(bagRecipes(save)).toEqual(['r_reagent', 'r_potion', 'r_band', 'r_grip', 'r_offering']);
     expect(craft(save, 'r_reagent', { bag: true }).ok).toBe(true);
     expect([resourceOf(save, 'bart', 'reagent'), save.journey.items.scrap]).toEqual([3, 3]);
     // 바르트는 이번 걸음에 이미 만들었다 — 회복약은 한 칸 걸은 뒤에
@@ -290,6 +301,15 @@ describe('돈과 상점', () => {
     expect(bagRecipes(save)).toContain('r_paper');
     expect(craft(save, 'r_paper', { bag: true }).ok).toBe(true);
     expect([resourceOf(save, 'yuan', 'paper'), save.journey.items.contract]).toEqual([5, 0]);
+    // 린: 조가비 하나로 예물 셋 — 셋이 다 들어갈 자리가 있을 때만, 한 걸음에 한 번
+    save.journey.items.shell = 2;
+    save.members.rin.resources.offering = 10;
+    expect(craft(save, 'r_offering', { bag: true })).toMatchObject({ ok: false, reason: expect.stringContaining('10/12') });
+    save.members.rin.resources.offering = 9;
+    expect(craft(save, 'r_offering', { bag: true }).ok).toBe(true);
+    expect([resourceOf(save, 'rin', 'offering'), save.journey.items.shell]).toEqual([12, 1]);
+    save.members.rin.resources.offering = 0;
+    expect(craft(save, 'r_offering', { bag: true })).toMatchObject({ ok: false, reason: expect.stringContaining('이번 걸음') });
     // 바르트를 만나기 전: 켈리 혼자서도 지팡이는 손질한다
     const alone = newSave();
     expect(bagRecipes(alone)).toEqual(['r_band', 'r_grip']);
@@ -487,6 +507,7 @@ describe('지도와 의뢰', () => {
     expect(questsOfTown('tarsil', save)).not.toContain('q_paper');
     expect(acceptQuest(save, 'q_paper').ok).toBe(false);
     expect(itemVisible(save, 'offering')).toBe(false);
+    expect(itemVisible(save, 'shell')).toBe(false);
     expect(itemVisible(save, 'contract')).toBe(false);
     expect(itemVisible(save, 'reagent')).toBe(true);
     expect(recipesShown(save)).not.toContain('r_waterproof');
@@ -535,6 +556,14 @@ describe('지도와 의뢰', () => {
     const report = applyBattle(save, summary(save, { outcome: 'lose' }), { mode: 'journey' });
     expect(save.journey.food).toBe(3);
     expect(report.notes.join(' ')).toContain('먹을 것');
+  });
+
+  it('전멸하고 깨어나면 린의 예물도 적어도 3은 있다', () => {
+    const save = newVeteranSave();
+    save.members.rin.resources.offering = 1;
+    const report = applyBattle(save, summary(save, { outcome: 'lose' }), { mode: 'journey' });
+    expect(resourceOf(save, 'rin', 'offering')).toBe(3);
+    expect(report.notes.join(' ')).toContain('예물 +2');
   });
 
   it('식량이 0이면 굶주린다 — 최대 HP -20%', () => {

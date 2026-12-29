@@ -572,7 +572,7 @@ export function craftedThisStep(save: SaveData, id: string): boolean {
 }
 
 /**
- * 제조. 가방(bag — 길 어디서나)에서는 한 칸 걸을 때마다 동료마다 한 번(바르트 · 켈리 · 유안), 마을 조합대에서는 몇 번이든 만든다.
+ * 제조. 가방(bag — 길 어디서나)에서는 한 칸 걸을 때마다 동료마다 한 번(바르트 · 켈리 · 유안 · 린), 마을 조합대에서는 몇 번이든 만든다.
  * 방수 먹임처럼 조합대에서만 만드는 것(station)은 가방에서 못 만든다.
  */
 export function craft(save: SaveData, recipeId: string, opts: { bag?: boolean } = {}): Result {
@@ -597,6 +597,7 @@ export function craft(save: SaveData, recipeId: string, opts: { bag?: boolean } 
 /**
  * 채집: 노드마다 하루에 한 번. 숲의 호의 2단계부터 하나 더.
  * 먹을 것은 식량이 ECONOMY.gatherFoodMax(5) 이하일 때만 줍는다(넉넉할 때 쌓아 두지 못하게). 고철·약초 같은 재료는 언제든.
+ * 만나지 않은 동료의 재료(조가비 — 린)는 줍지 않는다.
  */
 export function gather(save: SaveData, rng: Rng): Result {
   const j = save.journey;
@@ -604,7 +605,9 @@ export function gather(save: SaveData, rng: Rng): Result {
   if (!node.gather) return fail('여기에는 캘 것이 없다');
   if (j.gathered[j.node] === j.day) return fail('오늘은 이미 캤다 — 하루를 쉬어야 다시 자란다');
   const plenty = j.food > ECONOMY.gatherFoodMax;
-  const kinds = Object.keys(node.gather).filter((id) => !(plenty && id === 'food'));
+  const known = Object.keys(node.gather).filter((id) => itemVisible(save, id));
+  if (!known.length) return fail('여기에는 캘 것이 없다');
+  const kinds = known.filter((id) => !(plenty && id === 'food'));
   if (!kinds.length) return fail(`식량이 넉넉하다(${j.food}) — 먹을 것은 식량이 ${ECONOMY.gatherFoodMax} 이하일 때만 줍는다`);
   j.gathered[j.node] = j.day;
   const bonus = favorStage(j.favor) >= 2 ? 1 : 0;
@@ -1121,10 +1124,10 @@ export function questsOfTown(townId: string, save?: SaveData): string[] {
     .map(([id]) => id);
 }
 
-/** 상점에 보이는 물건: 만나지 않은 동료의 보급품(예물·빈 계약지 등)은 보이지 않는다. */
+/** 상점에 보이는 물건: 만나지 않은 동료의 보급품(예물·빈 계약지 등)과 재료(조가비)는 보이지 않는다. */
 export function itemVisible(save: SaveData, itemId: string): boolean {
   const def = GAME_DATA.items[itemId];
-  const owner = def?.supply?.member ?? def?.battle?.user;
+  const owner = def?.supply?.member ?? def?.battle?.user ?? def?.joined;
   return !owner || isJoined(save, owner);
 }
 
@@ -1759,7 +1762,7 @@ export const DROPS: Record<string, { scrap: number; contract: number }> = {
 };
 
 /** 전멸하고 깨어나면 술법 자원이 적어도 이만큼은 있다(구해 준 사람이 손봐 준다 — 바닥난 채 다시 지는 악순환을 막는다) */
-export const RESCUE = { staff: 30, reagent: 3, paper: 3 } as const;
+export const RESCUE = { staff: 30, reagent: 3, paper: 3, offering: 3 } as const;
 
 /** 전멸 뒤: 모자란 자원을 RESCUE 까지 채우고 채운 것을 글로 돌려준다(없으면 빈 글) */
 function rescueKit(save: SaveData): string {
@@ -1774,6 +1777,7 @@ function rescueKit(save: SaveData): string {
   floor('kelly', 'staff', '지팡이');
   floor('bart', 'reagent', '시약');
   floor('yuan', 'paper', '부적 종이');
+  floor('rin', 'offering', '예물');
   return got.join(', ');
 }
 

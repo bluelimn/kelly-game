@@ -248,7 +248,7 @@ function nearestForage(save: SaveData): string | undefined {
 }
 /**
  * 제조(가방 — 한 칸 걸을 때마다 동료마다 한 번): 바르트는 시약(모자라면) 아니면 회복약, 켈리는 쇠 테(고철 — 시약 몫을 남기고) 아니면 가죽 감기,
- * 유안은 빈 계약지로 부적 종이.
+ * 유안은 빈 계약지로 부적 종이, 린은 조가비로 예물.
  */
 function craftUp(save: SaveData): void {
   const it = save.journey.items;
@@ -264,6 +264,7 @@ function craftUp(save: SaveData): void {
     else if ((it.potion ?? 0) < 3 && (it.herb ?? 0) >= 2) craft(save, 'r_potion', { bag: true });
   }
   if (joined.includes('yuan') && resourceOf(save, 'yuan', 'paper') <= 7 && (it.contract ?? 0) >= 1) craft(save, 'r_paper', { bag: true });
+  if (joined.includes('rin') && resourceOf(save, 'rin', 'offering') <= 9 && (it.shell ?? 0) >= 1) craft(save, 'r_offering', { bag: true });
 }
 
 /** 지팡이 손질에 쓸 가죽은 이만큼 남기고 판다 */
@@ -276,10 +277,10 @@ function maintain(save: SaveData, rng: Rng): void {
   craftUp(save);
   if (here.type === 'town' && here.town) {
     const t = here.town;
-    // 팔 것(가죽·엄니·사람 적이 남긴 물건)은 시장에 판다 — 전투로는 돈을 주지 않는다. 고철·약초와 가죽 몇 장은 제조에 남긴다.
+    // 팔 것(가죽·엄니·사람 적이 남긴 물건)은 시장에 판다 — 전투로는 돈을 주지 않는다. 고철·약초·조가비와 가죽 몇 장은 제조에 남긴다.
     for (const [id, n] of Object.entries(j.items)) {
       const keep = id === 'hide' ? KEEP_HIDE : 0;
-      if (n > keep && GAME_DATA.items[id]?.kind === 'material' && !['herb', 'scrap'].includes(id)) for (let k = keep; k < n; k++) sell(save, id, t);
+      if (n > keep && GAME_DATA.items[id]?.kind === 'material' && !['herb', 'scrap', 'shell'].includes(id)) for (let k = keep; k < n; k++) sell(save, id, t);
     }
     // 보리 마을(할름): 탈곡은 하루 한 번(살살 둘 · 방아 하나로 친다), 보리가 모자라면 하루 밭일.
     if (barleyTown(t)) {

@@ -357,6 +357,8 @@ export interface ItemDef {
   notFor?: string[];
   /** 잘 맞는 동료: 그 동료가 끼면 stats 에 더해 붙는 능력치(★) */
   fits?: Record<string, Partial<Record<'hp' | Stat, number>>>;
+  /** 이 동료를 만나야 보이고 줍는다(조가비 — 린의 예물 재료) */
+  joined?: string;
 }
 
 export interface EnemyAction {
