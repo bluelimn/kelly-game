@@ -12,7 +12,8 @@ import { affinityBadge } from '../../ui/affinity';
 import { addButton } from '../../ui/button';
 import { addPanel } from '../../ui/panel';
 import { addText, type TextSize } from '../../ui/text';
-import { halPun, josa } from '../../ui/josa';
+import { josa } from '../../ui/josa';
+import { riskLabel, roughOdds } from '../../ui/odds';
 import { currentZoom, fitCamera } from '../../viewport';
 import { bgAmbience, MOODS } from '../../visual/ambience';
 import { addCloudShadows, addForeground, addLights, addParticles, addVignette, applyBackdrop, burst, fpsGuard, makeBurst, moodTint } from '../../visual/fx';
@@ -80,9 +81,7 @@ const RESOURCE_NAMES: Record<string, string> = {
 const FIELD_NAMES: Record<string, string> = { ttuksae: '뚝새', gate: '외길의 문' };
 
 /** 유안의 오자 확률: 니카가 있으면 할·푼으로, 없으면 말로 */
-function misfireOdds(p: number, exact: boolean): string {
-  return exact ? halPun(p) : p >= 0.3 ? '잦음' : p >= 0.15 ? '가끔' : '드묾';
-}
+const misfireOdds = riskLabel;
 
 /** 물러가게 한 것(레크의 「계약서.」 · 린이 인사해 둔 돌담 · 헤델) */
 const WITHDRAW_TEXT: Record<string, string> = {
@@ -129,11 +128,6 @@ function lumpNote(total: number): string {
 
 function tenths(p: number): string {
   return `${Math.round(p * 10)}할`;
-}
-
-/** 니카가 없으면 확률을 말로만 짐작한다. */
-function roughOdds(p: number): string {
-  return p >= 0.6 ? '높음' : p >= 0.3 ? '반반' : '낮음';
 }
 
 /** 전투 이벤트마다 울릴 효과음(상태 걸림은 장면에서 좋고 나쁨을 보고 고른다). */
@@ -1709,8 +1703,8 @@ export class BattleScene extends Phaser.Scene {
     if (c?.hpPct) parts.push(`HP ${Math.round(c.hpPct * 100)}%`);
     if (sk.summon) parts.push('요괴');
     if (sk.humansOnly) parts.push('사람만');
-    // 지금 되돌아올 확률(판돈·이 전투에서 운이 기운 몫까지)
-    if (sk.effect.backfire) parts.push(`되돌아옴 ${halPun(this.battle.backfireChance(actor, sk))}`);
+    // 지금 되돌아올 확률(판돈·이 전투에서 운이 기운 몫까지) — 되돌아옴은 니카의 술법뿐이라 쓸 때는 늘 니카가 출전해 있다
+    if (sk.effect.backfire) parts.push(`되돌아옴 ${riskLabel(this.battle.backfireChance(actor, sk), this.battle.oddsVisible)}`);
     if (sk.bill || sk.bills) parts.push('청구');
     return parts.join(' · ');
   }

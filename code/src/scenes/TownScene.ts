@@ -68,7 +68,8 @@ import { arriveEffects, interludeKey } from '../game/chapter';
 import { playBgm, playSfx } from '../audio';
 import { addButton } from '../ui/button';
 import { playLines } from '../ui/dialogue';
-import { halPun, josa } from '../ui/josa';
+import { josa } from '../ui/josa';
+import { oddsLabel, riskLabel } from '../ui/odds';
 import { bannedText, fitText, statText } from '../ui/gear';
 import { drawJourneyBar, drawJourneyNav } from '../ui/journey';
 import { playFlail } from '../ui/flail';
@@ -785,7 +786,7 @@ export class TownScene extends Phaser.Scene {
       case 'contract':
         return `${who} · 계약 ${this.price(folkPrice(this.save, this.townId, f))}`;
       case 'odds':
-        return `${who} · ${halPun(f.odds)}`;
+        return `${who} · ${oddsLabel(f.odds, inFront(this.save, 'nika'))}`;
       case 'strength':
         return `${who} · 힘 Lv${f.strength}`;
       case 'greet':
@@ -814,7 +815,7 @@ export class TownScene extends Phaser.Scene {
     can.forEach((id, i) => {
       const s = STALL.stalls[id];
       const on = this.stallPick.includes(id);
-      const mishap = s.mishap ? ` · 사고 ${Math.round(s.mishap.chance * 10)}할` : '';
+      const mishap = s.mishap ? ` · 사고 ${riskLabel(s.mishap.chance, inFront(this.save, 'nika'))}` : '';
       this.row(
         i,
         `${on ? '[✓]' : '[ ]'} ${GAME_DATA.characters[id].name} — ${s.name}${mishap}`,

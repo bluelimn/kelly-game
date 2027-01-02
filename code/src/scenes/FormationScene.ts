@@ -64,7 +64,7 @@ export class FormationScene extends Phaser.Scene {
       addText(this, 12, 24, '다음 전투에 나갈 4명을 고른다. 기습을 받으면 이 편성 그대로 싸운다.', { size: 'small', color: COLORS.silver });
       // 출전하면 여정에 쓸모가 있는 동료(만난 동료만 적는다)
       const perks: Array<[string, string]> = [
-        ['gosh', '고슈 — 길의 냄새를 맡는다'],
+        ['gosh', '고슈 — 길의 냄새를 맡는다(비 오는 날은 못 맡는다)'],
         ['rin', '린 — 상점에서 깎는다'],
         ['obel', '오벨 — 의뢰 보수 +20%'],
         ['nika', '니카 — 확률을 읽는다'],

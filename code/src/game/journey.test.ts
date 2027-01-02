@@ -75,6 +75,8 @@ import {
   TOLL,
   WANTED,
   chooseSacks,
+  goshScents,
+  sacksKeptText,
   sacksPending,
   wantedRate,
   wantedShare,
@@ -85,6 +87,7 @@ import { enemyExp, SIXTH } from '../battle/engine';
 import { applyEffect, arriveEffects, chapterCardKey, chapterName, doneKey, lockReason, nextGoal, nodeOpen, winEffects } from './chapter';
 import { endChapter, WORLD } from './world';
 import manifest from '../../../img/manifest.json';
+import { halPun } from '../ui/josa';
 
 const fixed = (v: number) => () => v;
 
@@ -376,6 +379,22 @@ describe('지도와 의뢰', () => {
     save.journey.node = 'roen';
     expect(moveTo(save, 'harel_road', fixed(0.99)).arrival).toEqual({ kind: 'story', encounter: 'c6_escort' });
     expect(neighbors(save)).toEqual(['roen']);
+  });
+
+  it('고슈가 출전해 있으면 습격을 미리 맡지만, 비 오는 날은 멀리 있는 것을 못 맡아 기습이다(원작 「비가 냄새를 먹었어」)', () => {
+    const save = newVeteranSave();
+    save.formation = ['gosh', 'kelly', 'bart', 'nika'];
+    const walk = () => {
+      save.journey.node = 'scrap_basin';
+      save.journey.forecast = { ruin_path: 'm1_dogs' };
+      return moveTo(save, 'ruin_path', fixed(0.99)).arrival;
+    };
+    save.journey.weather = 'clear';
+    expect(walk()).toEqual({ kind: 'wild', encounter: 'm1_dogs', ambush: false });
+    save.journey.weather = 'rain';
+    expect(goshScents(save)).toBe(false);
+    expect(walk()).toEqual({ kind: 'wild', encounter: 'm1_dogs', ambush: true });
+    expect(prePacify(save, 'm1_dogs', false, fixed(0)).ok).toBe(false);
   });
 
   it('하루에 4칸, 다 걸으면 강행군 1칸(전원 피로 +1), 그다음은 쉬어야 걷는다. 야영하면 걸음이 다시 찬다', () => {
@@ -1360,6 +1379,18 @@ describe('업그레이드 — 도감 · 광장', () => {
       }
       for (const f of t.folk!) expect(f.odds > 0 && f.odds < 1 && f.strength > 0 && f.price > 0, `${id} ${f.id}`).toBe(true);
     }
+  });
+
+  it('확률 숫자는 니카가 출전해 있을 때만 — 광장의 확률 보기 · 곡식 자루', () => {
+    const save = newVeteranSave();
+    const elder = WORLD.towns.tarsil.folk!.find((f) => f.id === 'dock_elder')!;
+    save.formation = ['kelly', 'bart', 'obel', 'rin'];
+    expect(approachFolk(save, 'tarsil', 'dock_elder', 'odds', fixed(0.99)).note).not.toMatch(/\d(할|푼)/);
+    expect(sacksKeptText(save)).not.toMatch(/\d할/);
+    save.journey.day += 1;
+    save.formation = ['nika', 'kelly', 'bart', 'obel'];
+    expect(approachFolk(save, 'tarsil', 'dock_elder', 'odds', fixed(0.99)).note).toContain(halPun(elder.odds));
+    expect(sacksKeptText(save)).toBe(`+${Math.round(SACKS.keptRate * 10)}할`);
   });
 });
 

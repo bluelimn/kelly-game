@@ -1079,10 +1079,13 @@ export function approachFolk(save: SaveData, townId: string, folkId: string, way
       payIn(save, townId, price, `광장 계약 — ${folk.name}`);
       return give(`오벨의 계약(${formatPrice(townId, price)})`);
     }
-    case 'odds':
-      if (rng() < folk.odds) return give(`니카가 ${halPun(folk.odds)}을 맞혔다`);
+    case 'odds': {
+      // 확률 숫자는 니카가 출전해 있을 때만(광장에 함께 온 니카는 셈을 말하지 않고 해 본다)
+      const odds = inFront(save, 'nika') ? halPun(folk.odds) : '';
+      if (rng() < folk.odds) return give(odds ? `니카가 ${josa(odds, '을')} 맞혔다` : '니카의 셈이 맞았다');
       j.folk.refused[key] = j.day;
-      return { ok: true, note: `니카의 ${halPun(folk.odds)} — 빗나갔다. ${josa(folk.name, '은')} 오늘은 더 상대해 주지 않는다` };
+      return { ok: true, note: `${odds ? `니카의 ${odds}` : '니카의 셈'} — 빗나갔다. ${josa(folk.name, '은')} 오늘은 더 상대해 주지 않는다` };
+    }
     case 'strength': {
       const lv = save.members.kelly.level;
       if (lv >= folk.strength) return give(`켈리가 힘 겨루기에서 이겼다(Lv${lv} — ${folk.strength} 넘게)`);
@@ -1271,8 +1274,17 @@ export function neighbors(save: SaveData): string[] {
   return here.links.filter((id) => nodeOpen(save, id));
 }
 
+/**
+ * 고슈의 코: 출전해 있으면 이웃 길에 무엇이 기다리는지 미리 맡는다(습격이 기습이 아니다 — 회유 · 피하기).
+ * 비 오는 날은 멀리 있는 것을 맡지 못한다(원작 ch81 「비가 냄새를 먹었어」) — 출전해 있어도 기습을 받는다.
+ */
 export function goshScents(save: SaveData): boolean {
-  return inFront(save, 'gosh');
+  return inFront(save, 'gosh') && save.journey.weather !== 'rain';
+}
+
+/** 고슈가 출전해 있는데 비 때문에 냄새를 못 맡는 날 */
+export function rainMasksScent(save: SaveData): boolean {
+  return inFront(save, 'gosh') && save.journey.weather === 'rain';
 }
 
 /**
@@ -1410,8 +1422,13 @@ export function chooseSacks(save: SaveData, give: boolean): Result {
   earn(save, SACKS.money, '징발 곡식을 팔았다');
   return {
     ok: true,
-    note: `식량 +${SACKS.food} · ${formatMoney(SACKS.money)} — 「쏘지 마라! 군량이다! 장부에서 빠진다!」 경비대가 쫓는다: 19장 길의 수배 습격 +${Math.round(SACKS.keptRate * 10)}할`,
+    note: `식량 +${SACKS.food} · ${formatMoney(SACKS.money)} — 「쏘지 마라! 군량이다! 장부에서 빠진다!」 경비대가 쫓는다: 19장 길의 수배 습격 ${sacksKeptText(save)}`,
   };
+}
+
+/** 싣고 간 곡식 자루의 값 — 수배 습격이 느는 만큼(확률 숫자는 니카가 출전해 있을 때만) */
+export function sacksKeptText(save: SaveData): string {
+  return inFront(save, 'nika') ? `+${Math.round(SACKS.keptRate * 10)}할` : '늘어난다';
 }
 
 /** 아르베인 관문 통행세: 닭을 모두 낸다. 닭이 없으면 식량, 그것도 없으면 돈, 그것도 없으면 그냥 간다. 알릴 글을 돌려준다. */

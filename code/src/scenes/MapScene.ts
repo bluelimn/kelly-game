@@ -38,6 +38,8 @@ import {
   stepsLeft,
   storyTravel,
   chooseSacks,
+  rainMasksScent,
+  sacksKeptText,
   sacksPending,
   SACKS,
   talk,
@@ -301,7 +303,7 @@ export class MapScene extends Phaser.Scene {
       message:
         '짐칸에 자플랜 징발 곡식 자루가 실려 왔다 — 둑 아래 사람들이 「자진 납부」로 제 손으로 저울에 올린 자루다. 귀퉁이를 기운 것, 매듭이 다른 것.\n\n' +
         `돌려준다: 바닷가 마을이 일행을 숨겨 준다 — 상점 ${Math.round(SACKS.discount * 10)}할 싸고 식량 값이 제값, 19장 길의 수배 습격 절반.\n` +
-        `싣고 간다: 식량 +${SACKS.food} · ${SACKS.money}돈. 경비대가 쫓는다 — 19장 길의 수배 습격 +${Math.round(SACKS.keptRate * 10)}할.`,
+        `싣고 간다: 식량 +${SACKS.food} · ${SACKS.money}돈. 경비대가 쫓는다 — 19장 길의 수배 습격 ${sacksKeptText(this.save)}.`,
       ok: '돌려준다',
       cancel: '싣고 간다',
     });
@@ -749,8 +751,10 @@ export class MapScene extends Phaser.Scene {
         L.add(zone);
       }
     }
-    if (!scent && isJoined(this.save, 'gosh')) {
-      this.hud.add(addLabel(this, VIEW.x + 4, VIEW.y + VIEW.h - 10, '고슈가 출전하면 길의 습격 냄새가 보인다', { size: 'tiny', color: '#5a4126' }));
+    if (rainMasksScent(this.save)) {
+      this.hud.add(addLabel(this, VIEW.x + 4, VIEW.y + VIEW.h - 10, '비가 냄새를 먹었다 — 오늘은 고슈도 길의 습격을 미리 맡지 못한다', { size: 'tiny', color: '#5a4126' }));
+    } else if (!scent && isJoined(this.save, 'gosh')) {
+      this.hud.add(addLabel(this, VIEW.x + 4, VIEW.y + VIEW.h - 10, '고슈가 출전하면 길의 습격 냄새가 보인다(비 오는 날은 못 맡는다)', { size: 'tiny', color: '#5a4126' }));
     }
     if (this.mapW > VIEW.w || this.mapH > VIEW.h) {
       this.hud.add(addLabel(this, VIEW.x + VIEW.w - 4, VIEW.y + VIEW.h - 10, '끌어서 지도를 본다', { size: 'tiny', color: '#5a4126', originX: 1 }));
@@ -814,10 +818,13 @@ export class MapScene extends Phaser.Scene {
       const tiredNote = tired ? (stepsLeft(this.save).forced ? ' · 오늘 걸음을 다 썼다(강행군 1칸 가능)' : ' · 지쳤다 — 쉬어야 걷는다') : '';
       const area = here.type !== 'town' && here.level ? ` · 지역 Lv${here.level}` : '';
       const fog = here.fog ? ' · 산안개 — 길잡이(유안 · 출전한 고슈) 없이 들어오면 길을 잃기도 한다' : '';
-      const chase = here.pursuit && pursuitActive(this.save) ? ` · 추적대 순찰(습격 +${Math.round(pursuitBonus(this.save) * 100)}%)` : '';
+      // 습격이 느는 만큼: 확률 숫자는 니카가 출전해 있을 때만
+      const nika = inFront(this.save, 'nika');
+      const more = (n: string) => (nika ? `습격 +${n}` : '습격이 잦다');
+      const chase = here.pursuit && pursuitActive(this.save) ? ` · 추적대 순찰(${more(`${Math.round(pursuitBonus(this.save) * 100)}%`)})` : '';
       const wrath = wrathStage(j.favor);
-      const angry = wrath && here.type !== 'town' ? ` · 숲의 분노 ${wrath}단계(습격 +${wrath}할)` : '';
-      const hunted = here.bounty && bountyActive(this.save) ? ` · 현상금 사냥꾼(습격 +${Math.round(BOUNTY.rate * 10)}할)` : '';
+      const angry = wrath && here.type !== 'town' ? ` · 숲의 분노 ${wrath}단계(${more(`${wrath}할`)})` : '';
+      const hunted = here.bounty && bountyActive(this.save) ? ` · 현상금 사냥꾼(${more(`${Math.round(BOUNTY.rate * 10)}할`)})` : '';
       desc = `${here.name}${area} — ${TYPE_NAMES[here.type]}${fog}${chase}${hunted}${angry}${tiredNote || rest}${isStarving(this.save) ? ' · 굶주림: 켈리 강화 위력 -30%, 최대 HP -20%' : ''}`;
     }
     const color = this.note && !this.walking ? COLORS.accent : COLORS.silver;
@@ -991,7 +998,9 @@ export class MapScene extends Phaser.Scene {
     const enc = GAME_DATA.encounters[a.encounter];
     if (a.ambush) {
       this.busy = true;
-      this.note = `기습! ${enc.name} — 편성을 바꿀 틈이 없다`;
+      this.note = rainMasksScent(this.save)
+        ? `기습! ${enc.name} — 비가 냄새를 먹었다. 고슈도 미리 맡지 못했다`
+        : `기습! ${enc.name} — 편성을 바꿀 틈이 없다`;
       this.drawPanel();
       this.time.delayedCall(700, () => this.scene.start('Battle', { encounter: a.encounter, ctx: { mode: 'journey', ambush: true } }));
       return;
